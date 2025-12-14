@@ -15,11 +15,7 @@ import { toast } from "sonner";
 import { 
   ArrowRight, 
   ArrowLeft,
-  TrendingUp, 
-  TrendingDown, 
-  Minus, 
   CheckCircle,
-  AlertCircle,
   Loader2,
   Link as LinkIcon,
   Bus,
@@ -27,6 +23,7 @@ import {
   Target,
   Sparkles
 } from "lucide-react";
+import { ValuationResultView } from "@/components/valuation/ValuationResult";
 import {
   Dialog,
   DialogContent,
@@ -623,85 +620,7 @@ export default function NewValuation() {
 
         {/* Step 4: Results */}
         {currentStep === 4 && result && (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 animate-scale-in">
-            {/* Price Result */}
-            <div className="stat-card">
-              <div className="text-center p-6 rounded-xl bg-primary/5 border border-primary/20 mb-6">
-                <p className="stat-label mb-2">Recommended Reserve Price</p>
-                <p className="text-5xl font-bold font-mono text-primary">
-                  €{result.recommendedPrice.toLocaleString()}
-                </p>
-                <p className="text-sm text-muted-foreground mt-3">
-                  Range: €{result.priceRange.low.toLocaleString()} - €{result.priceRange.high.toLocaleString()}
-                </p>
-              </div>
-
-              {/* Confidence */}
-              <div className="mb-6">
-                <div className="flex justify-between text-sm mb-2">
-                  <span className="text-muted-foreground">Confidence Score</span>
-                  <span className="font-medium font-mono">{(result.confidenceScore * 100).toFixed(0)}%</span>
-                </div>
-                <div className="h-3 bg-muted rounded-full overflow-hidden">
-                  <div 
-                    className="h-full bg-gradient-to-r from-primary to-primary/70 rounded-full transition-all duration-700"
-                    style={{ width: `${result.confidenceScore * 100}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* Market Insights */}
-              <div className="grid grid-cols-3 gap-3">
-                <div className="text-center p-3 rounded-lg bg-muted/50">
-                  <p className="text-xs text-muted-foreground">Demand</p>
-                  <p className="font-medium capitalize">{result.marketInsights.demandLevel}</p>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-muted/50">
-                  <p className="text-xs text-muted-foreground">Competition</p>
-                  <p className="font-medium capitalize">{result.marketInsights.competitionLevel}</p>
-                </div>
-                <div className="text-center p-3 rounded-lg bg-muted/50">
-                  <p className="text-xs text-muted-foreground">Seasonal</p>
-                  <p className="font-medium">{result.marketInsights.seasonalAdjustment}x</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Factors */}
-            <div className="stat-card">
-              <h3 className="text-lg font-semibold mb-4">Valuation Factors</h3>
-              <div className="space-y-3 mb-6">
-                {result.factors.map((factor) => (
-                  <div key={factor.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
-                    <div className="flex items-center gap-3">
-                      {factor.impact === 'positive' ? (
-                        <TrendingUp className="w-4 h-4 text-success" />
-                      ) : factor.impact === 'negative' ? (
-                        <TrendingDown className="w-4 h-4 text-destructive" />
-                      ) : (
-                        <Minus className="w-4 h-4 text-muted-foreground" />
-                      )}
-                      <div>
-                        <p className="font-medium text-sm">{factor.name}</p>
-                        <p className="text-xs text-muted-foreground">{factor.description}</p>
-                      </div>
-                    </div>
-                    <span className={`text-sm font-mono font-medium ${
-                      factor.impact === 'positive' ? 'text-success' :
-                      factor.impact === 'negative' ? 'text-destructive' : 'text-muted-foreground'
-                    }`}>
-                      {(factor.weight * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                ))}
-              </div>
-
-              {/* Reasoning */}
-              <div className="p-4 rounded-lg bg-accent/50 border border-accent">
-                <p className="text-sm text-accent-foreground">{result.reasoning}</p>
-              </div>
-            </div>
-          </div>
+          <ValuationResultView result={result} onReset={handleReset} />
         )}
 
         {/* Navigation */}
@@ -727,18 +646,6 @@ export default function NewValuation() {
                 <ArrowRight className="w-4 h-4" />
               </Button>
             )}
-          </div>
-        )}
-
-        {/* Results Actions */}
-        {currentStep === 4 && (
-          <div className="flex justify-center gap-4 mt-8">
-            <Button type="button" variant="outline" onClick={handleReset}>
-              Start New Valuation
-            </Button>
-            <Button type="button" onClick={() => toast.success("Report exported")}>
-              Export Report
-            </Button>
           </div>
         )}
       </form>

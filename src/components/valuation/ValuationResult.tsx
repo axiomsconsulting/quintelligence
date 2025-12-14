@@ -1,0 +1,383 @@
+import { useState, useMemo } from "react";
+import { type ValuationResult } from "@/lib/valuation-engine";
+import { Slider } from "@/components/ui/slider";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { 
+  TrendingUp, 
+  TrendingDown, 
+  Minus, 
+  Clock, 
+  Users, 
+  Award,
+  Lightbulb,
+  BarChart3,
+  Target,
+  Gauge,
+  Database
+} from "lucide-react";
+import { toast } from "sonner";
+
+interface ValuationResultViewProps {
+  result: ValuationResult;
+  onReset: () => void;
+}
+
+// Strategy slider affects these metrics
+const calculateStrategyMetrics = (sliderValue: number) => {
+  // 0 = Liquidity Focus, 100 = Value Focus
+  const daysToSell = Math.round(7 + (sliderValue / 100) * 83); // 7-90 days
+  const buyerPoolSize = Math.round(250 - (sliderValue / 100) * 200); // 250-50 buyers
+  const buyerQuality = Math.round(40 + (sliderValue / 100) * 55); // 40-95%
+  
+  return { daysToSell, buyerPoolSize, buyerQuality };
+};
+
+// Generate 5 price points for trade-off matrix
+const generatePriceMatrix = (recommendedPrice: number, strategyValue: number) => {
+  const baseMultipliers = [0.85, 0.92, 1.0, 1.08, 1.15];
+  const strategyAdjustment = (strategyValue - 50) / 500; // -0.1 to +0.1
+  
+  return baseMultipliers.map((mult, index) => {
+    const adjustedMult = mult + strategyAdjustment;
+    const price = Math.round((recommendedPrice * adjustedMult) / 500) * 500;
+    
+    let buyerType = "";
+    let probability = 0;
+    let reach = "";
+    
+    if (index === 0) {
+      buyerType = "Quick Flip Trader";
+      probability = 95;
+      reach = "Local Only";
+    } else if (index === 1) {
+      buyerType = "Value Operator";
+      probability = 80;
+      reach = "Regional";
+    } else if (index === 2) {
+      buyerType = "Standard Fleet Buyer";
+      probability = 65;
+      reach = "National";
+    } else if (index === 3) {
+      buyerType = "Premium Fleet";
+      probability = 45;
+      reach = "EU Wide";
+    } else {
+      buyerType = "Strategic Acquirer";
+      probability = 25;
+      reach = "International";
+    }
+    
+    return { price, buyerType, probability, reach, isRecommended: index === 2 };
+  });
+};
+
+export function ValuationResultView({ result, onReset }: ValuationResultViewProps) {
+  const [strategyValue, setStrategyValue] = useState([50]);
+  
+  const strategyMetrics = useMemo(() => 
+    calculateStrategyMetrics(strategyValue[0]), 
+    [strategyValue]
+  );
+  
+  const priceMatrix = useMemo(() => 
+    generatePriceMatrix(result.recommendedPrice, strategyValue[0]), 
+    [result.recommendedPrice, strategyValue]
+  );
+  
+  const adjustedPrice = useMemo(() => {
+    const adjustment = (strategyValue[0] - 50) / 50 * 0.15;
+    return Math.round((result.recommendedPrice * (1 + adjustment)) / 500) * 500;
+  }, [result.recommendedPrice, strategyValue]);
+
+  const dataPointsUsed = 45 + Math.floor(Math.random() * 30); // Mock: 45-75
+
+  return (
+    <div className="space-y-8 animate-scale-in">
+      {/* Header Stats Row */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Main Price Display */}
+        <div className="lg:col-span-2 bg-card rounded-2xl border border-border p-8">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+            <div>
+              <p className="text-sm font-medium text-muted-foreground mb-2">
+                System Recommended Reserve
+              </p>
+              <p className="text-5xl lg:text-6xl font-bold font-mono tracking-tight text-foreground">
+                €{adjustedPrice.toLocaleString()}
+              </p>
+              <p className="text-sm text-muted-foreground mt-3">
+                Range: €{result.priceRange.low.toLocaleString()} – €{result.priceRange.high.toLocaleString()}
+              </p>
+            </div>
+            
+            <div className="flex flex-col sm:flex-row lg:flex-col gap-4">
+              {/* Confidence Meter */}
+              <div className="flex items-center gap-4 bg-muted/50 rounded-xl px-5 py-4">
+                <div className="relative">
+                  <Gauge className="w-10 h-10 text-primary" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <span className="text-xs font-bold">{(result.confidenceScore * 100).toFixed(0)}</span>
+                  </div>
+                </div>
+                <div>
+                  <p className="text-xs text-muted-foreground">Confidence</p>
+                  <p className="text-lg font-semibold">{(result.confidenceScore * 100).toFixed(0)}%</p>
+                </div>
+              </div>
+              
+              {/* Data Points Badge */}
+              <div className="flex items-center gap-3 bg-primary/10 rounded-xl px-5 py-4">
+                <Database className="w-8 h-8 text-primary" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Data Points</p>
+                  <p className="text-sm font-medium">Based on {dataPointsUsed} similar sales</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        {/* Market Insights */}
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <h3 className="text-sm font-semibold text-muted-foreground mb-4 flex items-center gap-2">
+            <BarChart3 className="w-4 h-4" />
+            Market Insights
+          </h3>
+          <div className="space-y-4">
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Demand Level</span>
+              <Badge variant={result.marketInsights.demandLevel === 'high' ? 'default' : 'secondary'} className="capitalize">
+                {result.marketInsights.demandLevel}
+              </Badge>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Competition</span>
+              <Badge variant="outline" className="capitalize">
+                {result.marketInsights.competitionLevel}
+              </Badge>
+            </div>
+            <div className="flex justify-between items-center">
+              <span className="text-sm text-muted-foreground">Seasonal Factor</span>
+              <span className="font-mono font-medium">{result.marketInsights.seasonalAdjustment}x</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Strategy Slider Section */}
+      <div className="bg-card rounded-2xl border border-border p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <Target className="w-5 h-5 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Reserve Strategy</h2>
+            <p className="text-sm text-muted-foreground">Adjust your pricing strategy based on priorities</p>
+          </div>
+        </div>
+        
+        {/* The Slider */}
+        <div className="mb-8 px-2">
+          <div className="flex justify-between text-sm mb-4">
+            <div className="text-left">
+              <p className="font-medium text-primary">Liquidity Focus</p>
+              <p className="text-xs text-muted-foreground">Lower Price, High Speed</p>
+            </div>
+            <div className="text-right">
+              <p className="font-medium text-primary">Value Focus</p>
+              <p className="text-xs text-muted-foreground">Higher Price, Low Speed</p>
+            </div>
+          </div>
+          
+          <Slider
+            value={strategyValue}
+            onValueChange={setStrategyValue}
+            max={100}
+            step={1}
+            className="w-full"
+          />
+          
+          <div className="flex justify-center mt-3">
+            <Badge variant="outline" className="font-mono">
+              Strategy: {strategyValue[0]}%
+            </Badge>
+          </div>
+        </div>
+        
+        {/* Dynamic Metric Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="relative overflow-hidden bg-gradient-to-br from-blue-500/10 to-blue-600/5 rounded-xl p-5 border border-blue-500/20">
+            <Clock className="absolute top-4 right-4 w-8 h-8 text-blue-500/20" />
+            <p className="text-sm text-muted-foreground mb-1">Est. Days to Sell</p>
+            <p className="text-3xl font-bold font-mono text-blue-600 dark:text-blue-400">
+              {strategyMetrics.daysToSell}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">days average</p>
+          </div>
+          
+          <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500/10 to-emerald-600/5 rounded-xl p-5 border border-emerald-500/20">
+            <Users className="absolute top-4 right-4 w-8 h-8 text-emerald-500/20" />
+            <p className="text-sm text-muted-foreground mb-1">Buyer Pool Size</p>
+            <p className="text-3xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
+              {strategyMetrics.buyerPoolSize}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">potential buyers</p>
+          </div>
+          
+          <div className="relative overflow-hidden bg-gradient-to-br from-amber-500/10 to-amber-600/5 rounded-xl p-5 border border-amber-500/20">
+            <Award className="absolute top-4 right-4 w-8 h-8 text-amber-500/20" />
+            <p className="text-sm text-muted-foreground mb-1">Buyer Quality</p>
+            <p className="text-3xl font-bold font-mono text-amber-600 dark:text-amber-400">
+              {strategyMetrics.buyerQuality}%
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">verified fleet operators</p>
+          </div>
+        </div>
+      </div>
+
+      {/* Trade-off Matrix */}
+      <div className="bg-card rounded-2xl border border-border p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <BarChart3 className="w-5 h-5 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Trade-off Matrix</h2>
+            <p className="text-sm text-muted-foreground">Compare price points and their expected outcomes</p>
+          </div>
+        </div>
+        
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Reserve Price</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Likely Buyer Type</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Sale Probability</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Reach Impact</th>
+              </tr>
+            </thead>
+            <tbody>
+              {priceMatrix.map((row, index) => (
+                <tr 
+                  key={index} 
+                  className={`border-b border-border/50 transition-colors ${
+                    row.isRecommended 
+                      ? 'bg-primary/5 border-l-2 border-l-primary' 
+                      : 'hover:bg-muted/30'
+                  }`}
+                >
+                  <td className="py-4 px-4">
+                    <div className="flex items-center gap-2">
+                      <span className={`font-mono font-semibold ${row.isRecommended ? 'text-primary' : ''}`}>
+                        €{row.price.toLocaleString()}
+                      </span>
+                      {row.isRecommended && (
+                        <Badge variant="default" className="text-xs">Recommended</Badge>
+                      )}
+                    </div>
+                  </td>
+                  <td className="py-4 px-4 text-sm">{row.buyerType}</td>
+                  <td className="py-4 px-4">
+                    <div className="flex items-center gap-2">
+                      <div className="w-20 h-2 bg-muted rounded-full overflow-hidden">
+                        <div 
+                          className={`h-full rounded-full ${
+                            row.probability >= 70 ? 'bg-emerald-500' :
+                            row.probability >= 40 ? 'bg-amber-500' : 'bg-red-500'
+                          }`}
+                          style={{ width: `${row.probability}%` }}
+                        />
+                      </div>
+                      <span className="text-sm font-mono">{row.probability}%</span>
+                    </div>
+                  </td>
+                  <td className="py-4 px-4">
+                    <Badge variant="outline" className="text-xs">
+                      {row.reach}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {/* Valuation Factors & Transparency */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Factors */}
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <h3 className="text-lg font-semibold mb-4">Valuation Factors</h3>
+          <div className="space-y-3">
+            {result.factors.map((factor) => (
+              <div key={factor.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
+                <div className="flex items-center gap-3">
+                  {factor.impact === 'positive' ? (
+                    <TrendingUp className="w-4 h-4 text-emerald-500" />
+                  ) : factor.impact === 'negative' ? (
+                    <TrendingDown className="w-4 h-4 text-red-500" />
+                  ) : (
+                    <Minus className="w-4 h-4 text-muted-foreground" />
+                  )}
+                  <div>
+                    <p className="font-medium text-sm">{factor.name}</p>
+                    <p className="text-xs text-muted-foreground">{factor.description}</p>
+                  </div>
+                </div>
+                <span className={`text-sm font-mono font-medium ${
+                  factor.impact === 'positive' ? 'text-emerald-500' :
+                  factor.impact === 'negative' ? 'text-red-500' : 'text-muted-foreground'
+                }`}>
+                  {(factor.weight * 100).toFixed(0)}%
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Why This Price - Transparency */}
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="p-2 rounded-lg bg-amber-500/10">
+              <Lightbulb className="w-5 h-5 text-amber-500" />
+            </div>
+            <h3 className="text-lg font-semibold">Why This Price?</h3>
+          </div>
+          
+          <div className="bg-gradient-to-br from-amber-500/5 to-orange-500/5 rounded-xl p-5 border border-amber-500/20">
+            <p className="text-sm leading-relaxed text-foreground/90">
+              {result.reasoning}
+            </p>
+            
+            <div className="mt-4 pt-4 border-t border-amber-500/20 space-y-2">
+              {result.factors.filter(f => f.impact !== 'neutral').slice(0, 3).map((factor, i) => (
+                <div key={i} className="flex items-center gap-2 text-xs">
+                  {factor.impact === 'positive' ? (
+                    <span className="text-emerald-500">↑</span>
+                  ) : (
+                    <span className="text-red-500">↓</span>
+                  )}
+                  <span className="text-muted-foreground">
+                    {factor.impact === 'positive' ? 'Increases value:' : 'Decreases value:'} {factor.description}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Actions */}
+      <div className="flex justify-center gap-4 pt-4">
+        <Button variant="outline" onClick={onReset} size="lg">
+          Start New Valuation
+        </Button>
+        <Button size="lg" onClick={() => toast.success("Report exported successfully")}>
+          Export Report
+        </Button>
+      </div>
+    </div>
+  );
+}
