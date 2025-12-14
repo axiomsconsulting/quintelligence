@@ -8,6 +8,7 @@ import Dashboard from "./pages/Dashboard";
 import NewValuation from "./pages/NewValuation";
 import BulkUpload from "./pages/BulkUpload";
 import Settings from "./pages/Settings";
+import ValuationDetail from "./pages/ValuationDetail";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -22,6 +23,7 @@ const App = () => (
           <Route element={<MainLayout />}>
             <Route path="/" element={<Dashboard />} />
             <Route path="/valuation" element={<NewValuation />} />
+            <Route path="/valuation/:id" element={<ValuationDetail />} />
             <Route path="/bulk-upload" element={<BulkUpload />} />
             <Route path="/settings" element={<Settings />} />
           </Route>

@@ -1,6 +1,7 @@
 import { useState, useCallback, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { Link } from "react-router-dom";
 import Papa from "papaparse";
 import { 
   calculateReservePrice, 
@@ -20,7 +21,8 @@ import {
   ArrowRight,
   Loader2,
   AlertCircle,
-  Settings2
+  Settings2,
+  ExternalLink
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -716,11 +718,12 @@ export default function BulkUpload() {
                   <TableHead className="text-right">Price</TableHead>
                   <TableHead className="text-right">Confidence</TableHead>
                   <TableHead className="text-right">Date</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {recentUploads.map((item) => (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} className="group">
                     <TableCell>
                       <div>
                         <p className="font-medium">
@@ -745,6 +748,15 @@ export default function BulkUpload() {
                     </TableCell>
                     <TableCell className="text-right text-muted-foreground">
                       {format(new Date(item.created_at), "MMM d, HH:mm")}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <Link 
+                        to={`/valuation/${item.id}`}
+                        className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                      >
+                        View
+                        <ExternalLink className="w-3 h-3" />
+                      </Link>
                     </TableCell>
                   </TableRow>
                 ))}
