@@ -208,12 +208,388 @@ function parseMobileDeMarkdown(markdown: string, url: string): ScrapedBusData {
   return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'mobile.de' };
 }
 
+function parseAutoScout24Markdown(markdown: string, url: string): ScrapedBusData {
+  console.log('Parsing AutoScout24 markdown content...');
+  
+  let make: string | null = null;
+  let model: string | null = null;
+  let year: number | null = null;
+  let mileage: number | null = null;
+  let price: number | null = null;
+  let currency = 'EUR';
+  let vin: string | null = null;
+  let service_history_type: string | null = null;
+  let condition_rating: number | null = null;
+
+  // AutoScout24 titles are often in format "Make Model Year" or in H1 headings
+  const titlePatterns = [
+    /^#\s*(.+?)(?:\s*[-–]\s*AutoScout24)?$/m,
+    /^##\s*(.+?)$/m,
+  ];
+  
+  for (const pattern of titlePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1] && !match[1].toLowerCase().includes('cookie') && !match[1].toLowerCase().includes('search')) {
+      const title = match[1].trim();
+      const knownMakes = ['Mercedes-Benz', 'Mercedes', 'MAN', 'Volvo', 'Scania', 'Iveco', 'Setra', 'Neoplan', 'VW', 'Volkswagen', 'BMW', 'Audi', 'Ford', 'Opel', 'Renault', 'Peugeot', 'Citroen', 'Fiat', 'Toyota', 'Nissan'];
+      for (const knownMake of knownMakes) {
+        if (title.toLowerCase().includes(knownMake.toLowerCase())) {
+          make = knownMake === 'VW' ? 'Volkswagen' : knownMake;
+          const makeIdx = title.toLowerCase().indexOf(knownMake.toLowerCase());
+          const afterMake = title.substring(makeIdx + knownMake.length).trim();
+          const modelMatch = afterMake.match(/^([A-Za-z0-9]+(?:\s+[A-Za-z0-9]+){0,2})/);
+          if (modelMatch) {
+            model = modelMatch[1].trim();
+          }
+          break;
+        }
+      }
+      if (make) break;
+    }
+  }
+
+  // Year - look for "Erstzulassung" or "First registration" patterns
+  const yearPatterns = [
+    /(?:erstzulassung|first\s*registration|baujahr|year)[:\s]*(\d{1,2})[\/\.](\d{4})/i,
+    /(?:erstzulassung|first\s*registration|baujahr|year)[:\s]*(\d{4})/i,
+    /\b(\d{1,2})\/(\d{4})\b/,
+  ];
+  for (const pattern of yearPatterns) {
+    const match = markdown.match(pattern);
+    if (match) {
+      const yearStr = match[2] || match[1];
+      const parsed = parseInt(yearStr);
+      if (parsed >= 1990 && parsed <= 2030) {
+        year = parsed;
+        break;
+      }
+    }
+  }
+
+  // Mileage - AutoScout24 format
+  const mileagePatterns = [
+    /(?:kilometerstand|mileage|km-stand)[:\s]*([\d.,]+)\s*km/i,
+    /([\d.,]+)\s*km\b/i,
+  ];
+  for (const pattern of mileagePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/[.,]/g, '');
+      const parsed = parseInt(cleaned);
+      if (parsed > 1000 && parsed < 2000000) {
+        mileage = parsed;
+        break;
+      }
+    }
+  }
+
+  // Price - look for Euro amounts
+  const pricePatterns = [
+    /(?:preis|price)[:\s]*([\d.,]+)\s*€/i,
+    /€\s*([\d.,]+)/,
+    /([\d.,]+)\s*€/,
+  ];
+  for (const pattern of pricePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/\./g, '').replace(',', '.');
+      const parsed = parseFloat(cleaned);
+      if (parsed > 1000 && parsed < 1000000) {
+        price = parsed;
+        break;
+      }
+    }
+  }
+
+  // Service history
+  if (/scheckheftgepflegt|full\s*service|vollständig/i.test(markdown)) {
+    service_history_type = 'full';
+  } else if (/service|wartung|inspektion/i.test(markdown)) {
+    service_history_type = 'partial';
+  }
+
+  // Condition
+  if (/neuwertig|wie\s*neu|excellent/i.test(markdown)) {
+    condition_rating = 9;
+  } else if (/sehr\s*gut|very\s*good/i.test(markdown)) {
+    condition_rating = 8;
+  } else if (/gut|good|gebraucht/i.test(markdown)) {
+    condition_rating = 7;
+  }
+
+  console.log('AutoScout24 extracted:', { make, model, year, mileage, price, service_history_type, condition_rating });
+  
+  return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'autoscout24' };
+}
+
+function parseTruckScout24Markdown(markdown: string, url: string): ScrapedBusData {
+  console.log('Parsing TruckScout24 markdown content...');
+  
+  let make: string | null = null;
+  let model: string | null = null;
+  let year: number | null = null;
+  let mileage: number | null = null;
+  let price: number | null = null;
+  let currency = 'EUR';
+  let vin: string | null = null;
+  let service_history_type: string | null = null;
+  let condition_rating: number | null = null;
+
+  // Try URL first - TruckScout24 URLs often contain make/model
+  const urlData = extractMakeModelFromUrl(url);
+  make = urlData.make;
+  model = urlData.model;
+
+  // Title from markdown headings
+  const titleMatch = markdown.match(/^#\s*(.+?)$/m);
+  if (titleMatch && titleMatch[1] && !make) {
+    const title = titleMatch[1].trim();
+    const knownMakes = ['Mercedes-Benz', 'Mercedes', 'MAN', 'Volvo', 'Scania', 'Iveco', 'Setra', 'Neoplan', 'VDL', 'Temsa', 'Irizar', 'Van Hool', 'Solaris', 'Otokar'];
+    for (const knownMake of knownMakes) {
+      if (title.toLowerCase().includes(knownMake.toLowerCase())) {
+        make = knownMake;
+        const makeIdx = title.toLowerCase().indexOf(knownMake.toLowerCase());
+        const afterMake = title.substring(makeIdx + knownMake.length).trim();
+        const modelMatch = afterMake.match(/^([A-Za-z0-9]+(?:\s+[A-Za-z0-9]+){0,2})/);
+        if (modelMatch) {
+          model = modelMatch[1].trim();
+        }
+        break;
+      }
+    }
+  }
+
+  // Year patterns for German truck sites
+  const yearPatterns = [
+    /(?:erstzulassung|baujahr|year|ez)[:\s]*(\d{1,2})[\/\.](\d{4})/i,
+    /(?:erstzulassung|baujahr|year|ez)[:\s]*(\d{4})/i,
+    /\b(19|20)\d{2}\b/,
+  ];
+  for (const pattern of yearPatterns) {
+    const match = markdown.match(pattern);
+    if (match) {
+      const yearStr = match[2] || match[1] || match[0];
+      const parsed = parseInt(yearStr);
+      if (parsed >= 1990 && parsed <= 2030) {
+        year = parsed;
+        break;
+      }
+    }
+  }
+
+  // Mileage
+  const mileagePatterns = [
+    /(?:kilometerstand|km|laufleistung)[:\s]*([\d.,]+)\s*(?:km)?/i,
+    /([\d.,]+)\s*km\b/i,
+  ];
+  for (const pattern of mileagePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/[.,]/g, '');
+      const parsed = parseInt(cleaned);
+      if (parsed > 1000 && parsed < 2000000) {
+        mileage = parsed;
+        break;
+      }
+    }
+  }
+
+  // Price
+  const pricePatterns = [
+    /(?:preis|price|netto|brutto)[:\s]*([\d.,]+)\s*€/i,
+    /€\s*([\d.,]+)/,
+    /([\d.,]+)\s*€/,
+  ];
+  for (const pattern of pricePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/\./g, '').replace(',', '.');
+      const parsed = parseFloat(cleaned);
+      if (parsed > 1000 && parsed < 1000000) {
+        price = parsed;
+        break;
+      }
+    }
+  }
+
+  // VIN for trucks
+  const vinMatch = markdown.match(/(?:VIN|FIN|Fahrgestellnummer)[:\s]*([A-HJ-NPR-Z0-9]{17})/i);
+  if (vinMatch) {
+    vin = vinMatch[1].toUpperCase();
+  }
+
+  // Service history
+  if (/scheckheftgepflegt|full\s*service|komplett|vollständig/i.test(markdown)) {
+    service_history_type = 'full';
+  } else if (/service|wartung|tüv|hu\s*\/?\s*au/i.test(markdown)) {
+    service_history_type = 'partial';
+  }
+
+  // Condition
+  if (/neuwertig|sehr\s*gut|excellent|top/i.test(markdown)) {
+    condition_rating = 8;
+  } else if (/gut|good|gebraucht/i.test(markdown)) {
+    condition_rating = 7;
+  } else if (/fair|befriedigend/i.test(markdown)) {
+    condition_rating = 5;
+  }
+
+  console.log('TruckScout24 extracted:', { make, model, year, mileage, price, vin, service_history_type, condition_rating });
+  
+  return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'truckscout24' };
+}
+
+function parseAutolineMarkdown(markdown: string, url: string): ScrapedBusData {
+  console.log('Parsing Autoline markdown content...');
+  
+  let make: string | null = null;
+  let model: string | null = null;
+  let year: number | null = null;
+  let mileage: number | null = null;
+  let price: number | null = null;
+  let currency = 'EUR';
+  let vin: string | null = null;
+  let service_history_type: string | null = null;
+  let condition_rating: number | null = null;
+
+  // Autoline URLs are very structured: .../MAKE-Model-variant--ID...
+  const urlData = extractMakeModelFromUrl(url);
+  make = urlData.make;
+  model = urlData.model;
+
+  // Title from H1 heading - Autoline format: "Make Model, Year"
+  const titleMatch = markdown.match(/^#\s*(.+?)$/m);
+  if (titleMatch && titleMatch[1]) {
+    const title = titleMatch[1].trim();
+    const knownMakes = ['Mercedes-Benz', 'Mercedes', 'MAN', 'Volvo', 'Scania', 'Iveco', 'Setra', 'Neoplan', 'VDL', 'Temsa', 'Irizar', 'Van Hool', 'Solaris', 'Otokar', 'Yutong', 'King Long', 'BYD'];
+    
+    if (!make) {
+      for (const knownMake of knownMakes) {
+        if (title.toLowerCase().includes(knownMake.toLowerCase())) {
+          make = knownMake;
+          const makeIdx = title.toLowerCase().indexOf(knownMake.toLowerCase());
+          const afterMake = title.substring(makeIdx + knownMake.length).trim();
+          // Autoline often has comma-separated: "Model, Year"
+          const modelMatch = afterMake.match(/^([A-Za-z0-9\s]+?)(?:,|\s+\d{4}|$)/);
+          if (modelMatch) {
+            model = modelMatch[1].trim();
+          }
+          break;
+        }
+      }
+    }
+    
+    // Extract year from title
+    const yearMatch = title.match(/\b(19|20)\d{2}\b/);
+    if (yearMatch) {
+      year = parseInt(yearMatch[0]);
+    }
+  }
+
+  // Year from specs
+  if (!year) {
+    const yearPatterns = [
+      /(?:year|jahr|baujahr|année)[:\s]*(\d{4})/i,
+      /(?:year\s*of\s*manufacture|production\s*year)[:\s]*(\d{4})/i,
+    ];
+    for (const pattern of yearPatterns) {
+      const match = markdown.match(pattern);
+      if (match && match[1]) {
+        const parsed = parseInt(match[1]);
+        if (parsed >= 1990 && parsed <= 2030) {
+          year = parsed;
+          break;
+        }
+      }
+    }
+  }
+
+  // Mileage - Autoline uses various formats
+  const mileagePatterns = [
+    /(?:mileage|kilometerstand|kilométrage|km)[:\s]*([\d\s.,]+)\s*(?:km)?/i,
+    /\*\*\s*([\d.,]+)\s*km\s*\*\*/i,
+    /([\d.,]+)\s*km\b/i,
+  ];
+  for (const pattern of mileagePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/[\s.,]/g, '');
+      const parsed = parseInt(cleaned);
+      if (parsed > 1000 && parsed < 2000000) {
+        mileage = parsed;
+        break;
+      }
+    }
+  }
+
+  // Price - Autoline shows prices prominently
+  const pricePatterns = [
+    /(?:price|preis|prix)[:\s]*([\d\s.,]+)\s*€/i,
+    /\*\*\s*([\d.,]+)\s*€\s*\*\*/,
+    /€\s*([\d.,]+)/,
+    /([\d.,]+)\s*€/,
+    /\$\s*([\d.,]+)/,
+    /([\d.,]+)\s*USD/i,
+  ];
+  for (const pattern of pricePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/[\s.]/g, '').replace(',', '.');
+      const parsed = parseFloat(cleaned);
+      if (parsed > 1000 && parsed < 1000000) {
+        price = parsed;
+        if (match[0].includes('$') || match[0].toLowerCase().includes('usd')) {
+          currency = 'USD';
+        }
+        break;
+      }
+    }
+  }
+
+  // VIN
+  const vinMatch = markdown.match(/(?:VIN|chassis)[:\s#]*([A-HJ-NPR-Z0-9]{17})/i);
+  if (vinMatch) {
+    vin = vinMatch[1].toUpperCase();
+  }
+
+  // Service history - Autoline often mentions maintenance
+  if (/full\s*service|complete\s*history|complet|vollständig|scheckheft/i.test(markdown)) {
+    service_history_type = 'full';
+  } else if (/service|maintenance|wartung|entretien/i.test(markdown)) {
+    service_history_type = 'partial';
+  }
+
+  // Condition
+  if (/excellent|ausgezeichnet|parfait|neuwertig/i.test(markdown)) {
+    condition_rating = 9;
+  } else if (/very\s*good|très\s*bon|sehr\s*gut/i.test(markdown)) {
+    condition_rating = 8;
+  } else if (/good|bon|gut|used|gebraucht/i.test(markdown)) {
+    condition_rating = 7;
+  }
+
+  console.log('Autoline extracted:', { make, model, year, mileage, price, vin, service_history_type, condition_rating });
+  
+  return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'autoline' };
+}
+
 function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   console.log('Parsing markdown content from Firecrawl...');
   
-  // Use specialized parser for mobile.de
-  if (url.toLowerCase().includes('mobile.de')) {
+  const urlLower = url.toLowerCase();
+  
+  // Use specialized parsers based on URL
+  if (urlLower.includes('mobile.de')) {
     return parseMobileDeMarkdown(markdown, url);
+  }
+  if (urlLower.includes('autoscout24')) {
+    return parseAutoScout24Markdown(markdown, url);
+  }
+  if (urlLower.includes('truckscout24')) {
+    return parseTruckScout24Markdown(markdown, url);
+  }
+  if (urlLower.includes('autoline')) {
+    return parseAutolineMarkdown(markdown, url);
   }
   
   const lines = markdown.split('\n').filter(l => l.trim());
