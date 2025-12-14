@@ -8,10 +8,12 @@
 export {
   calculateReservePrice,
   calculateReasonablenessScore,
+  findComps,
   validateBusData,
   type BusData,
   type SellerPersona,
   type BuyerPersona,
   type ValuationResult,
   type ReasonablenessScore,
+  type ComparableSale,
 } from './calculator';
