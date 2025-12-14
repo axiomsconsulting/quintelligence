@@ -7,7 +7,8 @@ import {
   Settings, 
   ChevronLeft,
   ChevronRight,
-  Bus
+  Bus,
+  Brain
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,7 @@ const navItems = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "New Valuation", url: "/valuation", icon: Plus },
   { title: "Bulk Upload / API", url: "/bulk-upload", icon: Upload },
+  { title: "Model Training", url: "/model-training", icon: Brain },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 

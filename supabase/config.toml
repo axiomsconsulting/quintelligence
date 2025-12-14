@@ -2,3 +2,6 @@ project_id = "griyriozssihhdccoxyc"
 
 [functions.fetch-bus-data]
 verify_jwt = false
+
+[functions.train-model]
+verify_jwt = false
