@@ -45,10 +45,59 @@ function extractCurrency(text: string | null | undefined): string {
   return 'EUR';
 }
 
+function extractMakeModelFromUrl(url: string): { make: string | null; model: string | null } {
+  // Common bus/truck makes to look for
+  const knownMakes = [
+    'MERCEDES-BENZ', 'MERCEDES', 'MAN', 'VOLVO', 'SCANIA', 'IVECO', 
+    'SETRA', 'NEOPLAN', 'VDL', 'TEMSA', 'IRIZAR', 'VAN HOOL',
+    'SOLARIS', 'OTOKAR', 'KING LONG', 'YUTONG', 'BYD', 'DENNIS',
+    'ALEXANDER DENNIS', 'OPTARE', 'WRIGHT', 'HINO', 'ISUZU'
+  ];
+  
+  const urlParts = url.toLowerCase().split('/');
+  const urlFull = url.toUpperCase();
+  
+  let make: string | null = null;
+  let model: string | null = null;
+  
+  for (const knownMake of knownMakes) {
+    const makePattern = knownMake.toLowerCase().replace(/-/g, '[-/]?').replace(/ /g, '[-/ ]?');
+    const regex = new RegExp(makePattern, 'i');
+    
+    if (regex.test(url)) {
+      make = knownMake.replace('-', ' ');
+      
+      // For Truckscout24-style URLs: .../mercedes-benz/citaro/...
+      const makeIndex = urlParts.findIndex(p => regex.test(p));
+      if (makeIndex !== -1 && urlParts[makeIndex + 1]) {
+        const nextPart = urlParts[makeIndex + 1];
+        // Skip if it looks like an ID
+        if (!nextPart.match(/^(mobile-|[a-f0-9]{8,})/i)) {
+          model = nextPart.replace(/-/g, ' ').toUpperCase();
+        }
+      }
+      
+      // For Autoline-style URLs: MERCEDES-BENZ-Tourismo-RHD--24041...
+      const lastPart = urlParts[urlParts.length - 1] || '';
+      const dashMatch = lastPart.match(new RegExp(`${makePattern}[/-]([a-z0-9-]+?)(?:--|$)`, 'i'));
+      if (dashMatch && dashMatch[1]) {
+        const modelStr = dashMatch[1].replace(/-/g, ' ').trim();
+        if (modelStr && !modelStr.match(/^\d+$/)) {
+          model = modelStr.toUpperCase();
+        }
+      }
+      
+      break;
+    }
+  }
+  
+  return { make, model };
+}
+
 function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   console.log('Parsing markdown content from Firecrawl...');
   
-  const lines = markdown.split('\n');
+  const lines = markdown.split('\n').filter(l => l.trim());
   let make: string | null = null;
   let model: string | null = null;
   let year: number | null = null;
@@ -56,56 +105,87 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   let price: number | null = null;
   let currency = 'EUR';
   
-  // Find title (usually first h1 or prominent text)
-  const titleLine = lines.find(l => l.startsWith('# ') || l.startsWith('## '));
-  const title = titleLine?.replace(/^#+\s*/, '').trim() || '';
+  // First try to extract make/model from URL (most reliable for vehicle listings)
+  const urlData = extractMakeModelFromUrl(url);
+  make = urlData.make;
+  model = urlData.model;
   
-  // Extract make/model from title
-  const titleParts = title.split(/[\s,]+/).filter(Boolean);
-  if (titleParts.length >= 2) {
-    make = titleParts[0];
-    model = titleParts.slice(1, 4).join(' ');
+  // Find title - look for vehicle-related headings, skip navigation
+  const skipPatterns = /search|menu|navigation|login|register|sign|cookie|accept/i;
+  const vehiclePatterns = /bus|coach|tourismo|citaro|travego|setra|man|volvo|scania|mercedes/i;
+  
+  for (const line of lines) {
+    if (line.startsWith('#') && !skipPatterns.test(line) && vehiclePatterns.test(line)) {
+      const title = line.replace(/^#+\s*/, '').trim();
+      const titleParts = title.split(/[\s,]+/).filter(Boolean);
+      
+      // Override with title data if we didn't get it from URL
+      if (!make && titleParts.length >= 1) {
+        make = titleParts[0];
+      }
+      if (!model && titleParts.length >= 2) {
+        model = titleParts.slice(1, 4).join(' ');
+      }
+      break;
+    }
   }
   
-  // Search for year
-  year = extractYear(markdown);
+  // Search for year - prefer 4-digit years in reasonable range (1990-2030)
+  const yearMatches = markdown.match(/\b(199\d|20[0-2]\d)\b/g) || [];
+  if (yearMatches.length > 0) {
+    // Prefer years that appear near "year", "baujahr", "first registration"
+    const yearContext = markdown.match(/(?:year|baujahr|registration|erstzulassung)[:\s]*(\b(?:199\d|20[0-2]\d)\b)/i);
+    if (yearContext && yearContext[1]) {
+      year = parseInt(yearContext[1]);
+    } else if (yearMatches[0]) {
+      // Use the most common year or first reasonable one
+      year = parseInt(yearMatches[0]);
+    }
+  }
   
-  // Search for mileage patterns
+  // Search for mileage patterns - be more specific
   const mileagePatterns = [
-    /(\d{1,3}[.,]?\d{3})\s*(km|kilometer|kilometres?)/i,
-    /mileage[:\s]+(\d{1,3}[.,]?\d{3})/i,
-    /kilometerstand[:\s]+(\d{1,3}[.,]?\d{3})/i,
-    /odometer[:\s]+(\d{1,3}[.,]?\d{3})/i,
+    /(\d{1,3}[.,]?\d{3})\s*(km|kilometer|kilometres?)\b/i,
+    /mileage[:\s]*(\d{1,3}[.,]?\d{3})/i,
+    /kilometerstand[:\s]*(\d{1,3}[.,]?\d{3})/i,
+    /odometer[:\s]*(\d{1,3}[.,]?\d{3})/i,
+    /laufleistung[:\s]*(\d{1,3}[.,]?\d{3})/i,
   ];
   
   for (const pattern of mileagePatterns) {
     const match = markdown.match(pattern);
     if (match) {
-      mileage = extractMileage(match[1]);
-      if (mileage) break;
+      const extracted = extractMileage(match[1]);
+      // Reasonable mileage range for vehicles
+      if (extracted && extracted > 1000 && extracted < 2000000) {
+        mileage = extracted;
+        break;
+      }
     }
   }
   
-  // Search for price patterns
+  // Search for price patterns - look for larger amounts (vehicle prices)
   const pricePatterns = [
-    /€\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/,
-    /EUR\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/i,
-    /price[:\s]+€?\s*(\d{1,3}[.,]?\d{3})/i,
-    /preis[:\s]+€?\s*(\d{1,3}[.,]?\d{3})/i,
-    /(\d{1,3}[.,]?\d{3})\s*€/,
-    /\$\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/,
-    /£\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/,
+    /(?:price|preis|€)[:\s]*(\d{1,3}[.,]?\d{3}(?:[.,]\d{3})?)/i,
+    /(\d{1,3}[.,]?\d{3}(?:[.,]\d{3})?)\s*(?:€|EUR)\b/i,
+    /€\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{3})?)/,
+    /\$\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{3})?)/,
+    /£\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{3})?)/,
   ];
   
   for (const pattern of pricePatterns) {
     const match = markdown.match(pattern);
     if (match) {
-      price = extractNumber(match[1]);
-      const fullMatch = match[0];
-      if (fullMatch.includes('$')) currency = 'USD';
-      else if (fullMatch.includes('£')) currency = 'GBP';
-      else currency = 'EUR';
-      if (price) break;
+      const extracted = extractNumber(match[1]);
+      // Reasonable vehicle price range (1000 - 1,000,000)
+      if (extracted && extracted > 1000 && extracted < 1000000) {
+        price = extracted;
+        const fullMatch = match[0];
+        if (fullMatch.includes('$')) currency = 'USD';
+        else if (fullMatch.includes('£')) currency = 'GBP';
+        else currency = 'EUR';
+        break;
+      }
     }
   }
   
@@ -114,6 +194,9 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   if (url.toLowerCase().includes('autoline')) source = 'autoline';
   else if (url.toLowerCase().includes('truckscout24')) source = 'truckscout24';
   else if (url.toLowerCase().includes('agorastore')) source = 'agorastore';
+  else if (url.toLowerCase().includes('mobile.de')) source = 'mobile.de';
+  
+  console.log('Extracted data:', { make, model, year, mileage, price, currency });
   
   return { make, model, year, mileage, currency, price, source_url: url, source };
 }
