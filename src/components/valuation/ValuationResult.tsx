@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { type ValuationResult } from "@/lib/valuation-engine";
+import { type ValuationResult, type ReasonablenessScore } from "@/lib/valuation-engine";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -14,7 +14,10 @@ import {
   BarChart3,
   Target,
   Gauge,
-  Database
+  Database,
+  AlertTriangle,
+  CheckCircle2,
+  XCircle
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -92,6 +95,35 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
 
   const dataPointsUsed = 45 + Math.floor(Math.random() * 30); // Mock: 45-75
 
+  const getReasonablenessConfig = (status: ReasonablenessScore['status']) => {
+    switch (status) {
+      case 'reasonable':
+        return {
+          label: 'Reasonable',
+          variant: 'default' as const,
+          bgClass: 'bg-emerald-500/10 border-emerald-500/20',
+          textClass: 'text-emerald-600 dark:text-emerald-400',
+          Icon: CheckCircle2
+        };
+      case 'optimistic':
+        return {
+          label: 'Optimistic',
+          variant: 'secondary' as const,
+          bgClass: 'bg-amber-500/10 border-amber-500/20',
+          textClass: 'text-amber-600 dark:text-amber-400',
+          Icon: AlertTriangle
+        };
+      case 'aggressive':
+        return {
+          label: 'Aggressive – Low Probability',
+          variant: 'destructive' as const,
+          bgClass: 'bg-red-500/10 border-red-500/20',
+          textClass: 'text-red-600 dark:text-red-400',
+          Icon: XCircle
+        };
+    }
+  };
+
   return (
     <div className="space-y-8 animate-scale-in">
       {/* Header Stats Row */}
@@ -164,6 +196,40 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
           </div>
         </div>
       </div>
+
+      {/* Reasonableness Score Section */}
+      {result.reasonablenessScore && (() => {
+        const config = getReasonablenessConfig(result.reasonablenessScore.status);
+        const { Icon } = config;
+        return (
+          <div className={`rounded-2xl border p-6 ${config.bgClass}`}>
+            <div className="flex flex-col md:flex-row md:items-start gap-4">
+              <div className="flex items-center gap-3">
+                <Icon className={`w-8 h-8 ${config.textClass}`} />
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-semibold">Seller Ask Reasonableness</h3>
+                    <Badge variant={config.variant}>{config.label}</Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground mt-1">
+                    Seller asking <span className="font-mono font-medium">€{result.reasonablenessScore.sellerAsk.toLocaleString()}</span>
+                    {' '}({result.reasonablenessScore.deviationPercent > 0 ? '+' : ''}{result.reasonablenessScore.deviationPercent.toFixed(1)}% vs market)
+                  </p>
+                </div>
+              </div>
+              
+              <div className="flex-1 md:text-right">
+                <div className="inline-flex items-start gap-2 bg-background/80 backdrop-blur rounded-xl p-4 max-w-lg">
+                  <Lightbulb className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
+                  <p className="text-sm text-foreground/90 text-left">
+                    {result.reasonablenessScore.negotiationTip}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Strategy Slider Section */}
       <div className="bg-card rounded-2xl border border-border p-8">

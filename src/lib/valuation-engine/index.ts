@@ -7,9 +7,11 @@
 
 export {
   calculateReservePrice,
+  calculateReasonablenessScore,
   validateBusData,
   type BusData,
   type SellerPersona,
   type BuyerPersona,
   type ValuationResult,
+  type ReasonablenessScore,
 } from './calculator';
