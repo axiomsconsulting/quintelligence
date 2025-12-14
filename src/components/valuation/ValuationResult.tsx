@@ -17,7 +17,9 @@ import {
   Database,
   AlertTriangle,
   CheckCircle2,
-  XCircle
+  XCircle,
+  Lock,
+  Gavel
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -84,14 +86,18 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
   );
   
   const priceMatrix = useMemo(() => 
-    generatePriceMatrix(result.recommendedPrice, strategyValue[0]), 
-    [result.recommendedPrice, strategyValue]
+    generatePriceMatrix(result.recommendedReservePrice, strategyValue[0]), 
+    [result.recommendedReservePrice, strategyValue]
   );
   
-  const adjustedPrice = useMemo(() => {
+  const adjustedReservePrice = useMemo(() => {
     const adjustment = (strategyValue[0] - 50) / 50 * 0.15;
-    return Math.round((result.recommendedPrice * (1 + adjustment)) / 500) * 500;
-  }, [result.recommendedPrice, strategyValue]);
+    return Math.round((result.recommendedReservePrice * (1 + adjustment)) / 500) * 500;
+  }, [result.recommendedReservePrice, strategyValue]);
+
+  const adjustedStartingPrice = useMemo(() => {
+    return Math.round((adjustedReservePrice * result.startingPricePercent) / 500) * 500;
+  }, [adjustedReservePrice, result.startingPricePercent]);
 
   const dataPointsUsed = 45 + Math.floor(Math.random() * 30); // Mock: 45-75
 
@@ -126,72 +132,91 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
 
   return (
     <div className="space-y-8 animate-scale-in">
-      {/* Header Stats Row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Main Price Display */}
-        <div className="lg:col-span-2 bg-card rounded-2xl border border-border p-8">
-          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      {/* Header Stats Row - Two Price Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Reserve Price Card */}
+        <div className="bg-card rounded-2xl border border-border p-8">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Lock className="w-5 h-5 text-primary" />
+            </div>
             <div>
-              <p className="text-sm font-medium text-muted-foreground mb-2">
-                System Recommended Reserve
+              <p className="text-sm font-medium text-muted-foreground">
+                Recommended Reserve Price
               </p>
-              <p className="text-5xl lg:text-6xl font-bold font-mono tracking-tight text-foreground">
-                €{adjustedPrice.toLocaleString()}
-              </p>
-              <p className="text-sm text-muted-foreground mt-3">
-                Range: €{result.priceRange.low.toLocaleString()} – €{result.priceRange.high.toLocaleString()}
-              </p>
+              <p className="text-xs text-muted-foreground">Hidden minimum (not visible to bidders)</p>
             </div>
-            
-            <div className="flex flex-col sm:flex-row lg:flex-col gap-4">
-              {/* Confidence Meter */}
-              <div className="flex items-center gap-4 bg-muted/50 rounded-xl px-5 py-4">
-                <div className="relative">
-                  <Gauge className="w-10 h-10 text-primary" />
-                  <div className="absolute inset-0 flex items-center justify-center">
-                    <span className="text-xs font-bold">{(result.confidenceScore * 100).toFixed(0)}</span>
-                  </div>
-                </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Confidence</p>
-                  <p className="text-lg font-semibold">{(result.confidenceScore * 100).toFixed(0)}%</p>
-                </div>
-              </div>
-              
-              {/* Data Points Badge */}
-              <div className="flex items-center gap-3 bg-primary/10 rounded-xl px-5 py-4">
-                <Database className="w-8 h-8 text-primary" />
-                <div>
-                  <p className="text-xs text-muted-foreground">Data Points</p>
-                  <p className="text-sm font-medium">Based on {dataPointsUsed} similar sales</p>
-                </div>
-              </div>
+          </div>
+          <p className="text-4xl lg:text-5xl font-bold font-mono tracking-tight text-foreground">
+            €{adjustedReservePrice.toLocaleString()}
+          </p>
+          <p className="text-sm text-muted-foreground mt-3">
+            Range: €{result.priceRange.low.toLocaleString()} – €{result.priceRange.high.toLocaleString()}
+          </p>
+        </div>
+
+        {/* Starting Price Card */}
+        <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-2xl border border-primary/20 p-8">
+          <div className="flex items-center gap-3 mb-4">
+            <div className="p-2 rounded-lg bg-primary/20">
+              <Gavel className="w-5 h-5 text-primary" />
             </div>
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">
+                Recommended Starting Price
+              </p>
+              <p className="text-xs text-muted-foreground">Public opening bid to drive momentum</p>
+            </div>
+          </div>
+          <p className="text-4xl lg:text-5xl font-bold font-mono tracking-tight text-primary">
+            €{adjustedStartingPrice.toLocaleString()}
+          </p>
+          <p className="text-sm text-muted-foreground mt-3">
+            {(result.startingPricePercent * 100).toFixed(0)}% of reserve price
+          </p>
+        </div>
+      </div>
+
+      {/* Confidence & Data Points Row */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        {/* Confidence Meter */}
+        <div className="flex items-center gap-4 bg-card rounded-xl border border-border px-5 py-4">
+          <div className="relative">
+            <Gauge className="w-10 h-10 text-primary" />
+            <div className="absolute inset-0 flex items-center justify-center">
+              <span className="text-xs font-bold">{(result.confidenceScore * 100).toFixed(0)}</span>
+            </div>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">Confidence</p>
+            <p className="text-lg font-semibold">{(result.confidenceScore * 100).toFixed(0)}%</p>
+          </div>
+        </div>
+        
+        {/* Data Points Badge */}
+        <div className="flex items-center gap-3 bg-card rounded-xl border border-border px-5 py-4">
+          <Database className="w-8 h-8 text-primary" />
+          <div>
+            <p className="text-xs text-muted-foreground">Data Points</p>
+            <p className="text-sm font-medium">Based on {dataPointsUsed} similar sales</p>
           </div>
         </div>
         
         {/* Market Insights */}
-        <div className="bg-card rounded-2xl border border-border p-6">
-          <h3 className="text-sm font-semibold text-muted-foreground mb-4 flex items-center gap-2">
-            <BarChart3 className="w-4 h-4" />
-            Market Insights
-          </h3>
-          <div className="space-y-4">
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Demand Level</span>
-              <Badge variant={result.marketInsights.demandLevel === 'high' ? 'default' : 'secondary'} className="capitalize">
+        <div className="bg-card rounded-xl border border-border p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-muted-foreground" />
+              <span className="text-xs text-muted-foreground">Demand</span>
+              <Badge variant={result.marketInsights.demandLevel === 'high' ? 'default' : 'secondary'} className="capitalize text-xs">
                 {result.marketInsights.demandLevel}
               </Badge>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Competition</span>
-              <Badge variant="outline" className="capitalize">
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">Competition</span>
+              <Badge variant="outline" className="capitalize text-xs">
                 {result.marketInsights.competitionLevel}
               </Badge>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-muted-foreground">Seasonal Factor</span>
-              <span className="font-mono font-medium">{result.marketInsights.seasonalAdjustment}x</span>
             </div>
           </div>
         </div>
