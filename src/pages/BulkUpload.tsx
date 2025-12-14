@@ -447,14 +447,14 @@ export default function BulkUpload() {
                     <Badge variant="destructive" className="text-xs">Required</Badge>
                   </Label>
                   <Select 
-                    value={columnMapping[field]} 
-                    onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value }))}
+                    value={columnMapping[field] || '__none__'} 
+                    onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
                   >
                     <SelectTrigger className={!columnMapping[field] ? 'border-destructive' : ''}>
                       <SelectValue placeholder="Select column..." />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">-- None --</SelectItem>
+                      <SelectItem value="__none__">-- None --</SelectItem>
                       {csvHeaders.map(header => (
                         <SelectItem key={header} value={header}>{header}</SelectItem>
                       ))}
@@ -470,14 +470,14 @@ export default function BulkUpload() {
                     <Badge variant="outline" className="text-xs">Optional</Badge>
                   </Label>
                   <Select 
-                    value={columnMapping[field]} 
-                    onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value }))}
+                    value={columnMapping[field] || '__none__'} 
+                    onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
                   >
                     <SelectTrigger>
                       <SelectValue placeholder="Select column..." />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="">-- None --</SelectItem>
+                      <SelectItem value="__none__">-- None --</SelectItem>
                       {csvHeaders.map(header => (
                         <SelectItem key={header} value={header}>{header}</SelectItem>
                       ))}
