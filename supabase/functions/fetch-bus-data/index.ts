@@ -13,6 +13,9 @@ interface ScrapedBusData {
   mileage: number | null;
   currency: string | null;
   price: number | null;
+  vin: string | null;
+  service_history_type: string | null;
+  condition_rating: number | null;
   source_url: string;
   source: string;
 }
@@ -104,6 +107,9 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   let mileage: number | null = null;
   let price: number | null = null;
   let currency = 'EUR';
+  let vin: string | null = null;
+  let service_history_type: string | null = null;
+  let condition_rating: number | null = null;
   
   // First try to extract make/model from URL (most reliable for vehicle listings)
   const urlData = extractMakeModelFromUrl(url);
@@ -189,6 +195,66 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
     }
   }
   
+  // Extract VIN (Vehicle Identification Number) - 17 characters, alphanumeric
+  const vinPatterns = [
+    /\bVIN[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\bFIN[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\bFahrgestellnummer[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\bChassis[:\s#]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\b([A-HJ-NPR-Z0-9]{17})\b/,
+  ];
+  
+  for (const pattern of vinPatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      // VIN should not be all numbers or all letters
+      const potentialVin = match[1].toUpperCase();
+      if (/[A-Z]/.test(potentialVin) && /[0-9]/.test(potentialVin)) {
+        vin = potentialVin;
+        break;
+      }
+    }
+  }
+  
+  // Extract service history type
+  const markdownLower = markdown.toLowerCase();
+  if (/full\s*service\s*history|vollständige?\s*wartung|complete\s*maintenance|scheckheft\s*gepflegt/i.test(markdown)) {
+    service_history_type = 'full';
+  } else if (/partial\s*service|teilweise\s*wartung|some\s*service|einige\s*wartung/i.test(markdown)) {
+    service_history_type = 'partial';
+  } else if (/no\s*service\s*history|keine\s*wartung|unknown\s*history|unbekannt/i.test(markdown)) {
+    service_history_type = 'none';
+  } else if (/service|wartung|maintenance|inspection|inspektion|tüv|hauptuntersuchung/i.test(markdown)) {
+    // If service is mentioned but not specified, assume partial
+    service_history_type = 'partial';
+  }
+  
+  // Extract condition rating from descriptive terms
+  const conditionPatterns = [
+    { pattern: /\b(excellent|ausgezeichnet|perfect|perfekt|like\s*new|neuwertig|mint|top\s*zustand)\b/i, rating: 9 },
+    { pattern: /\b(very\s*good|sehr\s*gut|great|prima)\b/i, rating: 8 },
+    { pattern: /\b(good|gut|well\s*maintained|gepflegt)\b/i, rating: 7 },
+    { pattern: /\b(fair|befriedigend|acceptable|akzeptabel|average|durchschnitt)\b/i, rating: 5 },
+    { pattern: /\b(poor|schlecht|needs\s*work|reparaturbedürftig)\b/i, rating: 3 },
+    { pattern: /\b(salvage|defekt|not\s*running|fahruntauglich|scrap|schrott)\b/i, rating: 1 },
+  ];
+  
+  for (const { pattern, rating } of conditionPatterns) {
+    if (pattern.test(markdown)) {
+      condition_rating = rating;
+      break;
+    }
+  }
+  
+  // Also try to extract numeric condition ratings
+  const numericCondition = markdown.match(/condition[:\s]*(\d+)\s*(?:\/\s*10|out\s*of\s*10)?/i);
+  if (numericCondition && numericCondition[1]) {
+    const num = parseInt(numericCondition[1]);
+    if (num >= 1 && num <= 10) {
+      condition_rating = num;
+    }
+  }
+  
   // Determine source from URL
   let source = 'firecrawl';
   if (url.toLowerCase().includes('autoline')) source = 'autoline';
@@ -196,9 +262,9 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   else if (url.toLowerCase().includes('agorastore')) source = 'agorastore';
   else if (url.toLowerCase().includes('mobile.de')) source = 'mobile.de';
   
-  console.log('Extracted data:', { make, model, year, mileage, price, currency });
+  console.log('Extracted data:', { make, model, year, mileage, price, currency, vin, service_history_type, condition_rating });
   
-  return { make, model, year, mileage, currency, price, source_url: url, source };
+  return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source };
 }
 
 async function scrapeWithFirecrawl(url: string): Promise<{ success: boolean; data?: ScrapedBusData; error?: string }> {
@@ -297,7 +363,7 @@ function parseAutoline(doc: ReturnType<DOMParser["parseFromString"]>, url: strin
   const price = extractNumber(priceText);
   const currency = extractCurrency(priceText);
   
-  return { make, model, year, mileage, currency, price, source_url: url, source: 'autoline' };
+  return { make, model, year, mileage, currency, price, vin: null, service_history_type: null, condition_rating: null, source_url: url, source: 'autoline' };
 }
 
 function parseTruckscout24(doc: ReturnType<DOMParser["parseFromString"]>, url: string): ScrapedBusData {
@@ -327,7 +393,7 @@ function parseTruckscout24(doc: ReturnType<DOMParser["parseFromString"]>, url: s
   const price = extractNumber(priceText);
   const currency = extractCurrency(priceText);
   
-  return { make, model, year, mileage, currency, price, source_url: url, source: 'truckscout24' };
+  return { make, model, year, mileage, currency, price, vin: null, service_history_type: null, condition_rating: null, source_url: url, source: 'truckscout24' };
 }
 
 function parseAgorastore(doc: ReturnType<DOMParser["parseFromString"]>, url: string): ScrapedBusData {
@@ -357,7 +423,7 @@ function parseAgorastore(doc: ReturnType<DOMParser["parseFromString"]>, url: str
   const price = extractNumber(bidText);
   const currency = extractCurrency(bidText);
   
-  return { make, model, year, mileage, currency, price, source_url: url, source: 'agorastore' };
+  return { make, model, year, mileage, currency, price, vin: null, service_history_type: null, condition_rating: null, source_url: url, source: 'agorastore' };
 }
 
 function parseGeneric(doc: ReturnType<DOMParser["parseFromString"]>, url: string): ScrapedBusData {
@@ -383,7 +449,7 @@ function parseGeneric(doc: ReturnType<DOMParser["parseFromString"]>, url: string
   const price = priceMatch ? extractNumber(priceMatch[1]) : null;
   const currency = priceMatch ? extractCurrency(priceMatch[0]) : 'EUR';
   
-  return { make, model, year, mileage, currency, price, source_url: url, source: 'generic' };
+  return { make, model, year, mileage, currency, price, vin: null, service_history_type: null, condition_rating: null, source_url: url, source: 'generic' };
 }
 
 async function scrapeDirectly(url: string): Promise<{ success: boolean; data?: ScrapedBusData; error?: string; anti_bot_detected?: boolean }> {
