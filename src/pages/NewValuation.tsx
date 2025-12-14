@@ -249,22 +249,50 @@ export default function NewValuation() {
     
     setIsFetching(true);
     
-    // Simulate API fetch with mock data
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    
-    // Auto-fill with mock data
-    setValue("make", MOCK_BUS_DATA.make);
-    setValue("model", MOCK_BUS_DATA.model);
-    setValue("year", MOCK_BUS_DATA.year);
-    setValue("mileage", MOCK_BUS_DATA.mileage);
-    setValue("vin", MOCK_BUS_DATA.vin);
-    setValue("serviceHistoryType", MOCK_BUS_DATA.serviceHistoryType);
-    setValue("conditionRating", MOCK_BUS_DATA.conditionRating);
-    
-    setIsFetching(false);
-    setFetchDialogOpen(false);
-    setFetchUrl("");
-    toast.success("Bus data fetched successfully from listing");
+    try {
+      // Call the real edge function
+      const { data: response, error } = await supabase.functions.invoke('fetch-bus-data', {
+        body: { url: fetchUrl.trim() }
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (!response.success) {
+        if (response.anti_bot_detected) {
+          toast.error("Anti-bot protection detected. Please enter data manually.");
+        } else {
+          toast.error(response.error || "Failed to fetch data from URL");
+        }
+        setIsFetching(false);
+        return;
+      }
+
+      const data = response.data;
+      
+      // Auto-fill the form with scraped data
+      if (data.make) setValue("make", data.make);
+      if (data.model) setValue("model", data.model);
+      if (data.year) setValue("year", data.year);
+      if (data.mileage) setValue("mileage", data.mileage);
+      
+      // Default values for fields we can't scrape
+      setValue("serviceHistoryType", "partial");
+      setValue("conditionRating", 7);
+      
+      setFetchDialogOpen(false);
+      setFetchUrl("");
+      
+      const fieldsFound = [data.make, data.model, data.year, data.mileage].filter(Boolean).length;
+      toast.success(`Fetched ${fieldsFound} fields from ${data.source}. Please review and complete the form.`);
+      
+    } catch (error) {
+      console.error('Error fetching bus data:', error);
+      toast.error(error instanceof Error ? error.message : "Failed to fetch data");
+    } finally {
+      setIsFetching(false);
+    }
   };
 
   const nextStep = async () => {
