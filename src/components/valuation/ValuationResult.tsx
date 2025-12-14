@@ -1,8 +1,10 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { type ValuationResult, type ReasonablenessScore, type ComparableSale } from "@/lib/valuation-engine";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import html2canvas from "html2canvas";
+import jsPDF from "jspdf";
 import { 
   TrendingUp, 
   TrendingDown, 
@@ -20,7 +22,9 @@ import {
   XCircle,
   Lock,
   Gavel,
-  Scale
+  Scale,
+  Download,
+  Loader2
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -80,6 +84,8 @@ const generatePriceMatrix = (recommendedPrice: number, strategyValue: number) =>
 
 export function ValuationResultView({ result, onReset }: ValuationResultViewProps) {
   const [strategyValue, setStrategyValue] = useState([50]);
+  const [isExporting, setIsExporting] = useState(false);
+  const reportRef = useRef<HTMLDivElement>(null);
   
   const strategyMetrics = useMemo(() => 
     calculateStrategyMetrics(strategyValue[0]), 
@@ -99,6 +105,45 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
   const adjustedStartingPrice = useMemo(() => {
     return Math.round((adjustedReservePrice * result.startingPricePercent) / 500) * 500;
   }, [adjustedReservePrice, result.startingPricePercent]);
+
+  const handleExportPDF = async () => {
+    if (!reportRef.current) return;
+    
+    setIsExporting(true);
+    try {
+      const canvas = await html2canvas(reportRef.current, {
+        scale: 2,
+        useCORS: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+      });
+      
+      const imgData = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+      });
+      
+      const pdfWidth = pdf.internal.pageSize.getWidth();
+      const pdfHeight = pdf.internal.pageSize.getHeight();
+      const imgWidth = canvas.width;
+      const imgHeight = canvas.height;
+      const ratio = Math.min(pdfWidth / imgWidth, pdfHeight / imgHeight);
+      const imgX = (pdfWidth - imgWidth * ratio) / 2;
+      const imgY = 10;
+      
+      pdf.addImage(imgData, 'PNG', imgX, imgY, imgWidth * ratio, imgHeight * ratio);
+      pdf.save(`valuation-report-${Date.now()}.pdf`);
+      
+      toast.success("PDF exported successfully");
+    } catch (error) {
+      console.error('PDF export error:', error);
+      toast.error("Failed to export PDF");
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   const dataPointsUsed = 45 + Math.floor(Math.random() * 30); // Mock: 45-75
 
@@ -132,7 +177,7 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
   };
 
   return (
-    <div className="space-y-8 animate-scale-in">
+    <div className="space-y-8 animate-scale-in" ref={reportRef}>
       {/* Header Stats Row - Two Price Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Reserve Price Card */}
@@ -530,8 +575,18 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
         <Button variant="outline" onClick={onReset} size="lg">
           Start New Valuation
         </Button>
-        <Button size="lg" onClick={() => toast.success("Report exported successfully")}>
-          Export Report
+        <Button size="lg" onClick={handleExportPDF} disabled={isExporting}>
+          {isExporting ? (
+            <>
+              <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              Exporting...
+            </>
+          ) : (
+            <>
+              <Download className="w-4 h-4 mr-2" />
+              Export PDF
+            </>
+          )}
         </Button>
       </div>
     </div>

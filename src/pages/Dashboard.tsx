@@ -1,12 +1,14 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { Link } from "react-router-dom";
 import { 
   Bus, 
   TrendingUp, 
   Clock, 
   CheckCircle2,
   ArrowUpRight,
-  ArrowDownRight
+  ArrowDownRight,
+  ExternalLink
 } from "lucide-react";
 import { format } from "date-fns";
 
@@ -153,9 +155,10 @@ export default function Dashboard() {
           {valuations && valuations.length > 0 ? (
             <div className="space-y-3">
               {valuations.map((val) => (
-                <div 
+                <Link 
                   key={val.id} 
-                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
+                  to={`/valuation/${val.id}`}
+                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
                 >
                   <div>
                     <p className="font-medium font-mono">
@@ -165,10 +168,13 @@ export default function Dashboard() {
                       Confidence: {(Number(val.confidence_score) * 100).toFixed(0)}%
                     </p>
                   </div>
-                  <span className="text-sm text-muted-foreground">
-                    {format(new Date(val.created_at), "MMM d, HH:mm")}
-                  </span>
-                </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">
+                      {format(new Date(val.created_at), "MMM d, HH:mm")}
+                    </span>
+                    <ExternalLink className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </div>
+                </Link>
               ))}
             </div>
           ) : (
