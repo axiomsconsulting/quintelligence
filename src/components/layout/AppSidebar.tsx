@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { 
   LayoutDashboard, 
   Plus, 
@@ -8,15 +7,25 @@ import {
   ChevronLeft,
   ChevronRight,
   Bus,
-  Brain
+  Brain,
+  LogOut
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAuth } from "@/contexts/AuthContext";
+import { useToast } from "@/hooks/use-toast";
 
-const navItems = [
+interface NavItem {
+  title: string;
+  url: string;
+  icon: React.ComponentType<{ className?: string }>;
+  adminOnly?: boolean;
+}
+
+const navItems: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "New Valuation", url: "/valuation", icon: Plus },
   { title: "Bulk Upload / API", url: "/bulk-upload", icon: Upload },
-  { title: "Model Training", url: "/model-training", icon: Brain },
+  { title: "Model Training", url: "/model-training", icon: Brain, adminOnly: true },
   { title: "Settings", url: "/settings", icon: Settings },
 ];
 
@@ -27,6 +36,20 @@ interface AppSidebarProps {
 
 export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
   const location = useLocation();
+  const navigate = useNavigate();
+  const { signOut, isAdmin, user } = useAuth();
+  const { toast } = useToast();
+
+  const handleSignOut = async () => {
+    await signOut();
+    toast({
+      title: "Signed out",
+      description: "You have been signed out successfully.",
+    });
+    navigate('/auth');
+  };
+
+  const visibleNavItems = navItems.filter(item => !item.adminOnly || isAdmin);
 
   return (
     <aside 
@@ -50,7 +73,7 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
 
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-1">
-        {navItems.map((item) => {
+        {visibleNavItems.map((item) => {
           const isActive = location.pathname === item.url;
           return (
             <NavLink
@@ -71,8 +94,30 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
         })}
       </nav>
 
-      {/* Collapse Toggle */}
-      <div className="p-3 border-t border-sidebar-border">
+      {/* User & Logout */}
+      <div className="p-3 border-t border-sidebar-border space-y-1">
+        {user && !collapsed && (
+          <div className="px-3 py-2 text-xs text-sidebar-muted truncate">
+            {user.email}
+            {isAdmin && (
+              <span className="ml-1 px-1.5 py-0.5 bg-primary/20 text-primary rounded text-[10px] font-medium">
+                Admin
+              </span>
+            )}
+          </div>
+        )}
+        
+        <button
+          onClick={handleSignOut}
+          className="nav-item w-full text-destructive hover:bg-destructive/10"
+          title={collapsed ? "Sign Out" : undefined}
+        >
+          <LogOut className="w-5 h-5 flex-shrink-0" />
+          {!collapsed && (
+            <span className="animate-fade-in">Sign Out</span>
+          )}
+        </button>
+        
         <button
           onClick={onToggle}
           className="nav-item w-full justify-center"
