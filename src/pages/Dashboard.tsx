@@ -14,7 +14,8 @@ import {
   Filter,
   X,
   ChevronRight,
-  FileText
+  FileText,
+  Eye
 } from "lucide-react";
 import { format } from "date-fns";
 import { Input } from "@/components/ui/input";
@@ -74,6 +75,24 @@ export default function Dashboard() {
       return data;
     },
   });
+
+  // Fetch all valuations to map bus_id → valuation_id
+  const { data: allValuations } = useQuery({
+    queryKey: ["all-valuation-bus-map"],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from("valuation_logs")
+        .select("id, bus_id")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data;
+    },
+  });
+
+  // Create lookup map for bus_id → valuation_id (most recent valuation)
+  const busValuationMap = new Map(
+    allValuations?.filter(v => v.bus_id).map(v => [v.bus_id, v.id]) || []
+  );
 
   const totalBuses = buses?.length || 0;
   const pendingBuses = buses?.filter(b => b.status === "pending").length || 0;
@@ -297,12 +316,21 @@ export default function Dashboard() {
                       {format(new Date(bus.created_at), "MMM d, yyyy")}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Link to="/valuation">
-                        <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                          <FileText className="w-4 h-4 mr-1" />
-                          Value
-                        </Button>
-                      </Link>
+                      {(bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id) ? (
+                        <Link to={`/valuation/${busValuationMap.get(bus.id)}`}>
+                          <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Eye className="w-4 h-4 mr-1" />
+                            View Report
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Link to="/valuation">
+                          <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                            <FileText className="w-4 h-4 mr-1" />
+                            Value
+                          </Button>
+                        </Link>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -495,11 +523,21 @@ export default function Dashboard() {
                       {format(new Date(bus.created_at), "MMM d, yyyy")}
                     </TableCell>
                     <TableCell className="text-right">
-                      <Link to="/valuation" onClick={() => setShowAssetList(false)}>
-                        <Button variant="outline" size="sm">
-                          Value
-                        </Button>
-                      </Link>
+                      {(bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id) ? (
+                        <Link to={`/valuation/${busValuationMap.get(bus.id)}`} onClick={() => setShowAssetList(false)}>
+                          <Button variant="outline" size="sm">
+                            <Eye className="w-4 h-4 mr-1" />
+                            View Report
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Link to="/valuation" onClick={() => setShowAssetList(false)}>
+                          <Button variant="outline" size="sm">
+                            <FileText className="w-4 h-4 mr-1" />
+                            Value
+                          </Button>
+                        </Link>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}
