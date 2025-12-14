@@ -276,15 +276,31 @@ export default function NewValuation() {
       if (data.model) setValue("model", data.model);
       if (data.year) setValue("year", data.year);
       if (data.mileage) setValue("mileage", data.mileage);
+      if (data.vin) setValue("vin", data.vin);
       
-      // Default values for fields we can't scrape
-      setValue("serviceHistoryType", "partial");
-      setValue("conditionRating", 7);
+      // Set service history type if scraped
+      if (data.service_history_type) {
+        const serviceMap: Record<string, "full" | "partial" | "in-house" | "missing"> = {
+          'full': 'full',
+          'partial': 'partial',
+          'none': 'missing',
+        };
+        setValue("serviceHistoryType", serviceMap[data.service_history_type] || "partial");
+      } else {
+        setValue("serviceHistoryType", "partial");
+      }
+      
+      // Set condition rating if scraped (1-10 scale)
+      if (data.condition_rating && data.condition_rating >= 1 && data.condition_rating <= 10) {
+        setValue("conditionRating", data.condition_rating);
+      } else {
+        setValue("conditionRating", 7);
+      }
       
       setFetchDialogOpen(false);
       setFetchUrl("");
       
-      const fieldsFound = [data.make, data.model, data.year, data.mileage].filter(Boolean).length;
+      const fieldsFound = [data.make, data.model, data.year, data.mileage, data.vin, data.service_history_type, data.condition_rating].filter(Boolean).length;
       toast.success(`Fetched ${fieldsFound} fields from ${data.source}. Please review and complete the form.`);
       
     } catch (error) {
