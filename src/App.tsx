@@ -12,6 +12,7 @@ import BulkUpload from "./pages/BulkUpload";
 import Settings from "./pages/Settings";
 import ValuationDetail from "./pages/ValuationDetail";
 import ModelTraining from "./pages/ModelTraining";
+import UserManagement from "./pages/UserManagement";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
@@ -43,6 +44,7 @@ const App = () => (
             <Route element={<ProtectedRoute requireAdmin />}>
               <Route element={<MainLayout />}>
                 <Route path="/model-training" element={<ModelTraining />} />
+                <Route path="/user-management" element={<UserManagement />} />
               </Route>
             </Route>
             
