@@ -4,4 +4,4 @@ project_id = "griyriozssihhdccoxyc"
 verify_jwt = false
 
 [functions.train-model]
-verify_jwt = false
+verify_jwt = true

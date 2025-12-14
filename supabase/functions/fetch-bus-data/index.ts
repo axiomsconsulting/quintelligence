@@ -1006,6 +1006,40 @@ async function scrapeDirectly(url: string): Promise<{ success: boolean; data?: S
   }
 }
 
+// Allowed domains for scraping (whitelist to prevent SSRF)
+const ALLOWED_DOMAINS = [
+  'mobile.de',
+  'autoscout24.com',
+  'autoscout24.de',
+  'autoscout24.at',
+  'autoscout24.ch',
+  'autoscout24.be',
+  'autoscout24.nl',
+  'autoscout24.it',
+  'autoscout24.fr',
+  'autoscout24.es',
+  'truckscout24.com',
+  'truckscout24.de',
+  'autoline-eu.com',
+  'autoline-eu.de',
+  'autoline.info',
+  'agorastore.fr',
+];
+
+function isAllowedDomain(url: string): boolean {
+  try {
+    const parsedUrl = new URL(url);
+    const hostname = parsedUrl.hostname.toLowerCase();
+    
+    // Check if hostname ends with any allowed domain
+    return ALLOWED_DOMAINS.some(domain => 
+      hostname === domain || hostname.endsWith('.' + domain)
+    );
+  } catch {
+    return false;
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -1018,6 +1052,26 @@ serve(async (req) => {
       return new Response(
         JSON.stringify({ success: false, error: 'URL is required' }),
         { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Validate URL format
+    if (typeof url !== 'string' || url.length > 2000) {
+      return new Response(
+        JSON.stringify({ success: false, error: 'Invalid URL format' }),
+        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
+    // Security: Validate against allowed domains to prevent SSRF
+    if (!isAllowedDomain(url)) {
+      console.warn('Blocked request to non-whitelisted domain:', url);
+      return new Response(
+        JSON.stringify({ 
+          success: false, 
+          error: 'URL domain not allowed. Only vehicle listing sites are supported.' 
+        }),
+        { status: 403, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
