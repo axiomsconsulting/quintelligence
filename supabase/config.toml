@@ -1,1 +1,4 @@
 project_id = "griyriozssihhdccoxyc"
+
+[functions.fetch-bus-data]
+verify_jwt = false
