@@ -210,10 +210,20 @@ serve(async (req) => {
     console.log('Received HTML length:', html.length);
     
     const lowerHtml = html.toLowerCase();
-    if (lowerHtml.includes('captcha') || 
-        lowerHtml.includes('robot') || 
-        lowerHtml.includes('blocked') ||
-        lowerHtml.includes('access denied')) {
+    // More specific anti-bot patterns to avoid false positives
+    const antiBotPatterns = [
+      'please verify you are a human',
+      'are you a robot',
+      'captcha-container',
+      'g-recaptcha',
+      'cf-turnstile',
+      'access denied',
+      'blocked your access',
+      'bot detected'
+    ];
+    const isAntiBot = antiBotPatterns.some(pattern => lowerHtml.includes(pattern));
+    
+    if (isAntiBot) {
       console.warn('Anti-bot protection detected');
       return new Response(
         JSON.stringify({ 
