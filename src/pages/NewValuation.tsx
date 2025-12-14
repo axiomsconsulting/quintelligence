@@ -215,7 +215,7 @@ export default function NewValuation() {
           buyer_persona_id: buyer.id,
           input_data: JSON.parse(JSON.stringify({ busData, sellerPersona, buyerPersona, shippingCost })),
           output_data: JSON.parse(JSON.stringify(valuation)),
-          recommended_price: valuation.recommendedPrice,
+          recommended_price: valuation.recommendedReservePrice,
           confidence_score: valuation.confidenceScore,
           reasoning: valuation.reasoning,
         }]);

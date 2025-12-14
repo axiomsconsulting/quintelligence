@@ -45,7 +45,9 @@ export interface ReasonablenessScore {
 }
 
 export interface ValuationResult {
-  recommendedPrice: number;
+  recommendedReservePrice: number;
+  recommendedStartingPrice: number;
+  startingPricePercent: number; // 0.7-0.8 (70-80%)
   priceRange: {
     low: number;
     high: number;
@@ -65,6 +67,8 @@ export interface ValuationResult {
   };
   reasonablenessScore?: ReasonablenessScore;
   timestamp: Date;
+  /** @deprecated Use recommendedReservePrice instead */
+  recommendedPrice: number;
 }
 
 /**
@@ -160,12 +164,17 @@ export function calculateReservePrice(
   }
   
   // Round to nearest 500
-  recommendedPrice = Math.round(recommendedPrice / 500) * 500;
+  const reservePrice = Math.round(recommendedPrice / 500) * 500;
+  
+  // Calculate starting price (70-80% of reserve, based on market conditions)
+  // Higher urgency = lower starting price to drive more bidding activity
+  const startingPricePercent = 0.80 - (sellerPersona.urgencyScore / 100) * 0.10; // 0.70-0.80
+  const startingPrice = Math.round((reservePrice * startingPricePercent) / 500) * 500;
   
   // Calculate price range
   const priceRange = {
-    low: Math.round(recommendedPrice * 0.9 / 500) * 500,
-    high: Math.round(recommendedPrice * 1.1 / 500) * 500,
+    low: Math.round(reservePrice * 0.9 / 500) * 500,
+    high: Math.round(reservePrice * 1.1 / 500) * 500,
   };
   
   // Calculate confidence score (mock)
@@ -176,18 +185,21 @@ export function calculateReservePrice(
   );
   
   // Build reasoning
-  const reasoning = buildReasoning(busData, sellerPersona, buyerPersona, recommendedPrice);
+  const reasoning = buildReasoning(busData, sellerPersona, buyerPersona, reservePrice, startingPrice);
   
   // Build factors
   const factors = buildFactors(busData, sellerPersona, buyerPersona);
   
   // Calculate reasonableness score if seller ask is provided
   const reasonablenessScore = sellerMinimumAsk 
-    ? calculateReasonablenessScore(sellerMinimumAsk, recommendedPrice)
+    ? calculateReasonablenessScore(sellerMinimumAsk, reservePrice)
     : undefined;
 
   return {
-    recommendedPrice,
+    recommendedReservePrice: reservePrice,
+    recommendedStartingPrice: startingPrice,
+    startingPricePercent,
+    recommendedPrice: reservePrice, // deprecated, for backward compatibility
     priceRange,
     confidenceScore,
     reasoning,
@@ -206,13 +218,14 @@ function buildReasoning(
   busData: BusData,
   sellerPersona: SellerPersona,
   buyerPersona: BuyerPersona,
-  price: number
+  reservePrice: number,
+  startingPrice: number
 ): string {
   const currentYear = new Date().getFullYear();
   const age = currentYear - busData.year;
   
   return `Based on the ${busData.year} ${busData.make} ${busData.model} with ${busData.mileage.toLocaleString()} km, ` +
-    `we recommend a reserve price of €${price.toLocaleString()}. ` +
+    `we recommend a reserve price of €${reservePrice.toLocaleString()} with a starting bid of €${startingPrice.toLocaleString()}. ` +
     `The vehicle is ${age} years old with a condition rating of ${busData.conditionRating}/10 ` +
     `and ${busData.serviceHistoryType} service history. ` +
     `Seller urgency (${sellerPersona.urgencyScore}/10) and target market (${buyerPersona.region}) ` +
