@@ -60,6 +60,7 @@ const valuationSchema = z.object({
   urgencyScore: z.coerce.number().min(1).max(10),
   bookValue: z.coerce.number().min(0),
   storageCostPerDay: z.coerce.number().min(0),
+  sellerMinimumAsk: z.coerce.number().min(0).optional(),
   
   // Buyer
   targetMarket: z.enum(["local-eu", "export-africa", "export-asia"]),
@@ -197,8 +198,13 @@ export default function NewValuation() {
         shippingSensitivity: data.targetMarket === "local-eu" ? "low" : data.targetMarket === "export-africa" ? "medium" : "high",
       };
 
-      // Call the valuation engine
-      const valuation = calculateReservePrice(busData, sellerPersona, buyerPersona);
+      // Call the valuation engine with seller ask
+      const valuation = calculateReservePrice(
+        busData, 
+        sellerPersona, 
+        buyerPersona,
+        data.sellerMinimumAsk || undefined
+      );
 
       // Log the valuation
       const { error: logError } = await supabase
@@ -531,6 +537,12 @@ export default function NewValuation() {
                   <Label htmlFor="bookValue">Book Value (€) *</Label>
                   <Input {...register("bookValue")} id="bookValue" type="number" />
                   {errors.bookValue && <p className="text-destructive text-sm">{errors.bookValue.message}</p>}
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="sellerMinimumAsk">Seller's Minimum Ask (€)</Label>
+                  <Input {...register("sellerMinimumAsk")} id="sellerMinimumAsk" type="number" placeholder="What price does the seller want?" />
+                  <p className="text-xs text-muted-foreground">Used to calculate reasonableness score</p>
                 </div>
 
                 <div className="space-y-2">

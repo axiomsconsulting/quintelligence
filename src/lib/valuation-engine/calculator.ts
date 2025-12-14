@@ -36,6 +36,14 @@ export interface BuyerPersona {
   shippingSensitivity: 'low' | 'medium' | 'high';
 }
 
+export interface ReasonablenessScore {
+  sellerAsk: number;
+  marketValue: number;
+  deviationPercent: number;
+  status: 'reasonable' | 'optimistic' | 'aggressive';
+  negotiationTip: string;
+}
+
 export interface ValuationResult {
   recommendedPrice: number;
   priceRange: {
@@ -55,7 +63,44 @@ export interface ValuationResult {
     competitionLevel: 'low' | 'medium' | 'high';
     seasonalAdjustment: number;
   };
+  reasonablenessScore?: ReasonablenessScore;
   timestamp: Date;
+}
+
+/**
+ * Calculate reasonableness score based on seller ask vs market value
+ */
+export function calculateReasonablenessScore(
+  sellerAsk: number,
+  marketValue: number
+): ReasonablenessScore {
+  const deviationPercent = ((sellerAsk - marketValue) / marketValue) * 100;
+  
+  let status: ReasonablenessScore['status'];
+  let negotiationTip: string;
+  
+  const suggestedPrice = Math.round(marketValue / 500) * 500;
+  
+  if (deviationPercent < 5) {
+    status = 'reasonable';
+    negotiationTip = deviationPercent <= 0 
+      ? 'Seller ask is at or below market value. Strong position to close quickly.'
+      : `Seller is within market range. Minor negotiation may close the deal.`;
+  } else if (deviationPercent <= 15) {
+    status = 'optimistic';
+    negotiationTip = `Seller is ${deviationPercent.toFixed(0)}% over market. Suggest lowering reserve to €${suggestedPrice.toLocaleString()} to align with recent comparable sales.`;
+  } else {
+    status = 'aggressive';
+    negotiationTip = `Seller is ${deviationPercent.toFixed(0)}% over market. Suggest lowering reserve to €${suggestedPrice.toLocaleString()} to align with recent Agorastore sales. Current ask has low sale probability.`;
+  }
+  
+  return {
+    sellerAsk,
+    marketValue,
+    deviationPercent,
+    status,
+    negotiationTip
+  };
 }
 
 /**
@@ -64,12 +109,14 @@ export interface ValuationResult {
  * @param busData - The bus specifications and condition
  * @param sellerPersona - The seller's profile and urgency
  * @param buyerPersona - The target buyer profile
+ * @param sellerMinimumAsk - Optional seller's asking price for reasonableness calculation
  * @returns ValuationResult with price recommendation and analysis
  */
 export function calculateReservePrice(
   busData: BusData,
   sellerPersona: SellerPersona,
-  buyerPersona: BuyerPersona
+  buyerPersona: BuyerPersona,
+  sellerMinimumAsk?: number
 ): ValuationResult {
   // =====================================================
   // MOCK IMPLEMENTATION - Replace with proprietary logic
@@ -134,6 +181,11 @@ export function calculateReservePrice(
   // Build factors
   const factors = buildFactors(busData, sellerPersona, buyerPersona);
   
+  // Calculate reasonableness score if seller ask is provided
+  const reasonablenessScore = sellerMinimumAsk 
+    ? calculateReasonablenessScore(sellerMinimumAsk, recommendedPrice)
+    : undefined;
+
   return {
     recommendedPrice,
     priceRange,
@@ -145,6 +197,7 @@ export function calculateReservePrice(
       competitionLevel: 'medium',
       seasonalAdjustment: 1.0,
     },
+    reasonablenessScore,
     timestamp: new Date(),
   };
 }
