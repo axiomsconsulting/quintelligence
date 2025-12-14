@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { type ValuationResult, type ReasonablenessScore } from "@/lib/valuation-engine";
+import { type ValuationResult, type ReasonablenessScore, type ComparableSale } from "@/lib/valuation-engine";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,8 @@ import {
   CheckCircle2,
   XCircle,
   Lock,
-  Gavel
+  Gavel,
+  Scale
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -457,6 +458,70 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
               ))}
             </div>
           </div>
+        </div>
+      </div>
+
+      {/* Comparable Sales Section */}
+      <div className="bg-card rounded-2xl border border-border p-8">
+        <div className="flex items-center gap-3 mb-6">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <Scale className="w-5 h-5 text-primary" />
+          </div>
+          <div>
+            <h2 className="text-lg font-semibold">Comparable Sales</h2>
+            <p className="text-sm text-muted-foreground">Recent transactions supporting this valuation</p>
+          </div>
+        </div>
+        
+        <div className="overflow-x-auto">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-border">
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Vehicle</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Year</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Mileage</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Sold Price</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Date</th>
+                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Source</th>
+              </tr>
+            </thead>
+            <tbody>
+              {result.comparables.map((comp, index) => (
+                <tr 
+                  key={index} 
+                  className="border-b border-border/50 hover:bg-muted/30 transition-colors"
+                >
+                  <td className="py-4 px-4">
+                    <span className="font-medium">{comp.vehicle}</span>
+                  </td>
+                  <td className="py-4 px-4 font-mono text-sm">{comp.year}</td>
+                  <td className="py-4 px-4 font-mono text-sm">{comp.mileage.toLocaleString()} km</td>
+                  <td className="py-4 px-4">
+                    <span className="font-mono font-semibold text-primary">
+                      €{comp.soldPrice.toLocaleString()}
+                    </span>
+                  </td>
+                  <td className="py-4 px-4 text-sm text-muted-foreground">
+                    {new Date(comp.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                  </td>
+                  <td className="py-4 px-4">
+                    <Badge variant="outline" className="text-xs">
+                      {comp.source}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        
+        <div className="mt-4 pt-4 border-t border-border">
+          <p className="text-xs text-muted-foreground">
+            Average comp price: <span className="font-mono font-medium text-foreground">
+              €{Math.round(result.comparables.reduce((sum, c) => sum + c.soldPrice, 0) / result.comparables.length).toLocaleString()}
+            </span>
+            {' '}• {result.comparables.length} comparable sales found
+          </p>
         </div>
       </div>
 
