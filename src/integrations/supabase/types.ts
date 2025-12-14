@@ -86,6 +86,54 @@ export type Database = {
         }
         Relationships: []
       }
+      model_versions: {
+        Row: {
+          accuracy_score: number | null
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          mae: number | null
+          name: string
+          r_squared: number | null
+          rmse: number | null
+          trained_at: string | null
+          training_data_count: number
+          updated_at: string
+          version_number: number
+        }
+        Insert: {
+          accuracy_score?: number | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          mae?: number | null
+          name: string
+          r_squared?: number | null
+          rmse?: number | null
+          trained_at?: string | null
+          training_data_count?: number
+          updated_at?: string
+          version_number: number
+        }
+        Update: {
+          accuracy_score?: number | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          mae?: number | null
+          name?: string
+          r_squared?: number | null
+          rmse?: number | null
+          trained_at?: string | null
+          training_data_count?: number
+          updated_at?: string
+          version_number?: number
+        }
+        Relationships: []
+      }
       seller_profiles: {
         Row: {
           created_at: string
@@ -115,6 +163,119 @@ export type Database = {
           urgency_score?: number | null
         }
         Relationships: []
+      }
+      training_data: {
+        Row: {
+          actual_price: number | null
+          adjustment_reason: string | null
+          bus_id: string | null
+          condition_rating: number | null
+          created_at: string
+          data_type: string
+          id: string
+          make: string | null
+          mileage: number | null
+          model: string | null
+          predicted_price: number | null
+          service_history_type: string | null
+          source: string | null
+          updated_at: string
+          valuation_id: string | null
+          year: number | null
+        }
+        Insert: {
+          actual_price?: number | null
+          adjustment_reason?: string | null
+          bus_id?: string | null
+          condition_rating?: number | null
+          created_at?: string
+          data_type: string
+          id?: string
+          make?: string | null
+          mileage?: number | null
+          model?: string | null
+          predicted_price?: number | null
+          service_history_type?: string | null
+          source?: string | null
+          updated_at?: string
+          valuation_id?: string | null
+          year?: number | null
+        }
+        Update: {
+          actual_price?: number | null
+          adjustment_reason?: string | null
+          bus_id?: string | null
+          condition_rating?: number | null
+          created_at?: string
+          data_type?: string
+          id?: string
+          make?: string | null
+          mileage?: number | null
+          model?: string | null
+          predicted_price?: number | null
+          service_history_type?: string | null
+          source?: string | null
+          updated_at?: string
+          valuation_id?: string | null
+          year?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_data_bus_id_fkey"
+            columns: ["bus_id"]
+            isOneToOne: false
+            referencedRelation: "buses"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "training_data_valuation_id_fkey"
+            columns: ["valuation_id"]
+            isOneToOne: false
+            referencedRelation: "valuation_logs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      training_jobs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          data_points_used: number | null
+          error_message: string | null
+          id: string
+          model_version_id: string | null
+          started_at: string | null
+          status: string
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          data_points_used?: number | null
+          error_message?: string | null
+          id?: string
+          model_version_id?: string | null
+          started_at?: string | null
+          status?: string
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          data_points_used?: number | null
+          error_message?: string | null
+          id?: string
+          model_version_id?: string | null
+          started_at?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "training_jobs_model_version_id_fkey"
+            columns: ["model_version_id"]
+            isOneToOne: false
+            referencedRelation: "model_versions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       valuation_logs: {
         Row: {
