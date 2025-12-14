@@ -45,6 +45,140 @@ function extractCurrency(text: string | null | undefined): string {
   return 'EUR';
 }
 
+function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
+  console.log('Parsing markdown content from Firecrawl...');
+  
+  const lines = markdown.split('\n');
+  let make: string | null = null;
+  let model: string | null = null;
+  let year: number | null = null;
+  let mileage: number | null = null;
+  let price: number | null = null;
+  let currency = 'EUR';
+  
+  // Find title (usually first h1 or prominent text)
+  const titleLine = lines.find(l => l.startsWith('# ') || l.startsWith('## '));
+  const title = titleLine?.replace(/^#+\s*/, '').trim() || '';
+  
+  // Extract make/model from title
+  const titleParts = title.split(/[\s,]+/).filter(Boolean);
+  if (titleParts.length >= 2) {
+    make = titleParts[0];
+    model = titleParts.slice(1, 4).join(' ');
+  }
+  
+  // Search for year
+  year = extractYear(markdown);
+  
+  // Search for mileage patterns
+  const mileagePatterns = [
+    /(\d{1,3}[.,]?\d{3})\s*(km|kilometer|kilometres?)/i,
+    /mileage[:\s]+(\d{1,3}[.,]?\d{3})/i,
+    /kilometerstand[:\s]+(\d{1,3}[.,]?\d{3})/i,
+    /odometer[:\s]+(\d{1,3}[.,]?\d{3})/i,
+  ];
+  
+  for (const pattern of mileagePatterns) {
+    const match = markdown.match(pattern);
+    if (match) {
+      mileage = extractMileage(match[1]);
+      if (mileage) break;
+    }
+  }
+  
+  // Search for price patterns
+  const pricePatterns = [
+    /€\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/,
+    /EUR\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/i,
+    /price[:\s]+€?\s*(\d{1,3}[.,]?\d{3})/i,
+    /preis[:\s]+€?\s*(\d{1,3}[.,]?\d{3})/i,
+    /(\d{1,3}[.,]?\d{3})\s*€/,
+    /\$\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/,
+    /£\s*(\d{1,3}[.,]?\d{3}(?:[.,]\d{2})?)/,
+  ];
+  
+  for (const pattern of pricePatterns) {
+    const match = markdown.match(pattern);
+    if (match) {
+      price = extractNumber(match[1]);
+      const fullMatch = match[0];
+      if (fullMatch.includes('$')) currency = 'USD';
+      else if (fullMatch.includes('£')) currency = 'GBP';
+      else currency = 'EUR';
+      if (price) break;
+    }
+  }
+  
+  // Determine source from URL
+  let source = 'firecrawl';
+  if (url.toLowerCase().includes('autoline')) source = 'autoline';
+  else if (url.toLowerCase().includes('truckscout24')) source = 'truckscout24';
+  else if (url.toLowerCase().includes('agorastore')) source = 'agorastore';
+  
+  return { make, model, year, mileage, currency, price, source_url: url, source };
+}
+
+async function scrapeWithFirecrawl(url: string): Promise<{ success: boolean; data?: ScrapedBusData; error?: string }> {
+  const apiKey = Deno.env.get('FIRECRAWL_API_KEY');
+  
+  if (!apiKey) {
+    console.log('Firecrawl API key not configured, skipping...');
+    return { success: false, error: 'Firecrawl not configured' };
+  }
+  
+  console.log('Attempting scrape with Firecrawl...');
+  
+  try {
+    const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        url,
+        formats: ['markdown'],
+        onlyMainContent: true,
+        waitFor: 2000,
+      }),
+    });
+    
+    const result = await response.json();
+    
+    if (!response.ok) {
+      console.error('Firecrawl API error:', result);
+      return { success: false, error: result.error || `Firecrawl request failed: ${response.status}` };
+    }
+    
+    if (!result.success) {
+      console.error('Firecrawl scrape failed:', result);
+      return { success: false, error: result.error || 'Firecrawl scrape failed' };
+    }
+    
+    const markdown = result.data?.markdown || result.markdown || '';
+    
+    if (!markdown || markdown.length < 100) {
+      console.warn('Firecrawl returned insufficient content');
+      return { success: false, error: 'Insufficient content scraped' };
+    }
+    
+    console.log('Firecrawl scraped markdown length:', markdown.length);
+    
+    const data = parseMarkdownContent(markdown, url);
+    const hasData = data.make || data.model || data.year || data.mileage || data.price;
+    
+    if (!hasData) {
+      return { success: false, error: 'Could not extract bus data from scraped content' };
+    }
+    
+    return { success: true, data };
+    
+  } catch (error) {
+    console.error('Firecrawl error:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Firecrawl request failed' };
+  }
+}
+
 function querySelector(doc: ReturnType<DOMParser["parseFromString"]>, selector: string): string | null {
   try {
     return doc?.querySelector(selector)?.textContent?.trim() || null;
@@ -169,6 +303,81 @@ function parseGeneric(doc: ReturnType<DOMParser["parseFromString"]>, url: string
   return { make, model, year, mileage, currency, price, source_url: url, source: 'generic' };
 }
 
+async function scrapeDirectly(url: string): Promise<{ success: boolean; data?: ScrapedBusData; error?: string; anti_bot_detected?: boolean }> {
+  console.log('Attempting direct fetch...');
+  
+  try {
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'en-US,en;q=0.5',
+      }
+    });
+
+    if (!response.ok) {
+      console.error('Direct fetch failed:', response.status, response.statusText);
+      return { 
+        success: false, 
+        error: `Failed to fetch page: ${response.status} ${response.statusText}`,
+        anti_bot_detected: response.status === 403 || response.status === 429
+      };
+    }
+
+    const html = await response.text();
+    console.log('Received HTML length:', html.length);
+    
+    const lowerHtml = html.toLowerCase();
+    const antiBotPatterns = [
+      'please verify you are a human',
+      'are you a robot',
+      'captcha-container',
+      'g-recaptcha',
+      'cf-turnstile',
+      'access denied',
+      'blocked your access',
+      'bot detected'
+    ];
+    const isAntiBot = antiBotPatterns.some(pattern => lowerHtml.includes(pattern));
+    
+    if (isAntiBot) {
+      console.warn('Anti-bot protection detected in direct fetch');
+      return { success: false, error: 'Anti-bot protection detected', anti_bot_detected: true };
+    }
+
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    
+    if (!doc) {
+      return { success: false, error: 'Failed to parse HTML' };
+    }
+
+    const urlLower = url.toLowerCase();
+    let data: ScrapedBusData;
+    
+    if (urlLower.includes('autoline')) {
+      data = parseAutoline(doc, url);
+    } else if (urlLower.includes('truckscout24') || urlLower.includes('truck-scout')) {
+      data = parseTruckscout24(doc, url);
+    } else if (urlLower.includes('agorastore')) {
+      data = parseAgorastore(doc, url);
+    } else {
+      data = parseGeneric(doc, url);
+    }
+
+    const hasData = data.make || data.model || data.year || data.mileage || data.price;
+    
+    if (!hasData) {
+      return { success: false, error: 'Could not extract bus data from this page' };
+    }
+
+    return { success: true, data };
+    
+  } catch (error) {
+    console.error('Direct fetch error:', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Direct fetch failed' };
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -186,95 +395,38 @@ serve(async (req) => {
 
     console.log('Fetching URL:', url);
     
-    const response = await fetch(url, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
-        'Accept-Language': 'en-US,en;q=0.5',
-      }
-    });
-
-    if (!response.ok) {
-      console.error('Fetch failed:', response.status, response.statusText);
+    // Try Firecrawl first (more reliable for anti-bot protected sites)
+    const firecrawlResult = await scrapeWithFirecrawl(url);
+    
+    if (firecrawlResult.success && firecrawlResult.data) {
+      console.log('Firecrawl scrape successful:', firecrawlResult.data);
       return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: `Failed to fetch page: ${response.status} ${response.statusText}`,
-          anti_bot_detected: response.status === 403 || response.status === 429
-        }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({ success: true, data: firecrawlResult.data, method: 'firecrawl' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-
-    const html = await response.text();
-    console.log('Received HTML length:', html.length);
     
-    const lowerHtml = html.toLowerCase();
-    // More specific anti-bot patterns to avoid false positives
-    const antiBotPatterns = [
-      'please verify you are a human',
-      'are you a robot',
-      'captcha-container',
-      'g-recaptcha',
-      'cf-turnstile',
-      'access denied',
-      'blocked your access',
-      'bot detected'
-    ];
-    const isAntiBot = antiBotPatterns.some(pattern => lowerHtml.includes(pattern));
+    console.log('Firecrawl failed, falling back to direct fetch...', firecrawlResult.error);
     
-    if (isAntiBot) {
-      console.warn('Anti-bot protection detected');
+    // Fallback to direct fetch
+    const directResult = await scrapeDirectly(url);
+    
+    if (directResult.success && directResult.data) {
+      console.log('Direct scrape successful:', directResult.data);
       return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: 'Anti-bot protection detected. Manual data entry required.',
-          anti_bot_detected: true
-        }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({ success: true, data: directResult.data, method: 'direct' }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
-
-    const doc = new DOMParser().parseFromString(html, 'text/html');
     
-    if (!doc) {
-      return new Response(
-        JSON.stringify({ success: false, error: 'Failed to parse HTML' }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
-    const urlLower = url.toLowerCase();
-    let data: ScrapedBusData;
-    
-    if (urlLower.includes('autoline')) {
-      data = parseAutoline(doc, url);
-    } else if (urlLower.includes('truckscout24') || urlLower.includes('truck-scout')) {
-      data = parseTruckscout24(doc, url);
-    } else if (urlLower.includes('agorastore')) {
-      data = parseAgorastore(doc, url);
-    } else {
-      data = parseGeneric(doc, url);
-    }
-
-    console.log('Scraped data:', data);
-
-    const hasData = data.make || data.model || data.year || data.mileage || data.price;
-    
-    if (!hasData) {
-      return new Response(
-        JSON.stringify({ 
-          success: false, 
-          error: 'Could not extract bus data from this page. The page structure may not be supported.',
-          partial_data: data
-        }),
-        { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      );
-    }
-
+    // Both methods failed
     return new Response(
-      JSON.stringify({ success: true, data }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      JSON.stringify({ 
+        success: false, 
+        error: directResult.error || firecrawlResult.error || 'Could not extract bus data from this page',
+        anti_bot_detected: directResult.anti_bot_detected
+      }),
+      { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
   } catch (error) {
