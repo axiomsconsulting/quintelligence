@@ -15,7 +15,8 @@ import {
   AlertCircle,
   History,
   Zap,
-  Settings2
+  Settings2,
+  Upload
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -54,6 +55,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { BulkTrainingUpload } from "@/components/training/BulkTrainingUpload";
 
 export default function ModelTraining() {
   const queryClient = useQueryClient();
@@ -359,6 +361,10 @@ export default function ModelTraining() {
         <TabsList>
           <TabsTrigger value="versions">Model Versions</TabsTrigger>
           <TabsTrigger value="data">Training Data</TabsTrigger>
+          <TabsTrigger value="bulk-upload" className="gap-2">
+            <Upload className="w-4 h-4" />
+            Bulk Upload
+          </TabsTrigger>
           <TabsTrigger value="history">Training History</TabsTrigger>
         </TabsList>
 
@@ -528,6 +534,11 @@ export default function ModelTraining() {
               </div>
             )}
           </div>
+        </TabsContent>
+
+        {/* Bulk Upload Tab */}
+        <TabsContent value="bulk-upload">
+          <BulkTrainingUpload />
         </TabsContent>
 
         {/* Training History Tab */}
