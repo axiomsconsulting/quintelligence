@@ -1,0 +1,239 @@
+/**
+ * Bus Valuation Engine - Proprietary Logic
+ * 
+ * This file contains the core valuation algorithms and should be
+ * treated as intellectual property. Keep this file isolated from
+ * the rest of the application.
+ * 
+ * IMPORTANT: All valuation calculations MUST go through this module.
+ * Never implement valuation logic inline in components.
+ */
+
+export interface BusData {
+  id?: string;
+  make: string;
+  model: string;
+  year: number;
+  mileage: number;
+  vin?: string;
+  serviceHistoryType: 'full' | 'partial' | 'none';
+  conditionRating: number; // 1-10
+}
+
+export interface SellerPersona {
+  id?: string;
+  orgName: string;
+  urgencyScore: number; // 1-10
+  storageCostPerDay: number;
+  liquidationDeadline?: Date;
+}
+
+export interface BuyerPersona {
+  id?: string;
+  region: string;
+  targetEuroStandard?: string;
+  maxBudget: number;
+  shippingSensitivity: 'low' | 'medium' | 'high';
+}
+
+export interface ValuationResult {
+  recommendedPrice: number;
+  priceRange: {
+    low: number;
+    high: number;
+  };
+  confidenceScore: number; // 0-1
+  reasoning: string;
+  factors: {
+    name: string;
+    impact: 'positive' | 'negative' | 'neutral';
+    weight: number;
+    description: string;
+  }[];
+  marketInsights: {
+    demandLevel: 'low' | 'medium' | 'high';
+    competitionLevel: 'low' | 'medium' | 'high';
+    seasonalAdjustment: number;
+  };
+  timestamp: Date;
+}
+
+/**
+ * Calculate the reserve price for a bus based on multiple factors
+ * 
+ * @param busData - The bus specifications and condition
+ * @param sellerPersona - The seller's profile and urgency
+ * @param buyerPersona - The target buyer profile
+ * @returns ValuationResult with price recommendation and analysis
+ */
+export function calculateReservePrice(
+  busData: BusData,
+  sellerPersona: SellerPersona,
+  buyerPersona: BuyerPersona
+): ValuationResult {
+  // =====================================================
+  // MOCK IMPLEMENTATION - Replace with proprietary logic
+  // =====================================================
+  
+  // Base price calculation (mock)
+  const currentYear = new Date().getFullYear();
+  const age = currentYear - busData.year;
+  const basePrice = 150000; // Base value for a new bus
+  
+  // Depreciation factor (mock)
+  const depreciationRate = 0.08; // 8% per year
+  const depreciatedValue = basePrice * Math.pow(1 - depreciationRate, age);
+  
+  // Mileage adjustment (mock)
+  const mileageImpact = Math.max(0.5, 1 - (busData.mileage / 1000000));
+  
+  // Condition adjustment (mock)
+  const conditionMultiplier = 0.5 + (busData.conditionRating / 10) * 0.5;
+  
+  // Service history adjustment (mock)
+  const serviceHistoryMultiplier = {
+    'full': 1.1,
+    'partial': 1.0,
+    'none': 0.85,
+  }[busData.serviceHistoryType];
+  
+  // Urgency adjustment (mock) - higher urgency = lower price
+  const urgencyDiscount = 1 - (sellerPersona.urgencyScore / 100);
+  
+  // Calculate recommended price
+  let recommendedPrice = depreciatedValue 
+    * mileageImpact 
+    * conditionMultiplier 
+    * serviceHistoryMultiplier 
+    * urgencyDiscount;
+  
+  // Cap at buyer's budget if provided
+  if (buyerPersona.maxBudget && recommendedPrice > buyerPersona.maxBudget) {
+    recommendedPrice = buyerPersona.maxBudget * 0.95;
+  }
+  
+  // Round to nearest 500
+  recommendedPrice = Math.round(recommendedPrice / 500) * 500;
+  
+  // Calculate price range
+  const priceRange = {
+    low: Math.round(recommendedPrice * 0.9 / 500) * 500,
+    high: Math.round(recommendedPrice * 1.1 / 500) * 500,
+  };
+  
+  // Calculate confidence score (mock)
+  const confidenceScore = Math.min(0.95, 0.6 + 
+    (busData.serviceHistoryType === 'full' ? 0.15 : 0) +
+    (busData.conditionRating >= 7 ? 0.1 : 0) +
+    (age <= 10 ? 0.1 : 0)
+  );
+  
+  // Build reasoning
+  const reasoning = buildReasoning(busData, sellerPersona, buyerPersona, recommendedPrice);
+  
+  // Build factors
+  const factors = buildFactors(busData, sellerPersona, buyerPersona);
+  
+  return {
+    recommendedPrice,
+    priceRange,
+    confidenceScore,
+    reasoning,
+    factors,
+    marketInsights: {
+      demandLevel: buyerPersona.region === 'Western Europe' ? 'high' : 'medium',
+      competitionLevel: 'medium',
+      seasonalAdjustment: 1.0,
+    },
+    timestamp: new Date(),
+  };
+}
+
+function buildReasoning(
+  busData: BusData,
+  sellerPersona: SellerPersona,
+  buyerPersona: BuyerPersona,
+  price: number
+): string {
+  const currentYear = new Date().getFullYear();
+  const age = currentYear - busData.year;
+  
+  return `Based on the ${busData.year} ${busData.make} ${busData.model} with ${busData.mileage.toLocaleString()} km, ` +
+    `we recommend a reserve price of €${price.toLocaleString()}. ` +
+    `The vehicle is ${age} years old with a condition rating of ${busData.conditionRating}/10 ` +
+    `and ${busData.serviceHistoryType} service history. ` +
+    `Seller urgency (${sellerPersona.urgencyScore}/10) and target market (${buyerPersona.region}) ` +
+    `have been factored into this recommendation.`;
+}
+
+function buildFactors(
+  busData: BusData,
+  sellerPersona: SellerPersona,
+  buyerPersona: BuyerPersona
+): ValuationResult['factors'] {
+  const currentYear = new Date().getFullYear();
+  const age = currentYear - busData.year;
+  
+  return [
+    {
+      name: 'Vehicle Age',
+      impact: age <= 5 ? 'positive' : age <= 10 ? 'neutral' : 'negative',
+      weight: 0.25,
+      description: `${age} years old - ${age <= 5 ? 'Premium age bracket' : age <= 10 ? 'Standard depreciation' : 'Higher depreciation applied'}`,
+    },
+    {
+      name: 'Mileage',
+      impact: busData.mileage < 200000 ? 'positive' : busData.mileage < 500000 ? 'neutral' : 'negative',
+      weight: 0.2,
+      description: `${busData.mileage.toLocaleString()} km recorded`,
+    },
+    {
+      name: 'Condition',
+      impact: busData.conditionRating >= 7 ? 'positive' : busData.conditionRating >= 4 ? 'neutral' : 'negative',
+      weight: 0.2,
+      description: `Rated ${busData.conditionRating}/10`,
+    },
+    {
+      name: 'Service History',
+      impact: busData.serviceHistoryType === 'full' ? 'positive' : busData.serviceHistoryType === 'partial' ? 'neutral' : 'negative',
+      weight: 0.15,
+      description: `${busData.serviceHistoryType.charAt(0).toUpperCase() + busData.serviceHistoryType.slice(1)} documentation available`,
+    },
+    {
+      name: 'Seller Urgency',
+      impact: sellerPersona.urgencyScore <= 3 ? 'positive' : sellerPersona.urgencyScore <= 6 ? 'neutral' : 'negative',
+      weight: 0.1,
+      description: `Urgency score: ${sellerPersona.urgencyScore}/10`,
+    },
+    {
+      name: 'Market Demand',
+      impact: buyerPersona.region === 'Western Europe' ? 'positive' : 'neutral',
+      weight: 0.1,
+      description: `Target region: ${buyerPersona.region}`,
+    },
+  ];
+}
+
+/**
+ * Validate bus data before processing
+ */
+export function validateBusData(busData: Partial<BusData>): { valid: boolean; errors: string[] } {
+  const errors: string[] = [];
+  
+  if (!busData.make) errors.push('Make is required');
+  if (!busData.model) errors.push('Model is required');
+  if (!busData.year || busData.year < 1990 || busData.year > new Date().getFullYear() + 1) {
+    errors.push('Valid year is required (1990-present)');
+  }
+  if (!busData.mileage || busData.mileage < 0) {
+    errors.push('Valid mileage is required');
+  }
+  if (!busData.conditionRating || busData.conditionRating < 1 || busData.conditionRating > 10) {
+    errors.push('Condition rating must be between 1 and 10');
+  }
+  if (!busData.serviceHistoryType) {
+    errors.push('Service history type is required');
+  }
+  
+  return { valid: errors.length === 0, errors };
+}

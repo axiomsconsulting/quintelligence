@@ -1,0 +1,171 @@
+import { useState } from "react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette } from "lucide-react";
+import { toast } from "sonner";
+
+export default function Settings() {
+  const [notifications, setNotifications] = useState({
+    emailAlerts: true,
+    weeklyDigest: false,
+    priceAlerts: true,
+  });
+
+  const handleToggle = (key: keyof typeof notifications) => {
+    setNotifications(prev => ({ ...prev, [key]: !prev[key] }));
+    toast.success("Settings updated");
+  };
+
+  return (
+    <div className="animate-fade-in max-w-3xl">
+      <header className="page-header">
+        <h1 className="page-title">Settings</h1>
+        <p className="page-description">
+          Configure your valuation engine preferences
+        </p>
+      </header>
+
+      <div className="space-y-6">
+        {/* General Settings */}
+        <div className="stat-card">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <SettingsIcon className="w-5 h-5 text-primary" />
+            </div>
+            <h2 className="text-lg font-semibold">General</h2>
+          </div>
+
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium mb-2">Default Currency</label>
+              <select className="input-field w-full max-w-xs">
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+                <option value="USD">USD ($)</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-2">Default Region</label>
+              <select className="input-field w-full max-w-xs">
+                <option value="western-europe">Western Europe</option>
+                <option value="eastern-europe">Eastern Europe</option>
+                <option value="middle-east">Middle East</option>
+                <option value="africa">Africa</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        {/* Notifications */}
+        <div className="stat-card">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Bell className="w-5 h-5 text-primary" />
+            </div>
+            <h2 className="text-lg font-semibold">Notifications</h2>
+          </div>
+
+          <div className="space-y-4">
+            {Object.entries(notifications).map(([key, value]) => (
+              <div key={key} className="flex items-center justify-between py-2">
+                <div>
+                  <p className="font-medium">
+                    {key === 'emailAlerts' && 'Email Alerts'}
+                    {key === 'weeklyDigest' && 'Weekly Digest'}
+                    {key === 'priceAlerts' && 'Price Change Alerts'}
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    {key === 'emailAlerts' && 'Receive email notifications for new valuations'}
+                    {key === 'weeklyDigest' && 'Get a weekly summary of all valuations'}
+                    {key === 'priceAlerts' && 'Alert when market prices change significantly'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => handleToggle(key as keyof typeof notifications)}
+                  className={`relative w-12 h-6 rounded-full transition-colors ${
+                    value ? 'bg-primary' : 'bg-muted'
+                  }`}
+                >
+                  <span 
+                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                      value ? 'translate-x-6' : ''
+                    }`}
+                  />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Data Management */}
+        <div className="stat-card">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Database className="w-5 h-5 text-primary" />
+            </div>
+            <h2 className="text-lg font-semibold">Data Management</h2>
+          </div>
+
+          <div className="space-y-4">
+            <div className="flex items-center justify-between py-2">
+              <div>
+                <p className="font-medium">Export All Data</p>
+                <p className="text-sm text-muted-foreground">
+                  Download all buses, valuations, and settings as JSON
+                </p>
+              </div>
+              <button className="btn-secondary">Export</button>
+            </div>
+            <div className="flex items-center justify-between py-2">
+              <div>
+                <p className="font-medium">Clear Valuation History</p>
+                <p className="text-sm text-muted-foreground">
+                  Remove all valuation logs (buses will be preserved)
+                </p>
+              </div>
+              <button className="btn-ghost text-destructive hover:bg-destructive/10">
+                Clear
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Security */}
+        <div className="stat-card">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Shield className="w-5 h-5 text-primary" />
+            </div>
+            <h2 className="text-lg font-semibold">Security</h2>
+          </div>
+
+          <div className="p-4 rounded-lg bg-muted/50">
+            <p className="text-sm text-muted-foreground">
+              Security settings and user authentication will be available in the next update.
+              Contact support if you need to configure team access.
+            </p>
+          </div>
+        </div>
+
+        {/* Theme */}
+        <div className="stat-card">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Palette className="w-5 h-5 text-primary" />
+            </div>
+            <h2 className="text-lg font-semibold">Appearance</h2>
+          </div>
+
+          <div className="flex gap-4">
+            <button className="flex-1 p-4 rounded-lg border-2 border-primary bg-background text-foreground text-center">
+              <div className="w-8 h-8 mx-auto mb-2 rounded-full bg-muted" />
+              <span className="text-sm font-medium">Light</span>
+            </button>
+            <button className="flex-1 p-4 rounded-lg border-2 border-transparent bg-sidebar text-sidebar-foreground text-center hover:border-sidebar-border transition-colors">
+              <div className="w-8 h-8 mx-auto mb-2 rounded-full bg-sidebar-accent" />
+              <span className="text-sm font-medium">Dark</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
