@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      auction_history: {
+        Row: {
+          assets_in_sale_event: number | null
+          auction_date: string | null
+          created_at: string
+          final_price: number | null
+          id: string
+          listing_price: number | null
+          price_per_unit: number | null
+          sale_event_id: string | null
+          sold: boolean | null
+          source: string | null
+          total_price: number | null
+          updated_at: string
+          vin: string
+        }
+        Insert: {
+          assets_in_sale_event?: number | null
+          auction_date?: string | null
+          created_at?: string
+          final_price?: number | null
+          id?: string
+          listing_price?: number | null
+          price_per_unit?: number | null
+          sale_event_id?: string | null
+          sold?: boolean | null
+          source?: string | null
+          total_price?: number | null
+          updated_at?: string
+          vin: string
+        }
+        Update: {
+          assets_in_sale_event?: number | null
+          auction_date?: string | null
+          created_at?: string
+          final_price?: number | null
+          id?: string
+          listing_price?: number | null
+          price_per_unit?: number | null
+          sale_event_id?: string | null
+          sold?: boolean | null
+          source?: string | null
+          total_price?: number | null
+          updated_at?: string
+          vin?: string
+        }
+        Relationships: []
+      }
       audit_logs: {
         Row: {
           action: string
@@ -52,44 +100,65 @@ export type Database = {
       }
       buses: {
         Row: {
+          brand: string | null
           condition_rating: number | null
           created_at: string
+          euro_norm: string | null
+          height: number | null
           id: string
+          kw: number | null
           make: string
           mileage: number
           model: string
+          registration_date: string | null
+          scrap_flg: boolean | null
           service_history_type: string | null
           status: string | null
           updated_at: string
           user_id: string | null
+          vehicle_condition: string | null
           vin: string | null
           year: number
         }
         Insert: {
+          brand?: string | null
           condition_rating?: number | null
           created_at?: string
+          euro_norm?: string | null
+          height?: number | null
           id?: string
+          kw?: number | null
           make: string
           mileage: number
           model: string
+          registration_date?: string | null
+          scrap_flg?: boolean | null
           service_history_type?: string | null
           status?: string | null
           updated_at?: string
           user_id?: string | null
+          vehicle_condition?: string | null
           vin?: string | null
           year: number
         }
         Update: {
+          brand?: string | null
           condition_rating?: number | null
           created_at?: string
+          euro_norm?: string | null
+          height?: number | null
           id?: string
+          kw?: number | null
           make?: string
           mileage?: number
           model?: string
+          registration_date?: string | null
+          scrap_flg?: boolean | null
           service_history_type?: string | null
           status?: string | null
           updated_at?: string
           user_id?: string | null
+          vehicle_condition?: string | null
           vin?: string | null
           year?: number
         }
