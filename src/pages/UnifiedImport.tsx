@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -8,7 +8,6 @@ import {
   calculateReservePrice, 
   cleanMileage,
   parseBoolean,
-  calculateHP,
   type BusData, 
   type SellerPersona, 
   type BuyerPersona,
@@ -29,6 +28,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from '@/components/ui/dialog';
 import { 
   Upload, 
   FileSpreadsheet,
@@ -44,11 +51,16 @@ import {
   HelpCircle,
   History,
   Settings2,
-  Sparkles
+  Sparkles,
+  RotateCcw,
+  Trash2,
+  Shield
 } from 'lucide-react';
+import { DataManagement } from '@/components/import/DataManagement';
+import { ValidationPreview } from '@/components/import/ValidationPreview';
 
 type ImportType = 'historical' | 'training';
-type WizardStep = 'select-type' | 'upload' | 'configure' | 'process' | 'complete';
+type WizardStep = 'select-type' | 'upload' | 'validate' | 'configure' | 'process' | 'complete';
 
 interface ImportTypeInfo {
   id: ImportType;
@@ -98,6 +110,11 @@ interface CSVRow {
   [key: string]: string;
 }
 
+interface ImportedRecord {
+  id: string;
+  type: 'bus' | 'auction' | 'valuation' | 'training';
+}
+
 export default function UnifiedImport() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -111,6 +128,10 @@ export default function UnifiedImport() {
   const [processProgress, setProcessProgress] = useState(0);
   const [processStats, setProcessStats] = useState({ success: 0, errors: 0, skipped: 0 });
   const [dragActive, setDragActive] = useState(false);
+  const [importedRecords, setImportedRecords] = useState<ImportedRecord[]>([]);
+  const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [isReverting, setIsReverting] = useState(false);
+  const abortControllerRef = useRef<AbortController | null>(null);
 
   const selectedTypeInfo = IMPORT_TYPES.find(t => t.id === importType);
 
@@ -174,14 +195,60 @@ export default function UnifiedImport() {
     }
   };
 
-  const processHistoricalData = async () => {
+  const handleCancelUpload = () => {
+    if (isProcessing && abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      setIsProcessing(false);
+      toast.info('Import cancelled');
+    }
+    setCancelDialogOpen(false);
+    resetWizard();
+  };
+
+  const handleRevertImport = async () => {
+    if (importedRecords.length === 0) return;
+    
+    setIsReverting(true);
+    try {
+      // Group records by type
+      const busIds = importedRecords.filter(r => r.type === 'bus').map(r => r.id);
+      const trainingIds = importedRecords.filter(r => r.type === 'training').map(r => r.id);
+      
+      // Delete in reverse order of creation
+      if (trainingIds.length > 0) {
+        await supabase.from('training_data').delete().in('id', trainingIds);
+      }
+      
+      if (busIds.length > 0) {
+        // Valuations and auction history will cascade or we delete them first
+        await supabase.from('valuation_logs').delete().in('bus_id', busIds);
+        await supabase.from('buses').delete().in('id', busIds);
+      }
+
+      queryClient.invalidateQueries({ queryKey: ['buses'] });
+      queryClient.invalidateQueries({ queryKey: ['training-data'] });
+      queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
+      
+      toast.success(`Reverted ${importedRecords.length} imported records`);
+      resetWizard();
+    } catch (error) {
+      console.error('Revert error:', error);
+      toast.error('Failed to revert import');
+    } finally {
+      setIsReverting(false);
+    }
+  };
+
+  const processHistoricalData = async (signal: AbortSignal) => {
     let success = 0, errors = 0, skipped = 0;
     const total = parsedData.length;
+    const newRecords: ImportedRecord[] = [];
 
     for (let i = 0; i < total; i++) {
+      if (signal.aborted) break;
+      
       const row = parsedData[i];
       try {
-        // Auto-detect common fields
         const brand = row.brand || row.make || row.Brand || row.Make || row.Marke || '';
         const model = row.model || row.Model || row.Modell || '';
         
@@ -190,7 +257,6 @@ export default function UnifiedImport() {
           continue;
         }
 
-        // Parse year
         let year = new Date().getFullYear() - 15;
         const yearVal = row.year || row.Year || row.firstRegistration || row.first_registration;
         if (yearVal) {
@@ -198,18 +264,15 @@ export default function UnifiedImport() {
           if (!isNaN(parsed) && parsed > 1990) year = parsed;
         }
 
-        // Parse mileage
         const mileageStr = row.km || row.mileage || row.Km || row.Mileage || '0';
-        const rawMileage = parseInt(mileageStr.replace(/[^\\d]/g, '')) || 0;
+        const rawMileage = parseInt(mileageStr.replace(/[^\d]/g, '')) || 0;
         const { value: cleanedMileage } = cleanMileage(rawMileage);
 
-        // Parse price
         const priceStr = row.price || row.Price || row.gmv || row.total_price || '0';
-        const totalPrice = parseFloat(priceStr.replace(/[^\\d.]/g, '')) || 0;
+        const totalPrice = parseFloat(priceStr.replace(/[^\d.]/g, '')) || 0;
         const assetsInEvent = parseInt(row.assets_in_sale_event || '1') || 1;
         const pricePerUnit = assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
 
-        // Other fields
         const euroNorm = row.euro_norm || row.euroNorm || row.EuroNorm;
         const height = parseFloat(row.height || row.Height || '0') || undefined;
         const kw = parseInt(row.kw || row.Kw || row.KW || '0') || undefined;
@@ -218,7 +281,6 @@ export default function UnifiedImport() {
         const conditionRating = parseInt(row.condition_rating || row.conditionRating || '7') || 7;
         const serviceHistory = (row.service_history || row.serviceHistory || 'partial').toLowerCase();
 
-        // Insert bus
         const { data: bus, error: busError } = await supabase
           .from('buses')
           .insert({
@@ -244,9 +306,10 @@ export default function UnifiedImport() {
           continue;
         }
 
-        // Add auction history if we have price
+        newRecords.push({ id: bus.id, type: 'bus' });
+
         if (vin && totalPrice > 0) {
-          await supabase.from('auction_history').insert({
+          const { data: auctionData } = await supabase.from('auction_history').insert({
             vin,
             total_price: totalPrice,
             assets_in_sale_event: assetsInEvent,
@@ -254,10 +317,13 @@ export default function UnifiedImport() {
             sold: !!row.purchase_date,
             listing_price: pricePerUnit,
             source: 'CSV Import'
-          });
+          }).select().single();
+          
+          if (auctionData) {
+            newRecords.push({ id: auctionData.id, type: 'auction' });
+          }
         }
 
-        // Create valuation
         const busData: BusData = {
           id: bus.id,
           make: brand,
@@ -279,14 +345,18 @@ export default function UnifiedImport() {
         
         const valuation = calculateReservePrice(busData, sellerPersona, buyerPersona);
 
-        await supabase.from('valuation_logs').insert({
+        const { data: valLog } = await supabase.from('valuation_logs').insert({
           bus_id: bus.id,
           input_data: JSON.parse(JSON.stringify({ busData, sellerPersona, buyerPersona })),
           output_data: JSON.parse(JSON.stringify(valuation)),
           recommended_price: valuation.recommendedReservePrice,
           confidence_score: valuation.confidenceScore,
           reasoning: valuation.reasoning
-        });
+        }).select().single();
+        
+        if (valLog) {
+          newRecords.push({ id: valLog.id, type: 'valuation' });
+        }
 
         success++;
       } catch (err) {
@@ -298,41 +368,48 @@ export default function UnifiedImport() {
       setProcessStats({ success, errors, skipped });
     }
 
+    setImportedRecords(newRecords);
     return { success, errors, skipped };
   };
 
-  const processTrainingData = async () => {
+  const processTrainingData = async (signal: AbortSignal) => {
     let success = 0, errors = 0, skipped = 0;
     const total = parsedData.length;
+    const newRecords: ImportedRecord[] = [];
 
     for (let i = 0; i < total; i++) {
+      if (signal.aborted) break;
+      
       const row = parsedData[i];
       try {
         const dataType = row.data_type || row.dataType || 'sale_outcome';
-        const actualPrice = parseFloat((row.actual_price || row.actualPrice || '0').replace(/[^\\d.]/g, '')) || null;
+        const actualPrice = parseFloat((row.actual_price || row.actualPrice || '0').replace(/[^\d.]/g, '')) || null;
 
         if (!actualPrice) {
           skipped++;
           continue;
         }
 
-        const { error } = await supabase.from('training_data').insert({
+        const { data, error } = await supabase.from('training_data').insert({
           data_type: dataType,
           make: row.make || row.brand || null,
           model: row.model || null,
           year: parseInt(row.year || '') || null,
-          mileage: parseInt((row.mileage || row.km || '').replace(/[^\\d]/g, '')) || null,
+          mileage: parseInt((row.mileage || row.km || '').replace(/[^\d]/g, '')) || null,
           condition_rating: parseInt(row.condition_rating || row.conditionRating || '') || null,
           service_history_type: row.service_history_type || row.serviceHistoryType || null,
-          predicted_price: parseFloat((row.predicted_price || row.predictedPrice || '').replace(/[^\\d.]/g, '')) || null,
+          predicted_price: parseFloat((row.predicted_price || row.predictedPrice || '').replace(/[^\d.]/g, '')) || null,
           actual_price: actualPrice,
           source: row.source || null,
           adjustment_reason: row.adjustment_reason || row.adjustmentReason || null,
-        });
+        }).select().single();
 
         if (error) {
           errors++;
         } else {
+          if (data) {
+            newRecords.push({ id: data.id, type: 'training' });
+          }
           success++;
         }
       } catch (err) {
@@ -343,36 +420,42 @@ export default function UnifiedImport() {
       setProcessStats({ success, errors, skipped });
     }
 
+    setImportedRecords(newRecords);
     return { success, errors, skipped };
   };
 
   const handleProcess = async () => {
     if (!importType || parsedData.length === 0) return;
 
+    abortControllerRef.current = new AbortController();
     setIsProcessing(true);
     setStep('process');
     setProcessProgress(0);
     setProcessStats({ success: 0, errors: 0, skipped: 0 });
+    setImportedRecords([]);
 
     try {
       const stats = importType === 'historical' 
-        ? await processHistoricalData()
-        : await processTrainingData();
+        ? await processHistoricalData(abortControllerRef.current.signal)
+        : await processTrainingData(abortControllerRef.current.signal);
 
-      queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
-      queryClient.invalidateQueries({ queryKey: ['buses'] });
-      queryClient.invalidateQueries({ queryKey: ['training-data'] });
+      if (!abortControllerRef.current.signal.aborted) {
+        queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
+        queryClient.invalidateQueries({ queryKey: ['buses'] });
+        queryClient.invalidateQueries({ queryKey: ['training-data'] });
 
-      setStep('complete');
-      
-      if (stats.success > 0) {
-        toast.success(`Successfully imported ${stats.success} records`);
+        setStep('complete');
+        
+        if (stats.success > 0) {
+          toast.success(`Successfully imported ${stats.success} records`);
+        }
       }
     } catch (error) {
       console.error('Import error:', error);
       toast.error('Import failed');
     } finally {
       setIsProcessing(false);
+      abortControllerRef.current = null;
     }
   };
 
@@ -384,12 +467,14 @@ export default function UnifiedImport() {
     setCsvHeaders([]);
     setProcessProgress(0);
     setProcessStats({ success: 0, errors: 0, skipped: 0 });
+    setImportedRecords([]);
   };
 
   const canProceed = useMemo(() => {
     switch (step) {
       case 'select-type': return !!importType;
       case 'upload': return parsedData.length > 0;
+      case 'validate': return true;
       case 'configure': return true;
       default: return false;
     }
@@ -398,7 +483,8 @@ export default function UnifiedImport() {
   const goNext = () => {
     switch (step) {
       case 'select-type': setStep('upload'); break;
-      case 'upload': setStep('configure'); break;
+      case 'upload': setStep('validate'); break;
+      case 'validate': setStep('configure'); break;
       case 'configure': handleProcess(); break;
     }
   };
@@ -406,392 +492,488 @@ export default function UnifiedImport() {
   const goBack = () => {
     switch (step) {
       case 'upload': setStep('select-type'); break;
-      case 'configure': setStep('upload'); break;
+      case 'validate': setStep('upload'); break;
+      case 'configure': setStep('validate'); break;
     }
   };
+
+  const stepLabels = ['Type', 'Upload', 'Validate', 'Confirm', 'Import'];
+  const stepKeys: WizardStep[] = ['select-type', 'upload', 'validate', 'configure', 'process'];
+  const currentStepIndex = stepKeys.indexOf(step);
 
   return (
     <div className="animate-fade-in max-w-4xl mx-auto">
       <header className="page-header">
-        <h1 className="page-title flex items-center gap-2">
-          <Upload className="w-8 h-8" />
-          Unified Data Import
-        </h1>
-        <p className="page-description">
-          Import historical auction data or ML training feedback in one unified workflow.
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="page-title flex items-center gap-2">
+              <Upload className="w-8 h-8" />
+              Unified Data Import
+            </h1>
+            <p className="page-description">
+              Import historical auction data or ML training feedback in one unified workflow.
+            </p>
+          </div>
+          {step !== 'select-type' && step !== 'complete' && (
+            <Button variant="outline" onClick={() => setCancelDialogOpen(true)} className="gap-2">
+              <X className="w-4 h-4" />
+              Cancel Import
+            </Button>
+          )}
+        </div>
       </header>
 
       {/* Progress Steps */}
       <div className="flex items-center justify-center mb-8">
-        {['select-type', 'upload', 'configure', 'process'].map((s, idx) => (
-          <div key={s} className="flex items-center">
-            <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors ${
-              step === s ? 'bg-primary text-primary-foreground' :
-              ['upload', 'configure', 'process', 'complete'].indexOf(step) > idx 
-                ? 'bg-primary/20 text-primary' 
-                : 'bg-muted text-muted-foreground'
-            }`}>
-              {['upload', 'configure', 'process', 'complete'].indexOf(step) > idx ? (
-                <CheckCircle2 className="w-4 h-4" />
-              ) : idx + 1}
+        {stepLabels.map((label, idx) => (
+          <div key={label} className="flex items-center">
+            <div className="flex flex-col items-center">
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium transition-colors ${
+                currentStepIndex === idx ? 'bg-primary text-primary-foreground' :
+                currentStepIndex > idx ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground'
+              }`}>
+                {currentStepIndex > idx ? <CheckCircle2 className="w-4 h-4" /> : idx + 1}
+              </div>
+              <span className="text-xs mt-1 text-muted-foreground">{label}</span>
             </div>
-            {idx < 3 && (
-              <div className={`w-16 h-0.5 mx-2 ${
-                ['upload', 'configure', 'process', 'complete'].indexOf(step) > idx 
-                  ? 'bg-primary/50' 
-                  : 'bg-muted'
+            {idx < stepLabels.length - 1 && (
+              <div className={`w-12 h-0.5 mx-2 ${
+                currentStepIndex > idx ? 'bg-primary/50' : 'bg-muted'
               }`} />
             )}
           </div>
         ))}
       </div>
 
-      {/* Step: Select Type */}
-      {step === 'select-type' && (
-        <div className="space-y-6">
-          <h2 className="text-xl font-semibold text-center">What type of data are you importing?</h2>
-          
-          <RadioGroup 
-            value={importType || ''} 
-            onValueChange={(v) => setImportType(v as ImportType)}
-            className="grid grid-cols-1 md:grid-cols-2 gap-4"
-          >
-            {IMPORT_TYPES.map(type => (
-              <Label
-                key={type.id}
-                htmlFor={type.id}
-                className={`cursor-pointer rounded-xl border-2 p-6 transition-all ${
-                  importType === type.id 
-                    ? 'border-primary bg-primary/5' 
-                    : 'border-border hover:border-primary/50'
-                }`}
-              >
-                <div className="flex items-start gap-4">
-                  <RadioGroupItem value={type.id} id={type.id} className="mt-1" />
-                  <div className="flex-1 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <div className={`p-2 rounded-lg ${importType === type.id ? 'bg-primary/10' : 'bg-muted'}`}>
-                        {type.icon}
-                      </div>
-                      <h3 className="font-semibold">{type.title}</h3>
-                    </div>
-                    <p className="text-sm text-muted-foreground">{type.description}</p>
-                    
-                    <div className="flex flex-wrap gap-1">
-                      {type.targetTables.map(table => (
-                        <Badge key={table} variant="secondary" className="text-xs">
-                          {table}
-                        </Badge>
-                      ))}
-                    </div>
+      <Tabs value={step === 'select-type' ? 'import' : 'import'} className="space-y-6">
+        <TabsList className="grid w-full grid-cols-2">
+          <TabsTrigger value="import" className="gap-2">
+            <Upload className="w-4 h-4" />
+            Import Data
+          </TabsTrigger>
+          <TabsTrigger value="manage" onClick={() => setStep('select-type')} className="gap-2">
+            <Database className="w-4 h-4" />
+            Manage Data
+          </TabsTrigger>
+        </TabsList>
 
-                    <details className="text-xs">
-                      <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
-                        View use cases
-                      </summary>
-                      <ul className="mt-2 space-y-1 text-muted-foreground">
-                        {type.useCases.map((uc, i) => (
-                          <li key={i}>• {uc}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  </div>
-                </div>
-              </Label>
-            ))}
-          </RadioGroup>
-        </div>
-      )}
+        <TabsContent value="manage">
+          <DataManagement />
+        </TabsContent>
 
-      {/* Step: Upload */}
-      {step === 'upload' && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="text-xl font-semibold">Upload CSV File</h2>
-            <Badge variant="outline" className="gap-1">
-              {selectedTypeInfo?.icon}
-              {selectedTypeInfo?.title}
-            </Badge>
-          </div>
-
-          <Alert>
-            <Info className="w-4 h-4" />
-            <AlertTitle>Required Fields for {selectedTypeInfo?.title}</AlertTitle>
-            <AlertDescription>
-              <div className="mt-2 space-y-2">
-                <div>
-                  <span className="font-medium">Required:</span>{' '}
-                  {selectedTypeInfo?.requiredFields.join(', ')}
-                </div>
-                <div>
-                  <span className="font-medium">Optional:</span>{' '}
-                  {selectedTypeInfo?.optionalFields.join(', ')}
-                </div>
-              </div>
-            </AlertDescription>
-          </Alert>
-
-          <div 
-            className={`border-2 border-dashed rounded-xl p-12 text-center transition-all cursor-pointer ${
-              dragActive ? 'border-primary bg-primary/5' : 
-              uploadedFile ? 'border-success bg-success/5' : 
-              'border-border hover:border-primary/50'
-            }`}
-            onDragEnter={handleDrag}
-            onDragLeave={handleDrag}
-            onDragOver={handleDrag}
-            onDrop={handleDrop}
-            onClick={() => document.getElementById('csv-input')?.click()}
-          >
-            <input 
-              type="file" 
-              id="csv-input" 
-              accept=".csv" 
-              className="hidden" 
-              onChange={handleFileSelect}
-            />
-            
-            {uploadedFile ? (
-              <div className="space-y-4">
-                <div className="flex items-center justify-center gap-3">
-                  <FileSpreadsheet className="w-10 h-10 text-success" />
-                  <div className="text-left">
-                    <p className="font-medium">{uploadedFile.name}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {(uploadedFile.size / 1024).toFixed(1)} KB • {parsedData.length} rows • {csvHeaders.length} columns
-                    </p>
-                  </div>
-                  <Button 
-                    variant="ghost" 
-                    size="icon"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setUploadedFile(null);
-                      setParsedData([]);
-                      setCsvHeaders([]);
-                    }}
-                  >
-                    <X className="w-4 h-4" />
-                  </Button>
-                </div>
-                <div className="flex flex-wrap gap-1 justify-center">
-                  {csvHeaders.slice(0, 8).map(h => (
-                    <Badge key={h} variant="outline" className="text-xs">{h}</Badge>
-                  ))}
-                  {csvHeaders.length > 8 && (
-                    <Badge variant="outline" className="text-xs">+{csvHeaders.length - 8} more</Badge>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                <Upload className={`w-12 h-12 mx-auto mb-4 ${dragActive ? 'text-primary' : 'text-muted-foreground'}`} />
-                <p className="text-lg font-medium mb-2">
-                  {dragActive ? 'Drop your file here' : 'Drag and drop your CSV file'}
-                </p>
-                <p className="text-sm text-muted-foreground">or click to browse</p>
-              </>
-            )}
-          </div>
-
-          {/* Preview */}
-          {parsedData.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base">Data Preview</CardTitle>
-                <CardDescription>First 3 rows of {parsedData.length} total</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ScrollArea className="w-full">
-                  <div className="min-w-max">
-                    <table className="text-xs">
-                      <thead>
-                        <tr className="border-b">
-                          {csvHeaders.slice(0, 6).map(h => (
-                            <th key={h} className="px-2 py-1 text-left font-medium">{h}</th>
-                          ))}
-                          {csvHeaders.length > 6 && <th className="px-2 py-1">...</th>}
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {parsedData.slice(0, 3).map((row, i) => (
-                          <tr key={i} className="border-b">
-                            {csvHeaders.slice(0, 6).map(h => (
-                              <td key={h} className="px-2 py-1 text-muted-foreground">
-                                {String(row[h] || '-').slice(0, 20)}
-                              </td>
-                            ))}
-                            {csvHeaders.length > 6 && <td className="px-2 py-1">...</td>}
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </ScrollArea>
-              </CardContent>
-            </Card>
-          )}
-        </div>
-      )}
-
-      {/* Step: Configure */}
-      {step === 'configure' && (
-        <div className="space-y-6">
-          <h2 className="text-xl font-semibold">Confirm Import Settings</h2>
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Settings2 className="w-5 h-5" />
-                Import Summary
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label className="text-muted-foreground">Import Type</Label>
-                  <p className="font-medium">{selectedTypeInfo?.title}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Records to Import</Label>
-                  <p className="font-medium">{parsedData.length}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">File</Label>
-                  <p className="font-medium">{uploadedFile?.name}</p>
-                </div>
-                <div>
-                  <Label className="text-muted-foreground">Detected Columns</Label>
-                  <p className="font-medium">{csvHeaders.length}</p>
-                </div>
-              </div>
-
-              <Separator />
-
-              <div>
-                <Label className="text-muted-foreground">Target Tables</Label>
-                <div className="flex gap-2 mt-1">
-                  {selectedTypeInfo?.targetTables.map(table => (
-                    <Badge key={table} variant="secondary">{table}</Badge>
-                  ))}
-                </div>
-              </div>
-
-              {importType === 'training' && (
-                <Alert>
-                  <Sparkles className="w-4 h-4" />
-                  <AlertTitle>AI Quality Checks</AlertTitle>
-                  <AlertDescription>
-                    Training data will be analyzed for bias, accuracy, and ethics before being added to the training set.
-                  </AlertDescription>
-                </Alert>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Step: Process */}
-      {step === 'process' && (
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Loader2 className="w-5 h-5 animate-spin" />
-                Processing Import...
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Progress value={processProgress} />
-              <p className="text-center text-muted-foreground">{processProgress}% complete</p>
+        <TabsContent value="import">
+          {/* Step: Select Type */}
+          {step === 'select-type' && (
+            <div className="space-y-6">
+              <h2 className="text-xl font-semibold text-center">What type of data are you importing?</h2>
               
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div>
-                  <p className="text-2xl font-bold text-success">{processStats.success}</p>
-                  <p className="text-sm text-muted-foreground">Success</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-destructive">{processStats.errors}</p>
-                  <p className="text-sm text-muted-foreground">Errors</p>
-                </div>
-                <div>
-                  <p className="text-2xl font-bold text-muted-foreground">{processStats.skipped}</p>
-                  <p className="text-sm text-muted-foreground">Skipped</p>
-                </div>
+              <RadioGroup 
+                value={importType || ''} 
+                onValueChange={(v) => setImportType(v as ImportType)}
+                className="grid grid-cols-1 md:grid-cols-2 gap-4"
+              >
+                {IMPORT_TYPES.map(type => (
+                  <Label
+                    key={type.id}
+                    htmlFor={type.id}
+                    className={`cursor-pointer rounded-xl border-2 p-6 transition-all ${
+                      importType === type.id 
+                        ? 'border-primary bg-primary/5' 
+                        : 'border-border hover:border-primary/50'
+                    }`}
+                  >
+                    <div className="flex items-start gap-4">
+                      <RadioGroupItem value={type.id} id={type.id} className="mt-1" />
+                      <div className="flex-1 space-y-3">
+                        <div className="flex items-center gap-2">
+                          <div className={`p-2 rounded-lg ${importType === type.id ? 'bg-primary/10' : 'bg-muted'}`}>
+                            {type.icon}
+                          </div>
+                          <h3 className="font-semibold">{type.title}</h3>
+                        </div>
+                        <p className="text-sm text-muted-foreground">{type.description}</p>
+                        
+                        <div className="flex flex-wrap gap-1">
+                          {type.targetTables.map(table => (
+                            <Badge key={table} variant="secondary" className="text-xs">
+                              {table}
+                            </Badge>
+                          ))}
+                        </div>
+
+                        <details className="text-xs">
+                          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
+                            View use cases
+                          </summary>
+                          <ul className="mt-2 space-y-1 text-muted-foreground">
+                            {type.useCases.map((uc, i) => (
+                              <li key={i}>• {uc}</li>
+                            ))}
+                          </ul>
+                        </details>
+                      </div>
+                    </div>
+                  </Label>
+                ))}
+              </RadioGroup>
+            </div>
+          )}
+
+          {/* Step: Upload */}
+          {step === 'upload' && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold">Upload CSV File</h2>
+                <Badge variant="outline" className="gap-1">
+                  {selectedTypeInfo?.icon}
+                  {selectedTypeInfo?.title}
+                </Badge>
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
 
-      {/* Step: Complete */}
-      {step === 'complete' && (
-        <div className="space-y-6">
-          <Card className="border-success">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2 text-success">
-                <CheckCircle2 className="w-6 h-6" />
-                Import Complete!
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div>
-                  <p className="text-3xl font-bold text-success">{processStats.success}</p>
-                  <p className="text-sm text-muted-foreground">Records Imported</p>
-                </div>
-                <div>
-                  <p className="text-3xl font-bold text-destructive">{processStats.errors}</p>
-                  <p className="text-sm text-muted-foreground">Errors</p>
-                </div>
-                <div>
-                  <p className="text-3xl font-bold text-muted-foreground">{processStats.skipped}</p>
-                  <p className="text-sm text-muted-foreground">Skipped</p>
-                </div>
-              </div>
+              <Alert>
+                <Info className="w-4 h-4" />
+                <AlertTitle>Required Fields for {selectedTypeInfo?.title}</AlertTitle>
+                <AlertDescription>
+                  <div className="mt-2 space-y-2">
+                    <div>
+                      <span className="font-medium">Required:</span>{' '}
+                      {selectedTypeInfo?.requiredFields.join(', ')}
+                    </div>
+                    <div>
+                      <span className="font-medium">Optional:</span>{' '}
+                      {selectedTypeInfo?.optionalFields.join(', ')}
+                    </div>
+                  </div>
+                </AlertDescription>
+              </Alert>
 
-              <Separator />
-
-              <div className="flex gap-3 justify-center">
-                <Button variant="outline" onClick={resetWizard}>
-                  Import More Data
-                </Button>
-                {importType === 'historical' ? (
-                  <Button onClick={() => navigate('/dashboard')}>
-                    View Dashboard
-                  </Button>
+              <div 
+                className={`border-2 border-dashed rounded-xl p-12 text-center transition-all cursor-pointer ${
+                  dragActive ? 'border-primary bg-primary/5' : 
+                  uploadedFile ? 'border-success bg-success/5' : 
+                  'border-border hover:border-primary/50'
+                }`}
+                onDragEnter={handleDrag}
+                onDragLeave={handleDrag}
+                onDragOver={handleDrag}
+                onDrop={handleDrop}
+                onClick={() => document.getElementById('csv-input')?.click()}
+              >
+                <input 
+                  type="file" 
+                  id="csv-input" 
+                  accept=".csv" 
+                  className="hidden" 
+                  onChange={handleFileSelect}
+                />
+                
+                {uploadedFile ? (
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-center gap-3">
+                      <FileSpreadsheet className="w-10 h-10 text-success" />
+                      <div className="text-left">
+                        <p className="font-medium">{uploadedFile.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {(uploadedFile.size / 1024).toFixed(1)} KB • {parsedData.length} rows • {csvHeaders.length} columns
+                        </p>
+                      </div>
+                      <Button 
+                        variant="ghost" 
+                        size="icon"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setUploadedFile(null);
+                          setParsedData([]);
+                          setCsvHeaders([]);
+                        }}
+                      >
+                        <X className="w-4 h-4" />
+                      </Button>
+                    </div>
+                    <div className="flex flex-wrap gap-1 justify-center">
+                      {csvHeaders.slice(0, 8).map(h => (
+                        <Badge key={h} variant="outline" className="text-xs">{h}</Badge>
+                      ))}
+                      {csvHeaders.length > 8 && (
+                        <Badge variant="outline" className="text-xs">+{csvHeaders.length - 8} more</Badge>
+                      )}
+                    </div>
+                  </div>
                 ) : (
-                  <Button onClick={() => navigate('/ml-dashboard')}>
-                    View ML Dashboard
-                  </Button>
+                  <>
+                    <Upload className={`w-12 h-12 mx-auto mb-4 ${dragActive ? 'text-primary' : 'text-muted-foreground'}`} />
+                    <p className="text-lg font-medium mb-2">
+                      {dragActive ? 'Drop your file here' : 'Drag and drop your CSV file'}
+                    </p>
+                    <p className="text-sm text-muted-foreground">or click to browse</p>
+                  </>
                 )}
               </div>
-            </CardContent>
-          </Card>
-        </div>
-      )}
 
-      {/* Navigation */}
-      {!['process', 'complete'].includes(step) && (
-        <div className="flex justify-between mt-8">
-          <Button 
-            variant="outline" 
-            onClick={goBack}
-            disabled={step === 'select-type'}
-          >
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
-          </Button>
-          <Button 
-            onClick={goNext}
-            disabled={!canProceed}
-          >
-            {step === 'configure' ? 'Start Import' : 'Continue'}
-            <ArrowRight className="w-4 h-4 ml-2" />
-          </Button>
-        </div>
-      )}
+              {/* Preview */}
+              {parsedData.length > 0 && (
+                <Card>
+                  <CardHeader>
+                    <CardTitle className="text-base">Data Preview</CardTitle>
+                    <CardDescription>First 3 rows of {parsedData.length} total</CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <ScrollArea className="w-full">
+                      <div className="min-w-max">
+                        <table className="text-xs">
+                          <thead>
+                            <tr className="border-b">
+                              {csvHeaders.slice(0, 6).map(h => (
+                                <th key={h} className="px-2 py-1 text-left font-medium">{h}</th>
+                              ))}
+                              {csvHeaders.length > 6 && <th className="px-2 py-1">...</th>}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {parsedData.slice(0, 3).map((row, i) => (
+                              <tr key={i} className="border-b">
+                                {csvHeaders.slice(0, 6).map(h => (
+                                  <td key={h} className="px-2 py-1 text-muted-foreground">
+                                    {String(row[h] || '-').slice(0, 20)}
+                                  </td>
+                                ))}
+                                {csvHeaders.length > 6 && <td className="px-2 py-1">...</td>}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </ScrollArea>
+                  </CardContent>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* Step: Validate */}
+          {step === 'validate' && importType && (
+            <div className="space-y-6">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xl font-semibold">Data Validation</h2>
+                <Badge variant="outline" className="gap-1">
+                  {parsedData.length} rows
+                </Badge>
+              </div>
+
+              <ValidationPreview 
+                data={parsedData} 
+                headers={csvHeaders} 
+                importType={importType}
+              />
+            </div>
+          )}
+
+          {/* Step: Configure */}
+          {step === 'configure' && (
+            <div className="space-y-6">
+              <h2 className="text-xl font-semibold">Confirm Import Settings</h2>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Settings2 className="w-5 h-5" />
+                    Import Summary
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label className="text-muted-foreground">Import Type</Label>
+                      <p className="font-medium">{selectedTypeInfo?.title}</p>
+                    </div>
+                    <div>
+                      <Label className="text-muted-foreground">Records to Import</Label>
+                      <p className="font-medium">{parsedData.length}</p>
+                    </div>
+                    <div>
+                      <Label className="text-muted-foreground">File</Label>
+                      <p className="font-medium">{uploadedFile?.name}</p>
+                    </div>
+                    <div>
+                      <Label className="text-muted-foreground">Detected Columns</Label>
+                      <p className="font-medium">{csvHeaders.length}</p>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div>
+                    <Label className="text-muted-foreground">Target Tables</Label>
+                    <div className="flex gap-2 mt-1">
+                      {selectedTypeInfo?.targetTables.map(table => (
+                        <Badge key={table} variant="secondary">{table}</Badge>
+                      ))}
+                    </div>
+                  </div>
+
+                  <Alert>
+                    <Shield className="w-4 h-4" />
+                    <AlertTitle>Import Protection</AlertTitle>
+                    <AlertDescription>
+                      You can revert this import after completion if needed. All imported records will be tracked.
+                    </AlertDescription>
+                  </Alert>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* Step: Process */}
+          {step === 'process' && (
+            <div className="space-y-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    Processing Import...
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <Progress value={processProgress} />
+                  <p className="text-center text-muted-foreground">{processProgress}% complete</p>
+                  
+                  <div className="grid grid-cols-3 gap-4 text-center">
+                    <div>
+                      <p className="text-2xl font-bold text-success">{processStats.success}</p>
+                      <p className="text-sm text-muted-foreground">Success</p>
+                    </div>
+                    <div>
+                      <p className="text-2xl font-bold text-destructive">{processStats.errors}</p>
+                      <p className="text-sm text-muted-foreground">Errors</p>
+                    </div>
+                    <div>
+                      <p className="text-2xl font-bold text-muted-foreground">{processStats.skipped}</p>
+                      <p className="text-sm text-muted-foreground">Skipped</p>
+                    </div>
+                  </div>
+
+                  <Button 
+                    variant="outline" 
+                    onClick={() => setCancelDialogOpen(true)}
+                    className="w-full gap-2"
+                  >
+                    <X className="w-4 h-4" />
+                    Cancel Import
+                  </Button>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* Step: Complete */}
+          {step === 'complete' && (
+            <div className="space-y-6">
+              <Card className="border-success">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2 text-success">
+                    <CheckCircle2 className="w-6 h-6" />
+                    Import Complete!
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid grid-cols-3 gap-4 text-center">
+                    <div>
+                      <p className="text-3xl font-bold text-success">{processStats.success}</p>
+                      <p className="text-sm text-muted-foreground">Records Imported</p>
+                    </div>
+                    <div>
+                      <p className="text-3xl font-bold text-destructive">{processStats.errors}</p>
+                      <p className="text-sm text-muted-foreground">Errors</p>
+                    </div>
+                    <div>
+                      <p className="text-3xl font-bold text-muted-foreground">{processStats.skipped}</p>
+                      <p className="text-sm text-muted-foreground">Skipped</p>
+                    </div>
+                  </div>
+
+                  <Separator />
+
+                  <div className="flex gap-3 justify-center flex-wrap">
+                    {importedRecords.length > 0 && (
+                      <Button 
+                        variant="outline" 
+                        onClick={handleRevertImport}
+                        disabled={isReverting}
+                        className="gap-2"
+                      >
+                        {isReverting ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : (
+                          <RotateCcw className="w-4 h-4" />
+                        )}
+                        Revert Import
+                      </Button>
+                    )}
+                    <Button variant="outline" onClick={resetWizard}>
+                      Import More Data
+                    </Button>
+                    {importType === 'historical' ? (
+                      <Button onClick={() => navigate('/')}>
+                        View Dashboard
+                      </Button>
+                    ) : (
+                      <Button onClick={() => navigate('/ml-dashboard')}>
+                        View ML Dashboard
+                      </Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* Navigation */}
+          {!['process', 'complete'].includes(step) && (
+            <div className="flex justify-between mt-8">
+              <Button 
+                variant="outline" 
+                onClick={goBack}
+                disabled={step === 'select-type'}
+              >
+                <ArrowLeft className="w-4 h-4 mr-2" />
+                Back
+              </Button>
+              <Button 
+                onClick={goNext}
+                disabled={!canProceed}
+              >
+                {step === 'configure' ? 'Start Import' : 'Continue'}
+                <ArrowRight className="w-4 h-4 ml-2" />
+              </Button>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      {/* Cancel Dialog */}
+      <Dialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-yellow-500" />
+              Cancel Import?
+            </DialogTitle>
+            <DialogDescription>
+              {isProcessing 
+                ? 'The import is in progress. Cancelling will stop the process and discard any uncommitted changes.'
+                : 'Are you sure you want to cancel? Any progress will be lost.'}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCancelDialogOpen(false)}>
+              Continue Import
+            </Button>
+            <Button variant="destructive" onClick={handleCancelUpload}>
+              Cancel Import
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

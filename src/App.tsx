@@ -17,6 +17,7 @@ import MLDashboard from "./pages/MLDashboard";
 import UserManagement from "./pages/UserManagement";
 import UnifiedImport from "./pages/UnifiedImport";
 import ReasonCodesWiki from "./pages/ReasonCodesWiki";
+import ApiDocumentation from "./pages/ApiDocumentation";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
@@ -43,6 +44,7 @@ const App = () => (
                 <Route path="/bulk-upload" element={<BulkUpload />} />
                 <Route path="/import" element={<UnifiedImport />} />
                 <Route path="/reason-codes" element={<ReasonCodesWiki />} />
+                <Route path="/api-docs" element={<ApiDocumentation />} />
                 <Route path="/settings" element={<Settings />} />
               </Route>
             </Route>
