@@ -35,7 +35,9 @@ import {
   XCircle,
   Loader2,
   Upload,
-  Brain
+  Brain,
+  RotateCcw,
+  Calendar
 } from 'lucide-react';
 
 // EU-focused bus auction sites
@@ -67,6 +69,7 @@ interface ScrapedComparable {
   is_auction: boolean | null;
   country: string | null;
   data_quality_score: number | null;
+  ml_processed: boolean | null;
 }
 
 interface ScrapeJob {
@@ -94,6 +97,7 @@ export default function ComparablesDatabase() {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMake, setFilterMake] = useState<string>('all');
   const [showExportDialog, setShowExportDialog] = useState(false);
+  const [showResetDialog, setShowResetDialog] = useState(false);
   const [minQualityScore, setMinQualityScore] = useState(50);
 
   // Fetch comparables
@@ -267,6 +271,38 @@ export default function ComparablesDatabase() {
     },
   });
 
+  // Reset processed mutation - allows re-exporting
+  const resetProcessedMutation = useMutation({
+    mutationFn: async () => {
+      const { data, error } = await supabase
+        .from('scraped_comparables')
+        .update({ ml_processed: false })
+        .eq('ml_processed', true)
+        .select('id');
+
+      if (error) throw error;
+      return { count: data?.length || 0 };
+    },
+    onSuccess: (data) => {
+      toast({
+        title: 'Reset successful',
+        description: `${data.count} records are now available for re-export.`,
+      });
+      setShowResetDialog(false);
+      queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Reset failed',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Get count of processed records
+  const processedCount = comparables?.filter(c => c.ml_processed)?.length || 0;
+
   // Get count of eligible records for export
   const eligibleForExport = comparables?.filter(
     c => (c.data_quality_score || 0) >= minQualityScore && !c.is_auction
@@ -408,18 +444,32 @@ export default function ComparablesDatabase() {
                       </SelectContent>
                     </Select>
                     {isAdmin && (
-                      <Button 
-                        onClick={() => setShowExportDialog(true)}
-                        variant="outline"
-                        className="gap-2"
-                        disabled={eligibleForExport === 0}
-                      >
-                        <Brain className="h-4 w-4" />
-                        Export to Training
-                        {eligibleForExport > 0 && (
-                          <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
-                        )}
-                      </Button>
+                      <>
+                        <Button 
+                          onClick={() => setShowExportDialog(true)}
+                          variant="outline"
+                          className="gap-2"
+                          disabled={eligibleForExport === 0}
+                        >
+                          <Brain className="h-4 w-4" />
+                          Export to Training
+                          {eligibleForExport > 0 && (
+                            <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
+                          )}
+                        </Button>
+                        <Button
+                          onClick={() => setShowResetDialog(true)}
+                          variant="ghost"
+                          className="gap-2"
+                          disabled={processedCount === 0}
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          Reset Processed
+                          {processedCount > 0 && (
+                            <Badge variant="outline" className="ml-1">{processedCount}</Badge>
+                          )}
+                        </Button>
+                      </>
                     )}
                   </div>
                 </div>
@@ -771,6 +821,64 @@ export default function ComparablesDatabase() {
                 <>
                   <Upload className="h-4 w-4 mr-2" />
                   Export {eligibleForExport} Records
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Processed Dialog */}
+      <Dialog open={showResetDialog} onOpenChange={setShowResetDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RotateCcw className="h-5 w-5 text-primary" />
+              Reset Processed Records
+            </DialogTitle>
+            <DialogDescription>
+              Mark previously exported records as unprocessed to allow re-exporting for ML retraining.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="rounded-lg border p-4 bg-muted/50">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium">Records to Reset</span>
+                <Badge variant="default">{processedCount}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {processedCount > 0 
+                  ? `${processedCount} previously exported records will be available for re-export.`
+                  : 'No processed records found.'}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <p className="text-xs text-amber-800">
+                <strong>Note:</strong> This will allow you to re-export all previously processed records.
+                Use this when you need to retrain the ML model with updated data.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowResetDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={() => resetProcessedMutation.mutate()}
+              disabled={resetProcessedMutation.isPending || processedCount === 0}
+            >
+              {resetProcessedMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Resetting...
+                </>
+              ) : (
+                <>
+                  <RotateCcw className="h-4 w-4 mr-2" />
+                  Reset {processedCount} Records
                 </>
               )}
             </Button>
