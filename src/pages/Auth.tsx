@@ -2,14 +2,16 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
+import { useBranding } from '@/contexts/BrandingContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Bus, Shield, ArrowLeft, KeyRound } from 'lucide-react';
+import { Loader2, Bus, Shield, ArrowLeft, KeyRound, Building2 } from 'lucide-react';
 
 const authSchema = z.object({
   email: z.string().trim().email({ message: "Invalid email address" }).max(255),
@@ -40,6 +42,7 @@ export default function Auth() {
   const [isRecoveryFlow, setIsRecoveryFlow] = useState(false);
   
   const { signIn, signUp, user, isLoading } = useAuth();
+  const { branding } = useBranding();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
@@ -414,15 +417,34 @@ export default function Auth() {
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background to-muted p-4">
       <Card className="w-full max-w-md shadow-xl border-border/50">
         <CardHeader className="text-center space-y-4">
-          <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
-            <Bus className="h-8 w-8 text-primary" />
-          </div>
-          <div>
-            <CardTitle className="text-2xl font-bold">Bus Valuation Engine</CardTitle>
-            <CardDescription className="flex items-center justify-center gap-1 mt-2">
+          {branding?.logo_url ? (
+            <div className="mx-auto w-16 h-16 rounded-full flex items-center justify-center overflow-hidden">
+              <img src={branding.logo_url} alt="Logo" className="max-h-full max-w-full object-contain" />
+            </div>
+          ) : (
+            <div className="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
+              <Bus className="h-8 w-8 text-primary" />
+            </div>
+          )}
+          <div className="space-y-2">
+            <CardTitle className="text-2xl font-bold">
+              {branding?.app_name || 'Bus Valuation Engine'}
+            </CardTitle>
+            <CardDescription className="flex items-center justify-center gap-1">
               <Shield className="h-4 w-4" />
-              Secure Access Portal
+              {branding?.tagline || 'Secure Access Portal'}
             </CardDescription>
+            {branding?.login_description && (
+              <p className="text-xs text-muted-foreground max-w-sm mx-auto mt-2">
+                {branding.login_description}
+              </p>
+            )}
+            {branding?.client_name && (
+              <Badge variant="outline" className="mt-2">
+                <Building2 className="h-3 w-3 mr-1" />
+                Licensed to {branding.client_name}
+              </Badge>
+            )}
           </div>
         </CardHeader>
         

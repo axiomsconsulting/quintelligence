@@ -98,6 +98,45 @@ export type Database = {
         }
         Relationships: []
       }
+      branding_settings: {
+        Row: {
+          app_name: string
+          client_name: string | null
+          created_at: string
+          default_language: string | null
+          favicon_url: string | null
+          id: string
+          login_description: string | null
+          logo_url: string | null
+          tagline: string | null
+          updated_at: string
+        }
+        Insert: {
+          app_name?: string
+          client_name?: string | null
+          created_at?: string
+          default_language?: string | null
+          favicon_url?: string | null
+          id?: string
+          login_description?: string | null
+          logo_url?: string | null
+          tagline?: string | null
+          updated_at?: string
+        }
+        Update: {
+          app_name?: string
+          client_name?: string | null
+          created_at?: string
+          default_language?: string | null
+          favicon_url?: string | null
+          id?: string
+          login_description?: string | null
+          logo_url?: string | null
+          tagline?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       buses: {
         Row: {
           brand: string | null
@@ -592,6 +631,33 @@ export type Database = {
         }
         Relationships: []
       }
+      supported_languages: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          language_code: string
+          language_name: string
+          native_name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          language_code: string
+          language_name: string
+          native_name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          language_code?: string
+          language_name?: string
+          native_name?: string
+        }
+        Relationships: []
+      }
       training_data: {
         Row: {
           actual_price: number | null
@@ -704,6 +770,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      translations: {
+        Row: {
+          category: string | null
+          created_at: string
+          id: string
+          language_code: string
+          translation_key: string
+          translation_value: string
+          updated_at: string
+        }
+        Insert: {
+          category?: string | null
+          created_at?: string
+          id?: string
+          language_code: string
+          translation_key: string
+          translation_value: string
+          updated_at?: string
+        }
+        Update: {
+          category?: string | null
+          created_at?: string
+          id?: string
+          language_code?: string
+          translation_key?: string
+          translation_value?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       user_roles: {
         Row: {
