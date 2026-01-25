@@ -14,7 +14,8 @@ import {
   Clock,
   Scale,
   Shield,
-  Info
+  Info,
+  LineChart as LineChartIcon
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -47,6 +48,7 @@ import {
   Area,
   AreaChart,
 } from "recharts";
+import { DataQualityChart } from "@/components/dashboard/DataQualityChart";
 
 // Types
 interface TrainingDataRow {
@@ -448,6 +450,10 @@ export default function MLDashboard() {
             <Shield className="w-4 h-4" />
             Data Quality
           </TabsTrigger>
+          <TabsTrigger value="import-quality" className="gap-2">
+            <LineChartIcon className="w-4 h-4" />
+            Import Quality
+          </TabsTrigger>
           <TabsTrigger value="distribution" className="gap-2">
             <PieChart className="w-4 h-4" />
             Distribution
@@ -461,6 +467,11 @@ export default function MLDashboard() {
             Model Performance
           </TabsTrigger>
         </TabsList>
+
+        {/* Import Quality Tab */}
+        <TabsContent value="import-quality">
+          <DataQualityChart data={filteredData} timeRange={selectedTimeRange} />
+        </TabsContent>
 
         {/* Data Quality Tab */}
         <TabsContent value="quality">

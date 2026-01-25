@@ -58,6 +58,7 @@ import {
 } from 'lucide-react';
 import { DataManagement } from '@/components/import/DataManagement';
 import { ValidationPreview } from '@/components/import/ValidationPreview';
+import { BatchProgressTracker, type BatchProgress } from '@/components/import/BatchProgressTracker';
 
 type ImportType = 'historical' | 'training';
 type WizardStep = 'select-type' | 'upload' | 'validate' | 'configure' | 'process' | 'complete';
@@ -132,6 +133,21 @@ export default function UnifiedImport() {
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
   const [isReverting, setIsReverting] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+  
+  // Batch processing state
+  const BATCH_SIZE = 25;
+  const [batchProgress, setBatchProgress] = useState<BatchProgress>({
+    currentBatch: 0,
+    totalBatches: 0,
+    processedRows: 0,
+    totalRows: 0,
+    successCount: 0,
+    errorCount: 0,
+    skippedCount: 0,
+    currentAction: 'Preparing...',
+    startTime: new Date(),
+    batchStartTime: new Date(),
+  });
 
   const selectedTypeInfo = IMPORT_TYPES.find(t => t.id === importType);
 
@@ -242,130 +258,169 @@ export default function UnifiedImport() {
   const processHistoricalData = async (signal: AbortSignal) => {
     let success = 0, errors = 0, skipped = 0;
     const total = parsedData.length;
+    const totalBatches = Math.ceil(total / BATCH_SIZE);
     const newRecords: ImportedRecord[] = [];
 
-    for (let i = 0; i < total; i++) {
+    for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
       if (signal.aborted) break;
-      
-      const row = parsedData[i];
-      try {
-        const brand = row.brand || row.make || row.Brand || row.Make || row.Marke || '';
-        const model = row.model || row.Model || row.Modell || '';
+
+      const batchStart = batchIndex * BATCH_SIZE;
+      const batchEnd = Math.min(batchStart + BATCH_SIZE, total);
+      const batchData = parsedData.slice(batchStart, batchEnd);
+
+      setBatchProgress(prev => ({
+        ...prev,
+        currentBatch: batchIndex + 1,
+        totalBatches,
+        currentAction: `Processing batch ${batchIndex + 1} of ${totalBatches} (rows ${batchStart + 1}-${batchEnd})`,
+        batchStartTime: new Date(),
+      }));
+
+      for (let i = 0; i < batchData.length; i++) {
+        if (signal.aborted) break;
         
-        if (!brand || !model) {
-          skipped++;
-          continue;
-        }
+        const row = batchData[i];
+        const globalIndex = batchStart + i;
+        
+        try {
+          const brand = row.brand || row.make || row.Brand || row.Make || row.Marke || '';
+          const model = row.model || row.Model || row.Modell || '';
+          
+          if (!brand || !model) {
+            skipped++;
+            setBatchProgress(prev => ({
+              ...prev,
+              processedRows: globalIndex + 1,
+              skippedCount: skipped,
+              currentAction: `Skipping row ${globalIndex + 1}: Missing brand/model`,
+            }));
+            continue;
+          }
 
-        let year = new Date().getFullYear() - 15;
-        const yearVal = row.year || row.Year || row.firstRegistration || row.first_registration;
-        if (yearVal) {
-          const parsed = parseInt(yearVal);
-          if (!isNaN(parsed) && parsed > 1990) year = parsed;
-        }
+          setBatchProgress(prev => ({
+            ...prev,
+            processedRows: globalIndex + 1,
+            currentAction: `Processing ${brand} ${model} (row ${globalIndex + 1}/${total})`,
+          }));
 
-        const mileageStr = row.km || row.mileage || row.Km || row.Mileage || '0';
-        const rawMileage = parseInt(mileageStr.replace(/[^\d]/g, '')) || 0;
-        const { value: cleanedMileage } = cleanMileage(rawMileage);
+          let year = new Date().getFullYear() - 15;
+          const yearVal = row.year || row.Year || row.firstRegistration || row.first_registration;
+          if (yearVal) {
+            const parsed = parseInt(yearVal);
+            if (!isNaN(parsed) && parsed > 1990) year = parsed;
+          }
 
-        const priceStr = row.price || row.Price || row.gmv || row.total_price || '0';
-        const totalPrice = parseFloat(priceStr.replace(/[^\d.]/g, '')) || 0;
-        const assetsInEvent = parseInt(row.assets_in_sale_event || '1') || 1;
-        const pricePerUnit = assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
+          const mileageStr = row.km || row.mileage || row.Km || row.Mileage || '0';
+          const rawMileage = parseInt(mileageStr.replace(/[^\d]/g, '')) || 0;
+          const { value: cleanedMileage } = cleanMileage(rawMileage);
 
-        const euroNorm = row.euro_norm || row.euroNorm || row.EuroNorm;
-        const height = parseFloat(row.height || row.Height || '0') || undefined;
-        const kw = parseInt(row.kw || row.Kw || row.KW || '0') || undefined;
-        const isScrap = parseBoolean(row.scrap_flg || row.scrapFlg || row.blocked);
-        const vin = row.vin || row.VIN || row.Vin || null;
-        const conditionRating = parseInt(row.condition_rating || row.conditionRating || '7') || 7;
-        const serviceHistory = (row.service_history || row.serviceHistory || 'partial').toLowerCase();
+          const priceStr = row.price || row.Price || row.gmv || row.total_price || '0';
+          const totalPrice = parseFloat(priceStr.replace(/[^\d.]/g, '')) || 0;
+          const assetsInEvent = parseInt(row.assets_in_sale_event || '1') || 1;
+          const pricePerUnit = assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
 
-        const { data: bus, error: busError } = await supabase
-          .from('buses')
-          .insert({
+          const euroNorm = row.euro_norm || row.euroNorm || row.EuroNorm;
+          const height = parseFloat(row.height || row.Height || '0') || undefined;
+          const kw = parseInt(row.kw || row.Kw || row.KW || '0') || undefined;
+          const isScrap = parseBoolean(row.scrap_flg || row.scrapFlg || row.blocked);
+          const vin = row.vin || row.VIN || row.Vin || null;
+          const conditionRating = parseInt(row.condition_rating || row.conditionRating || '7') || 7;
+          const serviceHistory = (row.service_history || row.serviceHistory || 'partial').toLowerCase();
+
+          const { data: bus, error: busError } = await supabase
+            .from('buses')
+            .insert({
+              make: brand,
+              model,
+              year,
+              mileage: cleanedMileage,
+              vin,
+              euro_norm: euroNorm,
+              height,
+              kw,
+              scrap_flg: isScrap,
+              brand,
+              condition_rating: conditionRating,
+              service_history_type: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
+              status: 'valued'
+            })
+            .select()
+            .single();
+
+          if (busError) {
+            errors++;
+            setBatchProgress(prev => ({ ...prev, errorCount: errors }));
+            continue;
+          }
+
+          newRecords.push({ id: bus.id, type: 'bus' });
+
+          if (vin && totalPrice > 0) {
+            const { data: auctionData } = await supabase.from('auction_history').insert({
+              vin,
+              total_price: totalPrice,
+              assets_in_sale_event: assetsInEvent,
+              price_per_unit: pricePerUnit,
+              sold: !!row.purchase_date,
+              listing_price: pricePerUnit,
+              source: 'CSV Import'
+            }).select().single();
+            
+            if (auctionData) {
+              newRecords.push({ id: auctionData.id, type: 'auction' });
+            }
+          }
+
+          const busData: BusData = {
+            id: bus.id,
             make: brand,
             model,
             year,
             mileage: cleanedMileage,
-            vin,
-            euro_norm: euroNorm,
+            vin: vin || undefined,
+            serviceHistoryType: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
+            conditionRating,
+            euroNorm,
             height,
             kw,
-            scrap_flg: isScrap,
+            scrapFlg: isScrap,
             brand,
-            condition_rating: conditionRating,
-            service_history_type: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
-            status: 'valued'
-          })
-          .select()
-          .single();
+          };
 
-        if (busError) {
-          errors++;
-          continue;
-        }
+          const sellerPersona: SellerPersona = { orgName: 'Import', urgencyScore: 5, storageCostPerDay: 15 };
+          const buyerPersona: BuyerPersona = { region: 'Local EU', maxBudget: 150000, shippingSensitivity: 'medium' };
+          
+          const valuation = calculateReservePrice(busData, sellerPersona, buyerPersona);
 
-        newRecords.push({ id: bus.id, type: 'bus' });
-
-        if (vin && totalPrice > 0) {
-          const { data: auctionData } = await supabase.from('auction_history').insert({
-            vin,
-            total_price: totalPrice,
-            assets_in_sale_event: assetsInEvent,
-            price_per_unit: pricePerUnit,
-            sold: !!row.purchase_date,
-            listing_price: pricePerUnit,
-            source: 'CSV Import'
+          const { data: valLog } = await supabase.from('valuation_logs').insert({
+            bus_id: bus.id,
+            input_data: JSON.parse(JSON.stringify({ busData, sellerPersona, buyerPersona })),
+            output_data: JSON.parse(JSON.stringify(valuation)),
+            recommended_price: valuation.recommendedReservePrice,
+            confidence_score: valuation.confidenceScore,
+            reasoning: valuation.reasoning
           }).select().single();
           
-          if (auctionData) {
-            newRecords.push({ id: auctionData.id, type: 'auction' });
+          if (valLog) {
+            newRecords.push({ id: valLog.id, type: 'valuation' });
           }
+
+          success++;
+          setBatchProgress(prev => ({ ...prev, successCount: success }));
+        } catch (err) {
+          console.error('Error processing row:', err);
+          errors++;
+          setBatchProgress(prev => ({ ...prev, errorCount: errors }));
         }
 
-        const busData: BusData = {
-          id: bus.id,
-          make: brand,
-          model,
-          year,
-          mileage: cleanedMileage,
-          vin: vin || undefined,
-          serviceHistoryType: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
-          conditionRating,
-          euroNorm,
-          height,
-          kw,
-          scrapFlg: isScrap,
-          brand,
-        };
-
-        const sellerPersona: SellerPersona = { orgName: 'Import', urgencyScore: 5, storageCostPerDay: 15 };
-        const buyerPersona: BuyerPersona = { region: 'Local EU', maxBudget: 150000, shippingSensitivity: 'medium' };
-        
-        const valuation = calculateReservePrice(busData, sellerPersona, buyerPersona);
-
-        const { data: valLog } = await supabase.from('valuation_logs').insert({
-          bus_id: bus.id,
-          input_data: JSON.parse(JSON.stringify({ busData, sellerPersona, buyerPersona })),
-          output_data: JSON.parse(JSON.stringify(valuation)),
-          recommended_price: valuation.recommendedReservePrice,
-          confidence_score: valuation.confidenceScore,
-          reasoning: valuation.reasoning
-        }).select().single();
-        
-        if (valLog) {
-          newRecords.push({ id: valLog.id, type: 'valuation' });
-        }
-
-        success++;
-      } catch (err) {
-        console.error('Error processing row:', err);
-        errors++;
+        setProcessProgress(Math.round(((globalIndex + 1) / total) * 100));
+        setProcessStats({ success, errors, skipped });
       }
 
-      setProcessProgress(Math.round(((i + 1) / total) * 100));
-      setProcessStats({ success, errors, skipped });
+      // Small delay between batches to prevent overwhelming the database
+      if (batchIndex < totalBatches - 1 && !signal.aborted) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
     }
 
     setImportedRecords(newRecords);
@@ -375,49 +430,88 @@ export default function UnifiedImport() {
   const processTrainingData = async (signal: AbortSignal) => {
     let success = 0, errors = 0, skipped = 0;
     const total = parsedData.length;
+    const totalBatches = Math.ceil(total / BATCH_SIZE);
     const newRecords: ImportedRecord[] = [];
 
-    for (let i = 0; i < total; i++) {
+    for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
       if (signal.aborted) break;
-      
-      const row = parsedData[i];
-      try {
-        const dataType = row.data_type || row.dataType || 'sale_outcome';
-        const actualPrice = parseFloat((row.actual_price || row.actualPrice || '0').replace(/[^\d.]/g, '')) || null;
 
-        if (!actualPrice) {
-          skipped++;
-          continue;
-        }
+      const batchStart = batchIndex * BATCH_SIZE;
+      const batchEnd = Math.min(batchStart + BATCH_SIZE, total);
+      const batchData = parsedData.slice(batchStart, batchEnd);
 
-        const { data, error } = await supabase.from('training_data').insert({
-          data_type: dataType,
-          make: row.make || row.brand || null,
-          model: row.model || null,
-          year: parseInt(row.year || '') || null,
-          mileage: parseInt((row.mileage || row.km || '').replace(/[^\d]/g, '')) || null,
-          condition_rating: parseInt(row.condition_rating || row.conditionRating || '') || null,
-          service_history_type: row.service_history_type || row.serviceHistoryType || null,
-          predicted_price: parseFloat((row.predicted_price || row.predictedPrice || '').replace(/[^\d.]/g, '')) || null,
-          actual_price: actualPrice,
-          source: row.source || null,
-          adjustment_reason: row.adjustment_reason || row.adjustmentReason || null,
-        }).select().single();
+      setBatchProgress(prev => ({
+        ...prev,
+        currentBatch: batchIndex + 1,
+        totalBatches,
+        currentAction: `Processing training batch ${batchIndex + 1} of ${totalBatches} (rows ${batchStart + 1}-${batchEnd})`,
+        batchStartTime: new Date(),
+      }));
 
-        if (error) {
-          errors++;
-        } else {
-          if (data) {
-            newRecords.push({ id: data.id, type: 'training' });
+      for (let i = 0; i < batchData.length; i++) {
+        if (signal.aborted) break;
+        
+        const row = batchData[i];
+        const globalIndex = batchStart + i;
+        
+        try {
+          const dataType = row.data_type || row.dataType || 'sale_outcome';
+          const actualPrice = parseFloat((row.actual_price || row.actualPrice || '0').replace(/[^\d.]/g, '')) || null;
+
+          if (!actualPrice) {
+            skipped++;
+            setBatchProgress(prev => ({
+              ...prev,
+              processedRows: globalIndex + 1,
+              skippedCount: skipped,
+              currentAction: `Skipping row ${globalIndex + 1}: Missing actual_price`,
+            }));
+            continue;
           }
-          success++;
+
+          setBatchProgress(prev => ({
+            ...prev,
+            processedRows: globalIndex + 1,
+            currentAction: `Processing ${dataType} record (row ${globalIndex + 1}/${total})`,
+          }));
+
+          const { data, error } = await supabase.from('training_data').insert({
+            data_type: dataType,
+            make: row.make || row.brand || null,
+            model: row.model || null,
+            year: parseInt(row.year || '') || null,
+            mileage: parseInt((row.mileage || row.km || '').replace(/[^\d]/g, '')) || null,
+            condition_rating: parseInt(row.condition_rating || row.conditionRating || '') || null,
+            service_history_type: row.service_history_type || row.serviceHistoryType || null,
+            predicted_price: parseFloat((row.predicted_price || row.predictedPrice || '').replace(/[^\d.]/g, '')) || null,
+            actual_price: actualPrice,
+            source: row.source || null,
+            adjustment_reason: row.adjustment_reason || row.adjustmentReason || null,
+          }).select().single();
+
+          if (error) {
+            errors++;
+            setBatchProgress(prev => ({ ...prev, errorCount: errors }));
+          } else {
+            if (data) {
+              newRecords.push({ id: data.id, type: 'training' });
+            }
+            success++;
+            setBatchProgress(prev => ({ ...prev, successCount: success }));
+          }
+        } catch (err) {
+          errors++;
+          setBatchProgress(prev => ({ ...prev, errorCount: errors }));
         }
-      } catch (err) {
-        errors++;
+
+        setProcessProgress(Math.round(((globalIndex + 1) / total) * 100));
+        setProcessStats({ success, errors, skipped });
       }
 
-      setProcessProgress(Math.round(((i + 1) / total) * 100));
-      setProcessStats({ success, errors, skipped });
+      // Small delay between batches
+      if (batchIndex < totalBatches - 1 && !signal.aborted) {
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
     }
 
     setImportedRecords(newRecords);
@@ -427,12 +521,27 @@ export default function UnifiedImport() {
   const handleProcess = async () => {
     if (!importType || parsedData.length === 0) return;
 
+    const totalBatches = Math.ceil(parsedData.length / BATCH_SIZE);
+    const startTime = new Date();
+    
     abortControllerRef.current = new AbortController();
     setIsProcessing(true);
     setStep('process');
     setProcessProgress(0);
     setProcessStats({ success: 0, errors: 0, skipped: 0 });
     setImportedRecords([]);
+    setBatchProgress({
+      currentBatch: 0,
+      totalBatches,
+      processedRows: 0,
+      totalRows: parsedData.length,
+      successCount: 0,
+      errorCount: 0,
+      skippedCount: 0,
+      currentAction: 'Initializing import...',
+      startTime,
+      batchStartTime: startTime,
+    });
 
     try {
       const stats = importType === 'historical' 
@@ -443,6 +552,7 @@ export default function UnifiedImport() {
         queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
         queryClient.invalidateQueries({ queryKey: ['buses'] });
         queryClient.invalidateQueries({ queryKey: ['training-data'] });
+        queryClient.invalidateQueries({ queryKey: ['ml-dashboard-training-data'] });
 
         setStep('complete');
         
@@ -826,42 +936,19 @@ export default function UnifiedImport() {
           {/* Step: Process */}
           {step === 'process' && (
             <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="flex items-center gap-2">
-                    <Loader2 className="w-5 h-5 animate-spin" />
-                    Processing Import...
-                  </CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <Progress value={processProgress} />
-                  <p className="text-center text-muted-foreground">{processProgress}% complete</p>
-                  
-                  <div className="grid grid-cols-3 gap-4 text-center">
-                    <div>
-                      <p className="text-2xl font-bold text-success">{processStats.success}</p>
-                      <p className="text-sm text-muted-foreground">Success</p>
-                    </div>
-                    <div>
-                      <p className="text-2xl font-bold text-destructive">{processStats.errors}</p>
-                      <p className="text-sm text-muted-foreground">Errors</p>
-                    </div>
-                    <div>
-                      <p className="text-2xl font-bold text-muted-foreground">{processStats.skipped}</p>
-                      <p className="text-sm text-muted-foreground">Skipped</p>
-                    </div>
-                  </div>
-
-                  <Button 
-                    variant="outline" 
-                    onClick={() => setCancelDialogOpen(true)}
-                    className="w-full gap-2"
-                  >
-                    <X className="w-4 h-4" />
-                    Cancel Import
-                  </Button>
-                </CardContent>
-              </Card>
+              <BatchProgressTracker 
+                progress={batchProgress} 
+                isProcessing={isProcessing} 
+              />
+              
+              <Button 
+                variant="outline" 
+                onClick={() => setCancelDialogOpen(true)}
+                className="w-full gap-2"
+              >
+                <X className="w-4 h-4" />
+                Cancel Import
+              </Button>
             </div>
           )}
 
