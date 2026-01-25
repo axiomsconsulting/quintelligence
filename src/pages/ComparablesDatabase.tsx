@@ -20,6 +20,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { ScheduleSettingsPanel } from '@/components/comparables/ScheduleSettingsPanel';
+import { DeduplicationPanel } from '@/components/comparables/DeduplicationPanel';
 import { 
   Database, 
   Globe, 
@@ -36,8 +38,7 @@ import {
   Loader2,
   Upload,
   Brain,
-  RotateCcw,
-  Calendar
+  RotateCcw
 } from 'lucide-react';
 
 // EU-focused bus auction sites
@@ -404,6 +405,12 @@ export default function ComparablesDatabase() {
               </div>
             </CardContent>
           </Card>
+        </div>
+
+        {/* Schedule Settings & Deduplication Panels */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <ScheduleSettingsPanel isAdmin={isAdmin} />
+          <DeduplicationPanel isAdmin={isAdmin} />
         </div>
 
         <Tabs defaultValue="browse">
