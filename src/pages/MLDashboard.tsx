@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { 
@@ -49,6 +49,7 @@ import {
   AreaChart,
 } from "recharts";
 import { DataQualityChart } from "@/components/dashboard/DataQualityChart";
+import { DashboardExport } from "@/components/dashboard/DashboardExport";
 
 // Types
 interface TrainingDataRow {
@@ -95,6 +96,7 @@ const STATUS_COLORS = {
 
 export default function MLDashboard() {
   const [selectedTimeRange, setSelectedTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
+  const dashboardRef = useRef<HTMLDivElement>(null);
 
   // Fetch training data
   const { data: trainingData, isLoading: dataLoading } = useQuery({
@@ -366,11 +368,18 @@ export default function MLDashboard() {
   return (
     <div className="animate-fade-in">
       <header className="page-header">
-        <h1 className="page-title">ML Training Dashboard</h1>
-        <p className="page-description">
-          Visualize training data quality, bias analysis, and model performance metrics
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="page-title">ML Training Dashboard</h1>
+            <p className="page-description">
+              Visualize training data quality, bias analysis, and model performance metrics
+            </p>
+          </div>
+          <DashboardExport targetRef={dashboardRef} filename="ml-dashboard-report" />
+        </div>
       </header>
+
+      <div ref={dashboardRef}>
 
       {/* Time Range Selector */}
       <div className="flex gap-2 mb-6">
@@ -864,6 +873,7 @@ export default function MLDashboard() {
           </div>
         </TabsContent>
       </Tabs>
+      </div>
     </div>
   );
 }
