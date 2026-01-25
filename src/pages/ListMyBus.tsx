@@ -258,16 +258,16 @@ export default function ListMyBus() {
   return (
     <div className="container mx-auto py-8">
       <div className="mb-8">
-          <h1 className="text-3xl font-bold flex items-center gap-3">
-            <Bus className="h-8 w-8 text-primary" />
-            List My Bus
-          </h1>
-          <p className="text-muted-foreground mt-2">
-            Enter your bus details to get an instant valuation and listing recommendation
-          </p>
-        </div>
+        <h1 className="text-3xl font-bold flex items-center gap-3">
+          <Bus className="h-8 w-8 text-primary" />
+          List My Bus
+        </h1>
+        <p className="text-muted-foreground mt-2">
+          Enter your bus details to get an instant valuation and listing recommendation
+        </p>
+      </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
           {/* Left: Form */}
           <Card>
             <CardHeader>
@@ -647,7 +647,6 @@ export default function ListMyBus() {
                 </div>
               </CardContent>
             </Card>
-          </div>
         </div>
       </div>
     </div>
