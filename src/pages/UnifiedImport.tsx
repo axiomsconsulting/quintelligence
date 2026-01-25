@@ -347,7 +347,8 @@ export default function UnifiedImport() {
               brand,
               condition_rating: conditionRating,
               service_history_type: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
-              status: 'valued'
+              status: 'valued',
+              user_id: user?.id
             })
             .select()
             .single();
