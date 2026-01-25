@@ -9,6 +9,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogDescription, 
+  DialogFooter, 
+  DialogHeader, 
+  DialogTitle 
+} from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -25,7 +33,9 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
-  Loader2
+  Loader2,
+  Upload,
+  Brain
 } from 'lucide-react';
 
 // EU-focused bus auction sites
@@ -83,6 +93,8 @@ export default function ComparablesDatabase() {
   const [maxPages, setMaxPages] = useState(10);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterMake, setFilterMake] = useState<string>('all');
+  const [showExportDialog, setShowExportDialog] = useState(false);
+  const [minQualityScore, setMinQualityScore] = useState(50);
 
   // Fetch comparables
   const { data: comparables, isLoading: loadingComparables } = useQuery({
@@ -194,6 +206,72 @@ export default function ComparablesDatabase() {
     },
   });
 
+  // Export to training data mutation
+  const exportToTrainingMutation = useMutation({
+    mutationFn: async (minScore: number) => {
+      // Get high-quality comparables that haven't been processed
+      const { data: eligibleComparables, error: fetchError } = await supabase
+        .from('scraped_comparables')
+        .select('*')
+        .gte('data_quality_score', minScore)
+        .eq('ml_processed', false);
+
+      if (fetchError) throw fetchError;
+      if (!eligibleComparables || eligibleComparables.length === 0) {
+        throw new Error('No eligible comparables found to export');
+      }
+
+      // Transform to training data format
+      const trainingRecords = eligibleComparables.map(comp => ({
+        data_type: 'comparable_sale',
+        make: comp.make,
+        model: comp.model,
+        year: comp.year,
+        mileage: comp.mileage,
+        actual_price: comp.price_eur || comp.asking_price,
+        source: `Scraped: ${comp.source_site}`,
+      }));
+
+      // Insert into training_data
+      const { error: insertError } = await supabase
+        .from('training_data')
+        .insert(trainingRecords);
+
+      if (insertError) throw insertError;
+
+      // Mark comparables as processed
+      const ids = eligibleComparables.map(c => c.id);
+      const { error: updateError } = await supabase
+        .from('scraped_comparables')
+        .update({ ml_processed: true })
+        .in('id', ids);
+
+      if (updateError) throw updateError;
+
+      return { count: eligibleComparables.length };
+    },
+    onSuccess: (data) => {
+      toast({
+        title: 'Export successful',
+        description: `Exported ${data.count} records to training data.`,
+      });
+      setShowExportDialog(false);
+      queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Export failed',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Get count of eligible records for export
+  const eligibleForExport = comparables?.filter(
+    c => (c.data_quality_score || 0) >= minQualityScore && !c.is_auction
+  ).length || 0;
+
   const handleStartScrape = () => {
     if (!selectedSite && !customUrl) {
       toast({
@@ -225,6 +303,7 @@ export default function ComparablesDatabase() {
   };
 
   return (
+    <>
     <div className="space-y-6">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -328,6 +407,20 @@ export default function ComparablesDatabase() {
                         ))}
                       </SelectContent>
                     </Select>
+                    {isAdmin && (
+                      <Button 
+                        onClick={() => setShowExportDialog(true)}
+                        variant="outline"
+                        className="gap-2"
+                        disabled={eligibleForExport === 0}
+                      >
+                        <Brain className="h-4 w-4" />
+                        Export to Training
+                        {eligibleForExport > 0 && (
+                          <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
+                        )}
+                      </Button>
+                    )}
                   </div>
                 </div>
               </CardHeader>
@@ -608,5 +701,82 @@ export default function ComparablesDatabase() {
           </TabsContent>
         </Tabs>
       </div>
+
+      {/* Export to Training Data Dialog */}
+      <Dialog open={showExportDialog} onOpenChange={setShowExportDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="h-5 w-5 text-primary" />
+              Export to Training Data
+            </DialogTitle>
+            <DialogDescription>
+              Convert high-quality scraped comparables into training data for ML model retraining.
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Minimum Quality Score</label>
+              <Select 
+                value={minQualityScore.toString()} 
+                onValueChange={(v) => setMinQualityScore(parseInt(v))}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="35">35% (All scraped)</SelectItem>
+                  <SelectItem value="50">50% (Medium quality)</SelectItem>
+                  <SelectItem value="65">65% (High quality)</SelectItem>
+                  <SelectItem value="80">80% (Premium quality)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="rounded-lg border p-4 bg-muted/50">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium">Records to Export</span>
+                <Badge variant="default">{eligibleForExport}</Badge>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {eligibleForExport > 0 
+                  ? `${eligibleForExport} records with quality score ≥ ${minQualityScore}% will be added to training data.`
+                  : 'No records meet the minimum quality threshold.'}
+              </p>
+            </div>
+
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <p className="text-xs text-amber-800">
+                <strong>Note:</strong> Exported records will be marked as processed and won't appear in future exports.
+                Training data is used to improve ML model pricing accuracy.
+              </p>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowExportDialog(false)}>
+              Cancel
+            </Button>
+            <Button 
+              onClick={() => exportToTrainingMutation.mutate(minQualityScore)}
+              disabled={exportToTrainingMutation.isPending || eligibleForExport === 0}
+            >
+              {exportToTrainingMutation.isPending ? (
+                <>
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  Exporting...
+                </>
+              ) : (
+                <>
+                  <Upload className="h-4 w-4 mr-2" />
+                  Export {eligibleForExport} Records
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
