@@ -59,6 +59,8 @@ import {
 import { DataManagement } from '@/components/import/DataManagement';
 import { ValidationPreview } from '@/components/import/ValidationPreview';
 import { BatchProgressTracker, type BatchProgress } from '@/components/import/BatchProgressTracker';
+import { ImportHistory } from '@/components/import/ImportHistory';
+import { useAuth } from '@/contexts/AuthContext';
 
 type ImportType = 'historical' | 'training';
 type WizardStep = 'select-type' | 'upload' | 'validate' | 'configure' | 'process' | 'complete';
@@ -119,6 +121,8 @@ interface ImportedRecord {
 export default function UnifiedImport() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [activeTab, setActiveTab] = useState<'import' | 'manage' | 'history'>('import');
   
   const [step, setStep] = useState<WizardStep>('select-type');
   const [importType, setImportType] = useState<ImportType | null>(null);
@@ -134,8 +138,9 @@ export default function UnifiedImport() {
   const [isReverting, setIsReverting] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   
-  // Batch processing state
-  const BATCH_SIZE = 25;
+  // Batch processing state - increased batch size for bulk inserts
+  const BATCH_SIZE = 50;
+  const [errorDetails, setErrorDetails] = useState<{ row: number; error: string }[]>([]);
   const [batchProgress, setBatchProgress] = useState<BatchProgress>({
     currentBatch: 0,
     totalBatches: 0,
@@ -432,6 +437,7 @@ export default function UnifiedImport() {
     const total = parsedData.length;
     const totalBatches = Math.ceil(total / BATCH_SIZE);
     const newRecords: ImportedRecord[] = [];
+    const newErrorDetails: { row: number; error: string }[] = [];
 
     for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
       if (signal.aborted) break;
@@ -444,78 +450,85 @@ export default function UnifiedImport() {
         ...prev,
         currentBatch: batchIndex + 1,
         totalBatches,
-        currentAction: `Processing training batch ${batchIndex + 1} of ${totalBatches} (rows ${batchStart + 1}-${batchEnd})`,
+        currentAction: `Preparing bulk insert for batch ${batchIndex + 1} of ${totalBatches}`,
         batchStartTime: new Date(),
       }));
 
+      // Prepare batch for bulk insert
+      const validRows: any[] = [];
+      const validRowIndices: number[] = [];
+      
       for (let i = 0; i < batchData.length; i++) {
-        if (signal.aborted) break;
-        
         const row = batchData[i];
         const globalIndex = batchStart + i;
         
-        try {
-          const dataType = row.data_type || row.dataType || 'sale_outcome';
-          const actualPrice = parseFloat((row.actual_price || row.actualPrice || '0').replace(/[^\d.]/g, '')) || null;
+        const dataType = row.data_type || row.dataType || 'sale_outcome';
+        const actualPrice = parseFloat((row.actual_price || row.actualPrice || '0').replace(/[^\d.]/g, '')) || null;
 
-          if (!actualPrice) {
-            skipped++;
-            setBatchProgress(prev => ({
-              ...prev,
-              processedRows: globalIndex + 1,
-              skippedCount: skipped,
-              currentAction: `Skipping row ${globalIndex + 1}: Missing actual_price`,
-            }));
-            continue;
-          }
-
-          setBatchProgress(prev => ({
-            ...prev,
-            processedRows: globalIndex + 1,
-            currentAction: `Processing ${dataType} record (row ${globalIndex + 1}/${total})`,
-          }));
-
-          const { data, error } = await supabase.from('training_data').insert({
-            data_type: dataType,
-            make: row.make || row.brand || null,
-            model: row.model || null,
-            year: parseInt(row.year || '') || null,
-            mileage: parseInt((row.mileage || row.km || '').replace(/[^\d]/g, '')) || null,
-            condition_rating: parseInt(row.condition_rating || row.conditionRating || '') || null,
-            service_history_type: row.service_history_type || row.serviceHistoryType || null,
-            predicted_price: parseFloat((row.predicted_price || row.predictedPrice || '').replace(/[^\d.]/g, '')) || null,
-            actual_price: actualPrice,
-            source: row.source || null,
-            adjustment_reason: row.adjustment_reason || row.adjustmentReason || null,
-          }).select().single();
-
-          if (error) {
-            errors++;
-            setBatchProgress(prev => ({ ...prev, errorCount: errors }));
-          } else {
-            if (data) {
-              newRecords.push({ id: data.id, type: 'training' });
-            }
-            success++;
-            setBatchProgress(prev => ({ ...prev, successCount: success }));
-          }
-        } catch (err) {
-          errors++;
-          setBatchProgress(prev => ({ ...prev, errorCount: errors }));
+        if (!actualPrice) {
+          skipped++;
+          continue;
         }
 
-        setProcessProgress(Math.round(((globalIndex + 1) / total) * 100));
-        setProcessStats({ success, errors, skipped });
+        validRows.push({
+          data_type: dataType,
+          make: row.make || row.brand || null,
+          model: row.model || null,
+          year: parseInt(row.year || '') || null,
+          mileage: parseInt((row.mileage || row.km || '').replace(/[^\d]/g, '')) || null,
+          condition_rating: parseInt(row.condition_rating || row.conditionRating || '') || null,
+          service_history_type: row.service_history_type || row.serviceHistoryType || null,
+          predicted_price: parseFloat((row.predicted_price || row.predictedPrice || '').replace(/[^\d.]/g, '')) || null,
+          actual_price: actualPrice,
+          source: row.source || null,
+          adjustment_reason: row.adjustment_reason || row.adjustmentReason || null,
+        });
+        validRowIndices.push(globalIndex);
       }
+
+      // Bulk insert all valid rows in this batch
+      if (validRows.length > 0) {
+        setBatchProgress(prev => ({
+          ...prev,
+          currentAction: `Bulk inserting ${validRows.length} training records...`,
+        }));
+
+        const { data, error } = await supabase
+          .from('training_data')
+          .insert(validRows)
+          .select('id');
+
+        if (error) {
+          errors += validRows.length;
+          newErrorDetails.push({ row: batchStart, error: error.message });
+          setBatchProgress(prev => ({ ...prev, errorCount: errors }));
+        } else if (data) {
+          success += data.length;
+          data.forEach(record => {
+            newRecords.push({ id: record.id, type: 'training' });
+          });
+          setBatchProgress(prev => ({ ...prev, successCount: success }));
+        }
+      }
+
+      setBatchProgress(prev => ({
+        ...prev,
+        processedRows: batchEnd,
+        skippedCount: skipped,
+      }));
+
+      setProcessProgress(Math.round((batchEnd / total) * 100));
+      setProcessStats({ success, errors, skipped });
 
       // Small delay between batches
       if (batchIndex < totalBatches - 1 && !signal.aborted) {
-        await new Promise(resolve => setTimeout(resolve, 100));
+        await new Promise(resolve => setTimeout(resolve, 50));
       }
     }
 
     setImportedRecords(newRecords);
-    return { success, errors, skipped };
+    setErrorDetails(newErrorDetails);
+    return { success, errors, skipped, errorDetails: newErrorDetails };
   };
 
   const handleProcess = async () => {
@@ -530,6 +543,7 @@ export default function UnifiedImport() {
     setProcessProgress(0);
     setProcessStats({ success: 0, errors: 0, skipped: 0 });
     setImportedRecords([]);
+    setErrorDetails([]);
     setBatchProgress({
       currentBatch: 0,
       totalBatches,
@@ -538,31 +552,71 @@ export default function UnifiedImport() {
       successCount: 0,
       errorCount: 0,
       skippedCount: 0,
-      currentAction: 'Initializing import...',
+      currentAction: 'Initializing bulk import...',
       startTime,
       batchStartTime: startTime,
     });
 
+    let stats: { success: number; errors: number; skipped: number; errorDetails?: { row: number; error: string }[] } = 
+      { success: 0, errors: 0, skipped: 0 };
+
     try {
-      const stats = importType === 'historical' 
+      stats = importType === 'historical' 
         ? await processHistoricalData(abortControllerRef.current.signal)
         : await processTrainingData(abortControllerRef.current.signal);
+
+      const endTime = new Date();
+      const durationSeconds = Math.round((endTime.getTime() - startTime.getTime()) / 1000);
+
+      // Save import history (cast needed until types regenerate)
+      if (user && !abortControllerRef.current.signal.aborted) {
+        await supabase.from('import_history' as any).insert({
+          user_id: user.id,
+          import_type: importType,
+          file_name: uploadedFile?.name || null,
+          total_rows: parsedData.length,
+          success_count: stats.success,
+          error_count: stats.errors,
+          skipped_count: stats.skipped,
+          duration_seconds: durationSeconds,
+          status: stats.errors > 0 ? 'partial' : 'completed',
+          imported_record_ids: JSON.stringify(importedRecords),
+          error_details: JSON.stringify(stats.errorDetails || []),
+        } as any);
+      }
 
       if (!abortControllerRef.current.signal.aborted) {
         queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
         queryClient.invalidateQueries({ queryKey: ['buses'] });
         queryClient.invalidateQueries({ queryKey: ['training-data'] });
         queryClient.invalidateQueries({ queryKey: ['ml-dashboard-training-data'] });
+        queryClient.invalidateQueries({ queryKey: ['import-history'] });
 
         setStep('complete');
         
         if (stats.success > 0) {
-          toast.success(`Successfully imported ${stats.success} records`);
+          toast.success(`Successfully imported ${stats.success} records in ${durationSeconds}s`);
         }
       }
     } catch (error) {
       console.error('Import error:', error);
       toast.error('Import failed');
+      
+      // Log failed import
+      if (user) {
+        await supabase.from('import_history' as any).insert({
+          user_id: user.id,
+          import_type: importType,
+          file_name: uploadedFile?.name || null,
+          total_rows: parsedData.length,
+          success_count: stats.success,
+          error_count: stats.errors,
+          skipped_count: stats.skipped,
+          status: 'failed',
+          imported_record_ids: JSON.stringify(importedRecords),
+          error_details: JSON.stringify([{ row: 0, error: String(error) }]),
+        } as any);
+      }
     } finally {
       setIsProcessing(false);
       abortControllerRef.current = null;
@@ -655,20 +709,28 @@ export default function UnifiedImport() {
         ))}
       </div>
 
-      <Tabs value={step === 'select-type' ? 'import' : 'import'} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2">
+      <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'import' | 'manage' | 'history')} className="space-y-6">
+        <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="import" className="gap-2">
             <Upload className="w-4 h-4" />
             Import Data
           </TabsTrigger>
-          <TabsTrigger value="manage" onClick={() => setStep('select-type')} className="gap-2">
+          <TabsTrigger value="manage" className="gap-2">
             <Database className="w-4 h-4" />
             Manage Data
+          </TabsTrigger>
+          <TabsTrigger value="history" className="gap-2">
+            <History className="w-4 h-4" />
+            History
           </TabsTrigger>
         </TabsList>
 
         <TabsContent value="manage">
           <DataManagement />
+        </TabsContent>
+
+        <TabsContent value="history">
+          <ImportHistory />
         </TabsContent>
 
         <TabsContent value="import">

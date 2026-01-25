@@ -197,6 +197,57 @@ export type Database = {
         }
         Relationships: []
       }
+      import_history: {
+        Row: {
+          created_at: string
+          duration_seconds: number | null
+          error_count: number
+          error_details: Json | null
+          file_name: string | null
+          id: string
+          import_type: string
+          imported_record_ids: Json | null
+          reverted_at: string | null
+          skipped_count: number
+          status: string
+          success_count: number
+          total_rows: number
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          duration_seconds?: number | null
+          error_count?: number
+          error_details?: Json | null
+          file_name?: string | null
+          id?: string
+          import_type: string
+          imported_record_ids?: Json | null
+          reverted_at?: string | null
+          skipped_count?: number
+          status?: string
+          success_count?: number
+          total_rows?: number
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          duration_seconds?: number | null
+          error_count?: number
+          error_details?: Json | null
+          file_name?: string | null
+          id?: string
+          import_type?: string
+          imported_record_ids?: Json | null
+          reverted_at?: string | null
+          skipped_count?: number
+          status?: string
+          success_count?: number
+          total_rows?: number
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       model_versions: {
         Row: {
           accuracy_score: number | null
