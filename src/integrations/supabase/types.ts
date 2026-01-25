@@ -380,6 +380,150 @@ export type Database = {
         }
         Relationships: []
       }
+      scrape_jobs: {
+        Row: {
+          completed_at: string | null
+          created_at: string
+          error_message: string | null
+          id: string
+          items_found: number | null
+          items_saved: number | null
+          pages_scraped: number | null
+          source_site: string
+          source_url: string
+          started_at: string | null
+          status: string
+          user_id: string | null
+        }
+        Insert: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          items_found?: number | null
+          items_saved?: number | null
+          pages_scraped?: number | null
+          source_site: string
+          source_url: string
+          started_at?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Update: {
+          completed_at?: string | null
+          created_at?: string
+          error_message?: string | null
+          id?: string
+          items_found?: number | null
+          items_saved?: number | null
+          pages_scraped?: number | null
+          source_site?: string
+          source_url?: string
+          started_at?: string | null
+          status?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
+      scraped_comparables: {
+        Row: {
+          asking_price: number | null
+          auction_end_date: string | null
+          condition_description: string | null
+          country: string | null
+          created_at: string
+          currency: string | null
+          data_quality_score: number | null
+          engine_power_kw: number | null
+          euro_norm: string | null
+          fuel_type: string | null
+          height_meters: number | null
+          id: string
+          is_auction: boolean | null
+          make: string | null
+          mileage: number | null
+          ml_processed: boolean | null
+          model: string | null
+          price_eur: number | null
+          raw_data: Json | null
+          region: string | null
+          scraped_at: string
+          seating_capacity: number | null
+          source_site: string
+          source_url: string | null
+          title: string | null
+          transmission: string | null
+          updated_at: string
+          variant: string | null
+          vin: string | null
+          year: number | null
+        }
+        Insert: {
+          asking_price?: number | null
+          auction_end_date?: string | null
+          condition_description?: string | null
+          country?: string | null
+          created_at?: string
+          currency?: string | null
+          data_quality_score?: number | null
+          engine_power_kw?: number | null
+          euro_norm?: string | null
+          fuel_type?: string | null
+          height_meters?: number | null
+          id?: string
+          is_auction?: boolean | null
+          make?: string | null
+          mileage?: number | null
+          ml_processed?: boolean | null
+          model?: string | null
+          price_eur?: number | null
+          raw_data?: Json | null
+          region?: string | null
+          scraped_at?: string
+          seating_capacity?: number | null
+          source_site: string
+          source_url?: string | null
+          title?: string | null
+          transmission?: string | null
+          updated_at?: string
+          variant?: string | null
+          vin?: string | null
+          year?: number | null
+        }
+        Update: {
+          asking_price?: number | null
+          auction_end_date?: string | null
+          condition_description?: string | null
+          country?: string | null
+          created_at?: string
+          currency?: string | null
+          data_quality_score?: number | null
+          engine_power_kw?: number | null
+          euro_norm?: string | null
+          fuel_type?: string | null
+          height_meters?: number | null
+          id?: string
+          is_auction?: boolean | null
+          make?: string | null
+          mileage?: number | null
+          ml_processed?: boolean | null
+          model?: string | null
+          price_eur?: number | null
+          raw_data?: Json | null
+          region?: string | null
+          scraped_at?: string
+          seating_capacity?: number | null
+          source_site?: string
+          source_url?: string | null
+          title?: string | null
+          transmission?: string | null
+          updated_at?: string
+          variant?: string | null
+          vin?: string | null
+          year?: number | null
+        }
+        Relationships: []
+      }
       seller_profiles: {
         Row: {
           created_at: string

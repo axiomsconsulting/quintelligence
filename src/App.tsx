@@ -18,6 +18,7 @@ import UserManagement from "./pages/UserManagement";
 import UnifiedImport from "./pages/UnifiedImport";
 import ReasonCodesWiki from "./pages/ReasonCodesWiki";
 import ApiDocumentation from "./pages/ApiDocumentation";
+import ComparablesDatabase from "./pages/ComparablesDatabase";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
@@ -40,6 +41,7 @@ const App = () => (
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/list-my-bus" element={<ListMyBus />} />
                 <Route path="/scenario-analysis" element={<ScenarioAnalysis />} />
+                <Route path="/comparables" element={<ComparablesDatabase />} />
                 <Route path="/valuation" element={<Navigate to="/list-my-bus" replace />} />
                 <Route path="/valuation/:id" element={<ValuationDetail />} />
                 <Route path="/bulk-upload" element={<BulkUpload />} />

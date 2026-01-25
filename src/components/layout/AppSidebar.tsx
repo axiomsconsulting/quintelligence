@@ -13,7 +13,8 @@ import {
   BarChart3,
   Code,
   BookOpen,
-  LineChart
+  LineChart,
+  Database
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -30,6 +31,7 @@ const navItems: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "List My Bus", url: "/list-my-bus", icon: ListPlus },
   { title: "Scenario Analysis", url: "/scenario-analysis", icon: LineChart },
+  { title: "Comparables", url: "/comparables", icon: Database },
   { title: "Import Data", url: "/import", icon: Upload },
   { title: "Reason Codes", url: "/reason-codes", icon: BookOpen },
   { title: "API Docs", url: "/api-docs", icon: Code },
