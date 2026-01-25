@@ -12,6 +12,7 @@ import {
   Users,
   ListPlus,
   BarChart3,
+  Code,
   FileText,
   BookOpen
 } from "lucide-react";
@@ -31,7 +32,8 @@ const navItems: NavItem[] = [
   { title: "New Valuation", url: "/valuation", icon: Plus },
   { title: "List My Bus", url: "/list-my-bus", icon: ListPlus },
   { title: "Import Data", url: "/import", icon: Upload },
-  { title: "Reason Codes Wiki", url: "/reason-codes", icon: BookOpen },
+  { title: "Reason Codes", url: "/reason-codes", icon: BookOpen },
+  { title: "API Docs", url: "/api-docs", icon: Code },
   { title: "Model Training", url: "/model-training", icon: Brain, adminOnly: true },
   { title: "ML Dashboard", url: "/ml-dashboard", icon: BarChart3, adminOnly: true },
   { title: "User Management", url: "/user-management", icon: Users, adminOnly: true },

@@ -272,6 +272,63 @@ export type Database = {
         }
         Relationships: []
       }
+      reason_codes: {
+        Row: {
+          category: string
+          code: string
+          confidence_contribution: number
+          created_at: string
+          data_required: string[] | null
+          description: string
+          edited_by: string | null
+          examples: string[] | null
+          id: string
+          impact_type: string
+          is_default: boolean
+          ml_weight: string
+          name: string
+          price_impact_max: number
+          price_impact_min: number
+          updated_at: string
+        }
+        Insert: {
+          category: string
+          code: string
+          confidence_contribution?: number
+          created_at?: string
+          data_required?: string[] | null
+          description: string
+          edited_by?: string | null
+          examples?: string[] | null
+          id?: string
+          impact_type: string
+          is_default?: boolean
+          ml_weight?: string
+          name: string
+          price_impact_max?: number
+          price_impact_min?: number
+          updated_at?: string
+        }
+        Update: {
+          category?: string
+          code?: string
+          confidence_contribution?: number
+          created_at?: string
+          data_required?: string[] | null
+          description?: string
+          edited_by?: string | null
+          examples?: string[] | null
+          id?: string
+          impact_type?: string
+          is_default?: boolean
+          ml_weight?: string
+          name?: string
+          price_impact_max?: number
+          price_impact_min?: number
+          updated_at?: string
+        }
+        Relationships: []
+      }
       seller_profiles: {
         Row: {
           created_at: string
