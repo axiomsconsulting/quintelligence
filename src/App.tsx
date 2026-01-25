@@ -4,6 +4,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
+import { BrandingProvider } from "@/contexts/BrandingContext";
+import { TranslationProvider } from "@/contexts/TranslationContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
@@ -27,44 +29,48 @@ const queryClient = new QueryClient();
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <TooltipProvider>
-        <Toaster />
-        <Sonner />
-        <BrowserRouter>
-          <Routes>
-            {/* Public route */}
-            <Route path="/auth" element={<Auth />} />
-            
-            {/* Protected routes */}
-            <Route element={<ProtectedRoute />}>
-              <Route element={<MainLayout />}>
-                <Route path="/" element={<Dashboard />} />
-                <Route path="/list-my-bus" element={<ListMyBus />} />
-                <Route path="/scenario-analysis" element={<ScenarioAnalysis />} />
-                <Route path="/comparables" element={<ComparablesDatabase />} />
-                <Route path="/valuation" element={<Navigate to="/list-my-bus" replace />} />
-                <Route path="/valuation/:id" element={<ValuationDetail />} />
-                <Route path="/bulk-upload" element={<BulkUpload />} />
-                <Route path="/import" element={<UnifiedImport />} />
-                <Route path="/reason-codes" element={<ReasonCodesWiki />} />
-                <Route path="/api-docs" element={<ApiDocumentation />} />
-                <Route path="/settings" element={<Settings />} />
-              </Route>
-            </Route>
-            
-            {/* Admin-only routes */}
-            <Route element={<ProtectedRoute requireAdmin />}>
-              <Route element={<MainLayout />}>
-                <Route path="/model-training" element={<ModelTraining />} />
-                <Route path="/ml-dashboard" element={<MLDashboard />} />
-                <Route path="/user-management" element={<UserManagement />} />
-              </Route>
-            </Route>
-            
-            <Route path="*" element={<NotFound />} />
-          </Routes>
-        </BrowserRouter>
-      </TooltipProvider>
+      <BrandingProvider>
+        <TranslationProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner />
+            <BrowserRouter>
+              <Routes>
+                {/* Public route */}
+                <Route path="/auth" element={<Auth />} />
+                
+                {/* Protected routes */}
+                <Route element={<ProtectedRoute />}>
+                  <Route element={<MainLayout />}>
+                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/list-my-bus" element={<ListMyBus />} />
+                    <Route path="/scenario-analysis" element={<ScenarioAnalysis />} />
+                    <Route path="/comparables" element={<ComparablesDatabase />} />
+                    <Route path="/valuation" element={<Navigate to="/list-my-bus" replace />} />
+                    <Route path="/valuation/:id" element={<ValuationDetail />} />
+                    <Route path="/bulk-upload" element={<BulkUpload />} />
+                    <Route path="/import" element={<UnifiedImport />} />
+                    <Route path="/reason-codes" element={<ReasonCodesWiki />} />
+                    <Route path="/api-docs" element={<ApiDocumentation />} />
+                    <Route path="/settings" element={<Settings />} />
+                  </Route>
+                </Route>
+                
+                {/* Admin-only routes */}
+                <Route element={<ProtectedRoute requireAdmin />}>
+                  <Route element={<MainLayout />}>
+                    <Route path="/model-training" element={<ModelTraining />} />
+                    <Route path="/ml-dashboard" element={<MLDashboard />} />
+                    <Route path="/user-management" element={<UserManagement />} />
+                  </Route>
+                </Route>
+                
+                <Route path="*" element={<NotFound />} />
+              </Routes>
+            </BrowserRouter>
+          </TooltipProvider>
+        </TranslationProvider>
+      </BrandingProvider>
     </AuthProvider>
   </QueryClientProvider>
 );
