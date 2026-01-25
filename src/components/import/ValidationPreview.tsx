@@ -1,9 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 import {
   Table,
   TableBody,
@@ -18,8 +21,16 @@ import {
   XCircle,
   Info,
   TrendingUp,
-  AlertCircle
+  AlertCircle,
+  Filter,
+  Ban,
+  Eye,
+  EyeOff
 } from 'lucide-react';
+import {
+  validateDataset,
+  type TrainingDataRecord,
+} from '@/lib/data-quality/validator';
 
 interface CSVRow {
   [key: string]: string;
@@ -40,15 +51,20 @@ interface ValidationStats {
   rowsWithErrors: number;
   completeness: number;
   warnings: ValidationWarning[];
+  mlReadyRows: number;
+  excludedRows: number;
 }
 
 interface ValidationPreviewProps {
   data: CSVRow[];
   headers: string[];
   importType: 'historical' | 'training';
+  onFilterChange?: (filteredRows: number[]) => void;
 }
 
-export function ValidationPreview({ data, headers, importType }: ValidationPreviewProps) {
+export function ValidationPreview({ data, headers, importType, onFilterChange }: ValidationPreviewProps) {
+  const [showExcluded, setShowExcluded] = useState(false);
+
   const validation = useMemo((): ValidationStats => {
     const warnings: ValidationWarning[] = [];
     let validRows = 0;
@@ -143,6 +159,21 @@ export function ValidationPreview({ data, headers, importType }: ValidationPrevi
       });
     }
 
+    // Missing mileage - critical for ML
+    const missingMileageCount = data.filter(r => {
+      const m = r.km || r.mileage || r.Km;
+      return !m || m.trim() === '';
+    }).length;
+    if (missingMileageCount > data.length * 0.1) {
+      warnings.push({
+        type: 'error',
+        field: 'mileage',
+        message: 'Missing mileage data - critical for valuations',
+        affectedRows: missingMileageCount,
+        examples: ['Rows without mileage will be excluded from ML training']
+      });
+    }
+
     // Zero prices
     const zeroPriceCount = data.filter(r => {
       const p = r.price || r.Price || r.actual_price;
@@ -155,6 +186,21 @@ export function ValidationPreview({ data, headers, importType }: ValidationPrevi
         message: 'Zero price values will be skipped',
         affectedRows: zeroPriceCount,
         examples: ['€0 entries will not create auction records']
+      });
+    }
+
+    // Missing prices - critical for ML
+    const missingPriceCount = data.filter(r => {
+      const p = r.price || r.Price || r.actual_price || r.gmv || r.final_price;
+      return !p || p.trim() === '';
+    }).length;
+    if (missingPriceCount > 0) {
+      warnings.push({
+        type: 'error',
+        field: 'price',
+        message: 'Missing price data - required for ML training',
+        affectedRows: missingPriceCount,
+        examples: ['Rows without prices cannot be used for model training']
       });
     }
 
@@ -190,13 +236,26 @@ export function ValidationPreview({ data, headers, importType }: ValidationPrevi
     const filledFields = Object.values(fieldStats).reduce((sum, s) => sum + s.filled, 0);
     const completeness = totalFields > 0 ? Math.round((filledFields / totalFields) * 100) : 0;
 
+    // Calculate ML-ready count (rows with price AND mileage)
+    const mlReadyRows = data.filter(r => {
+      const hasPrice = r.price || r.Price || r.actual_price || r.gmv || r.final_price;
+      const hasMileage = r.km || r.mileage || r.Km;
+      const priceValid = hasPrice && parseFloat(hasPrice.replace(/[^\d.]/g, '')) > 0;
+      const mileageValid = hasMileage && !hasMileage.includes('9999999');
+      return priceValid && mileageValid;
+    }).length;
+
+    const excludedRows = data.length - mlReadyRows;
+
     return {
       totalRows: data.length,
       validRows,
       rowsWithWarnings,
       rowsWithErrors,
       completeness,
-      warnings
+      warnings,
+      mlReadyRows,
+      excludedRows
     };
   }, [data, headers, importType]);
 
@@ -232,14 +291,18 @@ export function ValidationPreview({ data, headers, importType }: ValidationPrevi
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
             <div className="text-center">
               <p className="text-2xl font-bold">{validation.totalRows}</p>
               <p className="text-xs text-muted-foreground">Total Rows</p>
             </div>
             <div className="text-center">
-              <p className="text-2xl font-bold text-success">{validation.validRows}</p>
-              <p className="text-xs text-muted-foreground">Valid</p>
+              <p className="text-2xl font-bold text-emerald-500">{validation.mlReadyRows}</p>
+              <p className="text-xs text-muted-foreground">ML Ready</p>
+            </div>
+            <div className="text-center">
+              <p className="text-2xl font-bold text-destructive">{validation.excludedRows}</p>
+              <p className="text-xs text-muted-foreground">Excluded</p>
             </div>
             <div className="text-center">
               <p className="text-2xl font-bold text-yellow-500">{validation.rowsWithWarnings}</p>
@@ -250,6 +313,17 @@ export function ValidationPreview({ data, headers, importType }: ValidationPrevi
               <p className="text-xs text-muted-foreground">Errors</p>
             </div>
           </div>
+
+          {validation.excludedRows > 0 && (
+            <Alert className="mb-4">
+              <Ban className="w-4 h-4" />
+              <AlertTitle>Data Quality Filter Active</AlertTitle>
+              <AlertDescription>
+                {validation.excludedRows} rows with missing price or mileage will be excluded from ML training.
+                These can still be imported but won't contribute to model learning.
+              </AlertDescription>
+            </Alert>
+          )}
 
           <div className="space-y-2">
             <div className="flex items-center justify-between text-sm">
