@@ -97,6 +97,7 @@ export default function ValuationDetail() {
   const result: ValuationResult = {
     recommendedReservePrice: predictedValue,
     recommendedStartingPrice,
+    recommendedBuyItNowPrice: Math.round(predictedValue * 1.1),
     startingPricePercent,
     recommendedPrice: predictedValue, // deprecated but required
     priceRange: {
@@ -124,6 +125,7 @@ export default function ValuationDetail() {
       negotiationTip,
     },
     timestamp: new Date(valuation.created_at),
+    assetCategory: (outputData?.assetCategory as 'active' | 'scrap') || 'active',
   };
 
   return (

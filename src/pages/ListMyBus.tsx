@@ -1,0 +1,655 @@
+import { useState, useEffect } from "react";
+import { useNavigate } from "react-router-dom";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useForm } from "react-hook-form";
+import * as z from "zod";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Badge } from "@/components/ui/badge";
+import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
+import { Bus, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package } from "lucide-react";
+// MainLayout is handled by router
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/contexts/AuthContext";
+import { toast } from "sonner";
+import { 
+  calculateReservePrice, 
+  BusData, 
+  SellerPersona, 
+  BuyerPersona, 
+  ValuationResult,
+  categorizeAsset
+} from "@/lib/valuation-engine/calculator";
+
+const formSchema = z.object({
+  vin: z.string().min(1, "VIN is required"),
+  brand: z.string().min(1, "Brand is required"),
+  model: z.string().min(1, "Model is required"),
+  year: z.coerce.number().min(1990).max(new Date().getFullYear() + 1),
+  mileage: z.coerce.number().min(0),
+  euroNorm: z.string().optional(),
+  height: z.coerce.number().optional(),
+  kw: z.coerce.number().optional(),
+  conditionRating: z.coerce.number().min(1).max(10),
+  serviceHistoryType: z.enum(["full", "partial", "none"]),
+  scrapFlg: z.boolean().default(false),
+  vehicleCondition: z.string().optional(),
+});
+
+type FormValues = z.infer<typeof formSchema>;
+
+const EURO_NORMS = ["Euro 6", "Euro 5", "Euro 4", "Euro 3", "Euro 2", "Euro 1"];
+const BRANDS = ["Mercedes-Benz", "MAN", "Volvo", "Scania", "Setra", "Van Hool", "Neoplan", "Irizar", "Iveco", "VDL", "Other"];
+
+export default function ListMyBus() {
+  const navigate = useNavigate();
+  const { user } = useAuth();
+  const [valuation, setValuation] = useState<ValuationResult | null>(null);
+  const [isCalculating, setIsCalculating] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: {
+      vin: "",
+      brand: "",
+      model: "",
+      year: new Date().getFullYear() - 5,
+      mileage: 0,
+      euroNorm: "Euro 5",
+      height: undefined,
+      kw: undefined,
+      conditionRating: 7,
+      serviceHistoryType: "partial",
+      scrapFlg: false,
+      vehicleCondition: "",
+    },
+  });
+
+  const watchedValues = form.watch();
+
+  // Real-time valuation calculation
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (watchedValues.brand && watchedValues.model && watchedValues.year && watchedValues.conditionRating) {
+        calculateValuation(watchedValues);
+      }
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [watchedValues.brand, watchedValues.model, watchedValues.year, watchedValues.mileage, 
+      watchedValues.euroNorm, watchedValues.height, watchedValues.conditionRating, 
+      watchedValues.serviceHistoryType, watchedValues.scrapFlg]);
+
+  const calculateValuation = async (values: FormValues) => {
+    setIsCalculating(true);
+    
+    try {
+      const busData: BusData = {
+        make: values.brand,
+        model: values.model,
+        year: values.year,
+        mileage: values.mileage || 0,
+        vin: values.vin,
+        serviceHistoryType: values.serviceHistoryType,
+        conditionRating: values.conditionRating,
+        euroNorm: values.euroNorm,
+        height: values.height,
+        kw: values.kw,
+        scrapFlg: values.scrapFlg,
+        vehicleCondition: values.vehicleCondition,
+        brand: values.brand,
+      };
+
+      const sellerPersona: SellerPersona = {
+        orgName: "Self-Listed",
+        urgencyScore: 5,
+        storageCostPerDay: 10,
+      };
+
+      const buyerPersona: BuyerPersona = {
+        region: "Local EU",
+        maxBudget: 200000,
+        shippingSensitivity: "medium",
+      };
+
+      // Check for auction history if VIN provided
+      let auctionHistory = undefined;
+      if (values.vin) {
+        const { data: history } = await supabase
+          .from("auction_history")
+          .select("*")
+          .eq("vin", values.vin)
+          .order("auction_date", { ascending: false });
+        
+        if (history && history.length > 0) {
+          auctionHistory = history.map(h => ({
+            vin: h.vin,
+            auctionDate: new Date(h.auction_date || new Date()),
+            listingPrice: Number(h.listing_price) || 0,
+            finalPrice: h.final_price ? Number(h.final_price) : undefined,
+            sold: h.sold || false,
+            pricePerUnit: h.price_per_unit ? Number(h.price_per_unit) : undefined,
+          }));
+        }
+      }
+
+      const result = calculateReservePrice(busData, sellerPersona, buyerPersona, undefined, auctionHistory);
+      setValuation(result);
+    } catch (error) {
+      console.error("Valuation error:", error);
+    } finally {
+      setIsCalculating(false);
+    }
+  };
+
+  const onSubmit = async (values: FormValues) => {
+    if (!user) {
+      toast.error("Please log in to list a bus");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      // Insert bus record
+      const { data: bus, error: busError } = await supabase
+        .from("buses")
+        .insert({
+          make: values.brand,
+          model: values.model,
+          year: values.year,
+          mileage: values.mileage,
+          vin: values.vin,
+          condition_rating: values.conditionRating,
+          service_history_type: values.serviceHistoryType,
+          euro_norm: values.euroNorm,
+          height: values.height,
+          kw: values.kw,
+          scrap_flg: values.scrapFlg,
+          vehicle_condition: values.vehicleCondition,
+          brand: values.brand,
+          status: "listed",
+          user_id: user.id,
+        })
+        .select()
+        .single();
+
+      if (busError) throw busError;
+
+      // Create seller profile
+      const { data: seller } = await supabase
+        .from("seller_profiles")
+        .insert({ 
+          org_name: "Self-Listed", 
+          urgency_score: 5, 
+          storage_cost_per_day: 10,
+          user_id: user.id 
+        })
+        .select()
+        .single();
+
+      // Create buyer persona
+      const { data: buyer } = await supabase
+        .from("buyer_personas")
+        .insert({ 
+          region: "Local EU", 
+          max_budget: 200000, 
+          shipping_sensitivity: "medium",
+          user_id: user.id 
+        })
+        .select()
+        .single();
+
+      // Log valuation
+      if (valuation) {
+        await supabase.from("valuation_logs").insert({
+          bus_id: bus.id,
+          seller_profile_id: seller?.id,
+          buyer_persona_id: buyer?.id,
+          input_data: JSON.parse(JSON.stringify({ busData: values })),
+          output_data: JSON.parse(JSON.stringify(valuation)),
+          recommended_price: valuation.recommendedReservePrice,
+          confidence_score: valuation.confidenceScore,
+          reasoning: valuation.reasoning,
+          user_id: user.id,
+        });
+      }
+
+      toast.success("Bus listed successfully!");
+      navigate(`/valuation/${bus.id}`);
+    } catch (error) {
+      console.error("Error listing bus:", error);
+      toast.error("Failed to list bus");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const getImpactIcon = (impact: "positive" | "negative" | "neutral") => {
+    switch (impact) {
+      case "positive":
+        return <TrendingUp className="h-4 w-4 text-green-500" />;
+      case "negative":
+        return <TrendingDown className="h-4 w-4 text-red-500" />;
+      default:
+        return <Minus className="h-4 w-4 text-muted-foreground" />;
+    }
+  };
+
+  const assetCategory = watchedValues.brand && watchedValues.model 
+    ? categorizeAsset({
+        make: watchedValues.brand,
+        model: watchedValues.model,
+        year: watchedValues.year,
+        mileage: watchedValues.mileage || 0,
+        serviceHistoryType: watchedValues.serviceHistoryType,
+        conditionRating: watchedValues.conditionRating,
+        scrapFlg: watchedValues.scrapFlg,
+        vehicleCondition: watchedValues.vehicleCondition,
+      })
+    : null;
+
+  return (
+    <div className="container mx-auto py-8">
+      <div className="mb-8">
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <Bus className="h-8 w-8 text-primary" />
+            List My Bus
+          </h1>
+          <p className="text-muted-foreground mt-2">
+            Enter your bus details to get an instant valuation and listing recommendation
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          {/* Left: Form */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Bus Details</CardTitle>
+              <CardDescription>
+                Fill in the details to get an accurate valuation
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                  <FormField
+                    control={form.control}
+                    name="vin"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>VIN (Vehicle Identification Number)</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g., WDB9066331S123456" {...field} />
+                        </FormControl>
+                        <FormDescription>
+                          Used to check auction history for this vehicle
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="brand"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Brand</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select brand" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {BRANDS.map((brand) => (
+                                <SelectItem key={brand} value={brand}>
+                                  {brand}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="model"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Model</FormLabel>
+                          <FormControl>
+                            <Input placeholder="e.g., Tourismo" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="year"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Year</FormLabel>
+                          <FormControl>
+                            <Input type="number" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="mileage"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Mileage (km)</FormLabel>
+                          <FormControl>
+                            <Input type="number" placeholder="e.g., 350000" {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="euroNorm"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Euro Standard</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue placeholder="Select standard" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {EURO_NORMS.map((norm) => (
+                                <SelectItem key={norm} value={norm}>
+                                  {norm}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="height"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Height (m)</FormLabel>
+                          <FormControl>
+                            <Input type="number" step="0.1" placeholder="e.g., 3.5" {...field} />
+                          </FormControl>
+                          <FormDescription>Luxury coaches &gt; 3.4m</FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <FormField
+                      control={form.control}
+                      name="conditionRating"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Condition Rating (1-10)</FormLabel>
+                          <FormControl>
+                            <Input type="number" min={1} max={10} {...field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    <FormField
+                      control={form.control}
+                      name="serviceHistoryType"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Service History</FormLabel>
+                          <Select onValueChange={field.onChange} defaultValue={field.value}>
+                            <FormControl>
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              <SelectItem value="full">Full</SelectItem>
+                              <SelectItem value="partial">Partial</SelectItem>
+                              <SelectItem value="none">None</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+
+                  <FormField
+                    control={form.control}
+                    name="scrapFlg"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                        <div className="space-y-0.5">
+                          <FormLabel className="text-base">Scrap / Blocked Asset</FormLabel>
+                          <FormDescription>
+                            Mark if this vehicle is for scrap or is blocked
+                          </FormDescription>
+                        </div>
+                        <FormControl>
+                          <Switch
+                            checked={field.value}
+                            onCheckedChange={field.onChange}
+                          />
+                        </FormControl>
+                      </FormItem>
+                    )}
+                  />
+
+                  <Button 
+                    type="submit" 
+                    className="w-full" 
+                    size="lg"
+                    disabled={isSubmitting || !valuation}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Listing...
+                      </>
+                    ) : (
+                      <>
+                        List Bus
+                        <ArrowRight className="ml-2 h-4 w-4" />
+                      </>
+                    )}
+                  </Button>
+                </form>
+              </Form>
+            </CardContent>
+          </Card>
+
+          {/* Right: Valuation Card */}
+          <div className="space-y-6">
+            <Card className={`border-2 ${valuation ? 'border-primary' : 'border-dashed'}`}>
+              <CardHeader>
+                <div className="flex items-center justify-between">
+                  <CardTitle className="flex items-center gap-2">
+                    Valuation Card
+                    {isCalculating && <Loader2 className="h-4 w-4 animate-spin" />}
+                  </CardTitle>
+                  {assetCategory && (
+                    <Badge variant={assetCategory === 'scrap' ? 'destructive' : 'default'}>
+                      {assetCategory === 'scrap' ? 'Scrap Asset' : 'Active Asset'}
+                    </Badge>
+                  )}
+                </div>
+                <CardDescription>
+                  Real-time valuation based on your inputs
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {valuation ? (
+                  <div className="space-y-6">
+                    {/* Main Prices */}
+                    <div className="grid grid-cols-1 gap-4">
+                      <div className="bg-muted/50 rounded-lg p-4 text-center">
+                        <p className="text-sm text-muted-foreground">Estimated Market Value</p>
+                        <p className="text-3xl font-bold text-primary">
+                          €{valuation.recommendedReservePrice.toLocaleString()}
+                        </p>
+                      </div>
+                      
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="bg-green-50 dark:bg-green-900/20 rounded-lg p-4 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <p className="text-sm text-muted-foreground">Suggested Reserve</p>
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <HelpCircle className="h-3 w-3 text-muted-foreground" />
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs">
+                                  <p>~80% of market value. This is the minimum price you should accept.</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          </div>
+                          <p className="text-xl font-bold text-green-600 dark:text-green-400">
+                            €{valuation.recommendedStartingPrice.toLocaleString()}
+                          </p>
+                        </div>
+                        
+                        <div className="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 text-center">
+                          <div className="flex items-center justify-center gap-1">
+                            <p className="text-sm text-muted-foreground">Buy It Now</p>
+                            <TooltipProvider>
+                              <Tooltip>
+                                <TooltipTrigger>
+                                  <HelpCircle className="h-3 w-3 text-muted-foreground" />
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs">
+                                  <p>~110% of market value. Premium price for immediate purchase.</p>
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          </div>
+                          <p className="text-xl font-bold text-blue-600 dark:text-blue-400">
+                            €{valuation.recommendedBuyItNowPrice.toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <Separator />
+
+                    {/* Why This Price - Factors */}
+                    <div>
+                      <div className="flex items-center gap-2 mb-3">
+                        <Info className="h-4 w-4 text-primary" />
+                        <h4 className="font-semibold">Why This Price?</h4>
+                      </div>
+                      <div className="space-y-2">
+                        {valuation.factors.map((factor, idx) => (
+                          <TooltipProvider key={idx}>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <div className="flex items-center justify-between p-2 rounded-md bg-muted/30 hover:bg-muted/50 transition-colors cursor-help">
+                                  <div className="flex items-center gap-2">
+                                    {getImpactIcon(factor.impact)}
+                                    <span className="text-sm">{factor.name}</span>
+                                  </div>
+                                  <Badge variant="outline" className="text-xs">
+                                    {(factor.weight * 100).toFixed(0)}%
+                                  </Badge>
+                                </div>
+                              </TooltipTrigger>
+                              <TooltipContent className="max-w-xs">
+                                <p>{factor.description}</p>
+                              </TooltipContent>
+                            </Tooltip>
+                          </TooltipProvider>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Confidence Score */}
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
+                      <span className="text-sm">Confidence Score</span>
+                      <Badge variant={valuation.confidenceScore >= 0.8 ? 'default' : 'secondary'}>
+                        {(valuation.confidenceScore * 100).toFixed(0)}%
+                      </Badge>
+                    </div>
+
+                    {/* Bundle Recommendation */}
+                    {valuation.bundleRecommendation && (
+                      <div className="p-4 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Package className="h-4 w-4 text-amber-600" />
+                          <span className="font-medium text-amber-800 dark:text-amber-200">
+                            Bundle Recommendation
+                          </span>
+                        </div>
+                        <p className="text-sm text-amber-700 dark:text-amber-300">
+                          {valuation.bundleRecommendation.reason}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <Bus className="h-12 w-12 mx-auto mb-4 opacity-30" />
+                    <p>Fill in the form to see your valuation</p>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Bulk Listing CTA */}
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-4">
+                  <div className="p-3 rounded-lg bg-primary/10">
+                    <Package className="h-6 w-6 text-primary" />
+                  </div>
+                  <div className="flex-1">
+                    <h4 className="font-semibold">Have Multiple Buses?</h4>
+                    <p className="text-sm text-muted-foreground">
+                      Use bulk upload to list multiple vehicles at once
+                    </p>
+                  </div>
+                  <Button variant="outline" onClick={() => navigate("/bulk-upload")}>
+                    Bulk Upload
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

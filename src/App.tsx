@@ -9,6 +9,7 @@ import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
 import NewValuation from "./pages/NewValuation";
 import BulkUpload from "./pages/BulkUpload";
+import ListMyBus from "./pages/ListMyBus";
 import Settings from "./pages/Settings";
 import ValuationDetail from "./pages/ValuationDetail";
 import ModelTraining from "./pages/ModelTraining";
@@ -35,6 +36,7 @@ const App = () => (
                 <Route path="/" element={<Dashboard />} />
                 <Route path="/valuation" element={<NewValuation />} />
                 <Route path="/valuation/:id" element={<ValuationDetail />} />
+                <Route path="/list-my-bus" element={<ListMyBus />} />
                 <Route path="/bulk-upload" element={<BulkUpload />} />
                 <Route path="/settings" element={<Settings />} />
               </Route>
