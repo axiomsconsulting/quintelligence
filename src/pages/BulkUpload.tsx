@@ -8,6 +8,9 @@ import {
   cleanMileage,
   categorizeAsset,
   recommendBundleStrategy,
+  parseBoolean,
+  calculateHP,
+  calculateFeatureScore,
   type BusData, 
   type SellerPersona, 
   type BuyerPersona,
@@ -26,7 +29,8 @@ import {
   Loader2,
   AlertCircle,
   Settings2,
-  ExternalLink
+  ExternalLink,
+  Info
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -57,73 +61,254 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 
 interface CSVRow {
   [key: string]: string;
 }
 
+/**
+ * Column Mapping Interface
+ * Organized by ML Training Weightage:
+ * 1. HIGH WEIGHTAGE (Definite Predictors) - Critical for model accuracy
+ * 2. PHYSICAL & TECHNICAL (Secondary) - Bus profile
+ * 3. STATE & CONDITION (Contextual) - Why two identical buses differ
+ * 4. FEATURES (Tie-Breakers) - Low individual impact, cumulative bonus
+ * 5. PRICING & BUNDLE - Sale event data
+ * 6. IGNORE FOR ML - Administrative/metadata
+ */
 interface ColumnMapping {
-  // Core identification
-  vin: string;
-  brand: string;
+  // === HIGH WEIGHTAGE (DEFINITE) ===
+  price: string;              // Target variable (must be > 0)
+  assets_in_sale_event: string; // For price_per_unit calculation
+  scrap_flg: string;          // Binary: Vero/Falso
+  euro_norm: string;          // Critical categorical (Euro 0-6)
+  first_registration: string; // For Age_In_Years
+  brand: string;              // Premium brands get higher weight
+  km: string;                 // Mileage (9,999,999 = Unknown)
+  kw: string;                 // Engine power
+  hp: string;                 // Alternative to kw (hp = kw × 1.34)
+  height: string;             // >3.4m = Luxury coaches
+  
+  // === PHYSICAL & TECHNICAL (SECONDARY) ===
   model: string;
-  // Key pricing factors (DEFINITE)
-  euro_norm: string;
-  first_registration: string;
-  height: string;
-  kw: string;
-  scrap_flg: string;
-  // Perhaps factors
-  km: string;
+  vehicle_type: string;       // Autobus, Minibus, School Bus
   seats: string;
-  gearbox_type: string;
-  fuel: string;
-  vehicle_type: string;
-  // Pricing & Bundle data
-  price: string;
-  assets_in_sale_event: string;
-  purchase_date: string;
-  // Optional
+  standing_places: string;
+  length: string;
+  gearbox_type: string;       // Manual, Auto, Semi-Auto
+  fuel: string;               // Diesel, CNG, Hybrid, Electric
+  axles: string;              // 3+ = premium coaches
+  deck_type: string;          // LowFloor = higher for urban
+  
+  // === STATE & CONDITION (CONTEXTUAL) ===
+  state_of_use_engine: string; // Excellent, Fair, Critical
+  vehicle_condition: string;   // Running, Blocked
+  to_be_scrapped: string;
   condition_rating: string;
   service_history: string;
+  
+  // === FEATURES (TIE-BREAKERS) ===
+  wifi: string;
+  toilet: string;
+  refrigerator: string;
+  usb_player: string;
+  ac_passengers: string;
+  cctv: string;
+  leather_seats: string;
+  coffee_machine: string;
+  monitor: string;
+  
+  // === METADATA (Ignore for ML, useful for UI) ===
+  vin: string;
+  purchase_date: string;
+  sale_event_id: string;
 }
 
-// Fields grouped by importance based on data analysis
-const DEFINITE_FIELDS: (keyof ColumnMapping)[] = ['vin', 'brand', 'model', 'euro_norm', 'first_registration', 'height', 'kw', 'scrap_flg'];
-const PERHAPS_FIELDS: (keyof ColumnMapping)[] = ['km', 'seats', 'gearbox_type', 'fuel', 'vehicle_type'];
-const PRICING_FIELDS: (keyof ColumnMapping)[] = ['price', 'assets_in_sale_event', 'purchase_date'];
-const OPTIONAL_FIELDS: (keyof ColumnMapping)[] = ['condition_rating', 'service_history'];
+// Field groupings by ML weightage
+const HIGH_WEIGHTAGE_FIELDS: (keyof ColumnMapping)[] = [
+  'price', 'assets_in_sale_event', 'scrap_flg', 'euro_norm', 
+  'first_registration', 'brand', 'km', 'kw', 'hp', 'height'
+];
 
+const PHYSICAL_TECHNICAL_FIELDS: (keyof ColumnMapping)[] = [
+  'model', 'vehicle_type', 'seats', 'standing_places', 'length',
+  'gearbox_type', 'fuel', 'axles', 'deck_type'
+];
+
+const STATE_CONDITION_FIELDS: (keyof ColumnMapping)[] = [
+  'state_of_use_engine', 'vehicle_condition', 'to_be_scrapped',
+  'condition_rating', 'service_history'
+];
+
+const FEATURE_FIELDS: (keyof ColumnMapping)[] = [
+  'wifi', 'toilet', 'refrigerator', 'usb_player', 'ac_passengers',
+  'cctv', 'leather_seats', 'coffee_machine', 'monitor'
+];
+
+const METADATA_FIELDS: (keyof ColumnMapping)[] = [
+  'vin', 'purchase_date', 'sale_event_id'
+];
+
+// Human-readable labels
 const FIELD_LABELS: Record<keyof ColumnMapping, string> = {
-  vin: 'VIN',
-  brand: 'Brand',
-  model: 'Model',
-  euro_norm: 'Euro Norm',
-  first_registration: 'First Registration',
-  height: 'Height (m)',
-  kw: 'Power (kW)',
-  scrap_flg: 'Scrap Flag',
-  km: 'Mileage (km)',
-  seats: 'Seats',
-  gearbox_type: 'Gearbox Type',
-  fuel: 'Fuel Type',
-  vehicle_type: 'Vehicle Type',
+  // High Weightage
   price: 'Price (Total)',
   assets_in_sale_event: 'Assets in Sale Event',
-  purchase_date: 'Purchase Date',
+  scrap_flg: 'Scrap Flag',
+  euro_norm: 'Euro Norm',
+  first_registration: 'First Registration',
+  brand: 'Brand/Make',
+  km: 'Mileage (km)',
+  kw: 'Power (kW)',
+  hp: 'Power (HP)',
+  height: 'Height (m)',
+  // Physical/Technical
+  model: 'Model',
+  vehicle_type: 'Vehicle Type',
+  seats: 'Seats',
+  standing_places: 'Standing Places',
+  length: 'Length (m)',
+  gearbox_type: 'Gearbox Type',
+  fuel: 'Fuel Type',
+  axles: 'Axles',
+  deck_type: 'Deck Type',
+  // State/Condition
+  state_of_use_engine: 'Engine Condition',
+  vehicle_condition: 'Vehicle Condition',
+  to_be_scrapped: 'To Be Scrapped',
   condition_rating: 'Condition Rating',
-  service_history: 'Service History'
+  service_history: 'Service History',
+  // Features
+  wifi: 'WiFi',
+  toilet: 'Toilet',
+  refrigerator: 'Refrigerator',
+  usb_player: 'USB Player',
+  ac_passengers: 'Passenger A/C',
+  cctv: 'CCTV',
+  leather_seats: 'Leather Seats',
+  coffee_machine: 'Coffee Machine',
+  monitor: 'Monitors',
+  // Metadata
+  vin: 'VIN',
+  purchase_date: 'Purchase Date',
+  sale_event_id: 'Sale Event ID',
 };
 
+// Field descriptions with ML training context
 const FIELD_DESCRIPTIONS: Partial<Record<keyof ColumnMapping, string>> = {
-  euro_norm: 'Critical pricing factor (Euro 6 avg ~€96k vs Euro 5 ~€12k)',
-  scrap_flg: 'Scrap vehicles use flat-rate pricing (~€1,220 avg)',
-  km: 'Note: 9,999,999 = unknown/placeholder',
-  price: 'Total price for bundle if assets_in_sale_event > 1',
-  assets_in_sale_event: 'Number of buses in bundle sale',
-  purchase_date: 'Populated = sold',
-  height: 'Taller buses (>3.4m) = luxury coaches',
+  // High Weightage - Absolute importance
+  price: 'Target variable. Total price for bundle if assets > 1. Must be > 0.',
+  assets_in_sale_event: 'Bundle size. Price_Per_Unit = Price / Assets. Default: 1',
+  scrap_flg: 'Map "Vero" → True, "Falso" → False. Scrap = flat liquidation value.',
+  euro_norm: 'Critical! Euro 6 avg ~€96k vs Euro 5 ~€12k (city zone access)',
+  first_registration: 'Calculate Age_In_Years. Fallback: 15 years if missing.',
+  brand: 'Premium brands (Van Hool, Neoplan, Irizar) get +20% weight.',
+  km: 'IMPORTANT: 9,999,999 = "Unknown/Critical" (treat as category, not number)',
+  kw: 'Engine power. If HP missing, derive: hp = kw × 1.34',
+  hp: 'Alternative power measure. Ignored if kW is present.',
+  height: 'Values > 3.4m indicate Luxury/Coach category (+15%)',
+  // Physical/Technical - Secondary
+  vehicle_type: 'Autobus, Minibus, School Bus. Default: "Autobus"',
+  seats: 'Total passenger seats. Can impute from length if missing.',
+  gearbox_type: 'Auto/Semi-Auto usually increases value vs Manual.',
+  fuel: 'Electric/Hybrid > CNG > Diesel. Default: "Diesel"',
+  axles: '3+ axles = high-capacity/premium coaches.',
+  deck_type: '"LowFloor" = higher value for urban transit.',
+  // State/Condition - Contextual
+  state_of_use_engine: 'Excellent, Fair, Critical. "Critical" = negative multiplier.',
+  vehicle_condition: 'Running, Blocked. "Blocked" = near scrap prices.',
+  to_be_scrapped: 'Cross-validate with scrap_flg for consistency.',
+  // Features - Tie-breakers
+  wifi: 'Boolean. Assume False if missing.',
+  // Metadata
+  vin: 'For tracking only. Ignore for ML training.',
+  purchase_date: 'Populated = sold. Used for temporal bias weighting.',
+  sale_event_id: 'Ignore for ML training.',
 };
+
+// Weightage badges
+const FIELD_WEIGHTAGE: Partial<Record<keyof ColumnMapping, { label: string; variant: 'default' | 'secondary' | 'outline' | 'destructive' }>> = {
+  price: { label: 'Absolute', variant: 'destructive' },
+  assets_in_sale_event: { label: 'Absolute', variant: 'destructive' },
+  scrap_flg: { label: 'High', variant: 'default' },
+  euro_norm: { label: 'High', variant: 'default' },
+  first_registration: { label: 'High', variant: 'default' },
+  brand: { label: 'High', variant: 'default' },
+  km: { label: 'High', variant: 'default' },
+  kw: { label: 'Medium', variant: 'secondary' },
+  hp: { label: 'Medium', variant: 'secondary' },
+  height: { label: 'Medium', variant: 'secondary' },
+};
+
+// Auto-detection patterns for CSV headers
+const HEADER_PATTERNS: Record<keyof ColumnMapping, RegExp[]> = {
+  // High Weightage
+  price: [/^price$/i, /^preis$/i, /gmv/i, /total_?price/i, /sale_?price/i],
+  assets_in_sale_event: [/assets.*sale/i, /bundle.*size/i, /lot.*size/i, /^assets$/i],
+  scrap_flg: [/scrap/i, /^blocked$/i, /scrap_?flg/i],
+  euro_norm: [/euro.*norm/i, /^euronorm$/i, /emission/i, /euro.*standard/i],
+  first_registration: [/first.*reg/i, /registration.*date/i, /^erstzulassung$/i],
+  brand: [/^brand$/i, /^make$/i, /^marke$/i, /manufacturer/i, /^hersteller$/i],
+  km: [/^km$/i, /mileage/i, /odometer/i, /kilometer/i, /^laufleistung$/i],
+  kw: [/^kw$/i, /kilowatt/i, /^leistung$/i],
+  hp: [/^hp$/i, /^ps$/i, /horsepower/i, /^pferdestärke$/i],
+  height: [/^height$/i, /^höhe$/i, /^hoehe$/i],
+  // Physical/Technical
+  model: [/^model$/i, /^modell$/i],
+  vehicle_type: [/^type$/i, /vehicle.*type/i, /bus.*type/i, /^fahrzeugtyp$/i],
+  seats: [/^seats?$/i, /^sitze?$/i, /passenger.*seat/i],
+  standing_places: [/standing/i, /stehplätze/i],
+  length: [/^length$/i, /^länge$/i, /^laenge$/i],
+  gearbox_type: [/gearbox/i, /getriebe/i, /transmission/i],
+  fuel: [/^fuel$/i, /kraftstoff/i, /^treibstoff$/i],
+  axles: [/^axles?$/i, /^achsen?$/i],
+  deck_type: [/deck.*type/i, /floor.*type/i, /^niederflur$/i, /lowfloor/i],
+  // State/Condition
+  state_of_use_engine: [/engine.*state/i, /motor.*zustand/i, /stateofuseengine/i],
+  vehicle_condition: [/vehicle.*condition/i, /fahrzeug.*zustand/i, /^running$/i, /^blocked$/i],
+  to_be_scrapped: [/to.*scrap/i, /verschrotten/i],
+  condition_rating: [/condition.*rating/i, /^rating$/i, /^zustand$/i, /^condition$/i],
+  service_history: [/service.*history/i, /wartung/i, /^service$/i],
+  // Features
+  wifi: [/^wifi$/i, /^wlan$/i],
+  toilet: [/^toilet$/i, /^wc$/i, /^toilette$/i],
+  refrigerator: [/refrigerator/i, /kühlschrank/i, /^fridge$/i],
+  usb_player: [/usb.*player/i, /^usb$/i],
+  ac_passengers: [/ac.*passenger/i, /klimaanlage.*fahrgast/i, /passenger.*ac/i, /^acpassenger/i],
+  cctv: [/^cctv$/i, /camera/i, /^kamera$/i, /überwachung/i],
+  leather_seats: [/leather.*seat/i, /leder.*sitz/i],
+  coffee_machine: [/coffee/i, /kaffee/i],
+  monitor: [/^monitor$/i, /^bildschirm$/i, /screen/i],
+  // Metadata
+  vin: [/^vin$/i, /chassis/i, /fahrgestell/i, /^frame$/i],
+  purchase_date: [/purchase.*date/i, /sold.*date/i, /sale.*date/i, /^verkaufsdatum$/i],
+  sale_event_id: [/sale.*event/i, /event.*id/i, /auction.*id/i, /lot.*id/i],
+};
+
+// Create empty mapping
+const createEmptyMapping = (): ColumnMapping => ({
+  price: '', assets_in_sale_event: '', scrap_flg: '', euro_norm: '',
+  first_registration: '', brand: '', km: '', kw: '', hp: '', height: '',
+  model: '', vehicle_type: '', seats: '', standing_places: '', length: '',
+  gearbox_type: '', fuel: '', axles: '', deck_type: '',
+  state_of_use_engine: '', vehicle_condition: '', to_be_scrapped: '',
+  condition_rating: '', service_history: '',
+  wifi: '', toilet: '', refrigerator: '', usb_player: '', ac_passengers: '',
+  cctv: '', leather_seats: '', coffee_machine: '', monitor: '',
+  vin: '', purchase_date: '', sale_event_id: '',
+});
 
 export default function BulkUpload() {
   const [copied, setCopied] = useState<string | null>(null);
@@ -132,26 +317,7 @@ export default function BulkUpload() {
   const [parsedData, setParsedData] = useState<CSVRow[]>([]);
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
   const [mappingDialogOpen, setMappingDialogOpen] = useState(false);
-  const [columnMapping, setColumnMapping] = useState<ColumnMapping>({
-    vin: '',
-    brand: '',
-    model: '',
-    euro_norm: '',
-    first_registration: '',
-    height: '',
-    kw: '',
-    scrap_flg: '',
-    km: '',
-    seats: '',
-    gearbox_type: '',
-    fuel: '',
-    vehicle_type: '',
-    price: '',
-    assets_in_sale_event: '',
-    purchase_date: '',
-    condition_rating: '',
-    service_history: ''
-  });
+  const [columnMapping, setColumnMapping] = useState<ColumnMapping>(createEmptyMapping());
   const [isProcessing, setIsProcessing] = useState(false);
   const [bundleAnalysis, setBundleAnalysis] = useState<{ shouldBundle: boolean; groups: any[]; reason: string } | null>(null);
   const queryClient = useQueryClient();
@@ -182,8 +348,11 @@ export default function BulkUpload() {
       "model": "Tourismo",
       "year": 2019,
       "mileage": 285000,
-      "service_history": "full",
-      "condition_rating": 8
+      "euroNorm": "Euro 6",
+      "height": 3.5,
+      "scrapFlg": false,
+      "gearboxType": "Automatic",
+      "fuel": "Diesel"
     },
     "seller": {
       "org_name": "TransCo Fleet",
@@ -199,13 +368,16 @@ export default function BulkUpload() {
   const responseExample = `{
   "success": true,
   "data": {
-    "recommended_price": 85000,
-    "price_range": {
-      "low": 76500,
-      "high": 93500
-    },
+    "recommended_reserve_price": 85000,
+    "recommended_starting_price": 68000,
+    "recommended_buy_it_now_price": 93500,
+    "price_range": { "low": 76500, "high": 93500 },
     "confidence_score": 0.85,
-    "valuation_id": "val_1234567890"
+    "asset_category": "active",
+    "factors": [
+      { "name": "Euro Standard", "impact": "positive", "weight": 0.30 },
+      { "name": "Vehicle Height", "impact": "positive", "weight": 0.10 }
+    ]
   }
 }`;
 
@@ -226,6 +398,30 @@ export default function BulkUpload() {
     }
   }, []);
 
+  const autoDetectMapping = (headers: string[]): ColumnMapping => {
+    const mapping = createEmptyMapping();
+    const usedHeaders = new Set<string>();
+    
+    // For each field, try to find a matching header
+    for (const [field, patterns] of Object.entries(HEADER_PATTERNS)) {
+      for (const header of headers) {
+        if (usedHeaders.has(header)) continue;
+        
+        const lowerHeader = header.toLowerCase().replace(/[_\-\s]/g, '');
+        for (const pattern of patterns) {
+          if (pattern.test(header) || pattern.test(lowerHeader)) {
+            mapping[field as keyof ColumnMapping] = header;
+            usedHeaders.add(header);
+            break;
+          }
+        }
+        if (mapping[field as keyof ColumnMapping]) break;
+      }
+    }
+    
+    return mapping;
+  };
+
   const parseCSVFile = (file: File) => {
     Papa.parse<CSVRow>(file, {
       header: true,
@@ -241,108 +437,8 @@ export default function BulkUpload() {
         setCsvHeaders(headers);
         setParsedData(results.data);
         
-        // Auto-detect column mappings based on common header names
-        const autoMapping: ColumnMapping = {
-          vin: '',
-          brand: '',
-          model: '',
-          euro_norm: '',
-          first_registration: '',
-          height: '',
-          kw: '',
-          scrap_flg: '',
-          km: '',
-          seats: '',
-          gearbox_type: '',
-          fuel: '',
-          vehicle_type: '',
-          price: '',
-          assets_in_sale_event: '',
-          purchase_date: '',
-          condition_rating: '',
-          service_history: ''
-        };
-        
-        headers.forEach(header => {
-          const lowerHeader = header.toLowerCase();
-          // VIN
-          if (lowerHeader.includes('vin') || lowerHeader.includes('chassis') || lowerHeader.includes('fahrgestell')) {
-            autoMapping.vin = header;
-          }
-          // Brand
-          else if (lowerHeader.includes('brand') || lowerHeader.includes('make') || lowerHeader.includes('manufacturer') || lowerHeader === 'marke') {
-            autoMapping.brand = header;
-          }
-          // Model
-          else if (lowerHeader.includes('model') && !lowerHeader.includes('year')) {
-            autoMapping.model = header;
-          }
-          // Euro Norm
-          else if (lowerHeader.includes('euro') && (lowerHeader.includes('norm') || lowerHeader.includes('standard'))) {
-            autoMapping.euro_norm = header;
-          }
-          else if (lowerHeader === 'euronorm') {
-            autoMapping.euro_norm = header;
-          }
-          // First Registration
-          else if (lowerHeader.includes('firstregistration') || lowerHeader.includes('first_registration') || 
-                   (lowerHeader.includes('registration') && lowerHeader.includes('date'))) {
-            autoMapping.first_registration = header;
-          }
-          // Height
-          else if (lowerHeader.includes('height') || lowerHeader === 'höhe') {
-            autoMapping.height = header;
-          }
-          // kW
-          else if (lowerHeader === 'kw' || lowerHeader.includes('power') || lowerHeader.includes('leistung')) {
-            autoMapping.kw = header;
-          }
-          // Scrap Flag
-          else if (lowerHeader.includes('scrap') || lowerHeader.includes('blocked') || lowerHeader.includes('scrap_flg')) {
-            autoMapping.scrap_flg = header;
-          }
-          // Mileage (km)
-          else if (lowerHeader === 'km' || lowerHeader.includes('mileage') || lowerHeader.includes('odometer') || lowerHeader.includes('kilometer')) {
-            autoMapping.km = header;
-          }
-          // Seats
-          else if (lowerHeader.includes('seat') || lowerHeader === 'sitze') {
-            autoMapping.seats = header;
-          }
-          // Gearbox
-          else if (lowerHeader.includes('gearbox') || lowerHeader.includes('getriebe') || lowerHeader.includes('transmission')) {
-            autoMapping.gearbox_type = header;
-          }
-          // Fuel
-          else if (lowerHeader.includes('fuel') || lowerHeader === 'kraftstoff') {
-            autoMapping.fuel = header;
-          }
-          // Vehicle Type
-          else if (lowerHeader.includes('type') && !lowerHeader.includes('gearbox') && !lowerHeader.includes('fuel')) {
-            autoMapping.vehicle_type = header;
-          }
-          // Price
-          else if (lowerHeader === 'price' || lowerHeader === 'preis' || lowerHeader.includes('gmv')) {
-            autoMapping.price = header;
-          }
-          // Assets in Sale Event
-          else if (lowerHeader.includes('assets_in_sale') || lowerHeader.includes('bundle_size') || lowerHeader.includes('assets_in_sale_event')) {
-            autoMapping.assets_in_sale_event = header;
-          }
-          // Purchase Date
-          else if (lowerHeader.includes('purchase_date') || lowerHeader.includes('sold_date') || lowerHeader.includes('sale_date')) {
-            autoMapping.purchase_date = header;
-          }
-          // Condition
-          else if (lowerHeader.includes('condition') || lowerHeader.includes('rating') || lowerHeader.includes('zustand')) {
-            autoMapping.condition_rating = header;
-          }
-          // Service History
-          else if (lowerHeader.includes('service') || lowerHeader.includes('history') || lowerHeader.includes('wartung')) {
-            autoMapping.service_history = header;
-          }
-        });
-        
+        // Auto-detect column mappings
+        const autoMapping = autoDetectMapping(headers);
         setColumnMapping(autoMapping);
         setMappingDialogOpen(true);
       },
@@ -382,7 +478,7 @@ export default function BulkUpload() {
   };
 
   const mappingIsValid = useMemo(() => {
-    // At minimum we need brand and model for valuation
+    // At minimum we need brand and model for valuation, price for training
     return columnMapping.brand && columnMapping.model;
   }, [columnMapping]);
 
@@ -413,18 +509,33 @@ export default function BulkUpload() {
     try {
       let successCount = 0;
       let errorCount = 0;
+      let skippedCount = 0;
 
       for (const row of parsedData) {
         try {
-          // Parse raw values from CSV
-          const rawKm = columnMapping.km ? row[columnMapping.km]?.replace(/[^\d]/g, '') : '';
-          const rawMileage = parseInt(rawKm) || 0;
+          // === PARSE HIGH WEIGHTAGE FIELDS ===
           
-          // Clean mileage - handle 9,999,999 placeholder
-          const { value: cleanedMileage, isUnknown: mileageUnknown } = cleanMileage(rawMileage);
+          // Price (Target Variable) - Skip row if missing for training
+          const rawPrice = columnMapping.price ? row[columnMapping.price]?.replace(/[^\d.]/g, '') : '';
+          const totalPrice = parseFloat(rawPrice) || 0;
           
-          // Parse first registration to get year
-          let year = new Date().getFullYear() - 5;
+          // Assets in sale event (for price_per_unit calculation)
+          const assetsInEvent = columnMapping.assets_in_sale_event 
+            ? parseInt(row[columnMapping.assets_in_sale_event]) || 1 
+            : 1;
+          
+          // Calculate price per unit (ML training must use this, not raw bundle price)
+          const pricePerUnit = assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
+          
+          // Scrap flag (Italian: Vero/Falso)
+          const scrapValue = columnMapping.scrap_flg ? row[columnMapping.scrap_flg] : '';
+          const isScrap = parseBoolean(scrapValue);
+          
+          // Euro Norm (normalize various formats)
+          const euroNorm = columnMapping.euro_norm ? row[columnMapping.euro_norm] : undefined;
+          
+          // First Registration → Year (fallback: 15 years)
+          let year = new Date().getFullYear() - 15; // Default fallback
           if (columnMapping.first_registration && row[columnMapping.first_registration]) {
             const regDate = new Date(row[columnMapping.first_registration]);
             if (!isNaN(regDate.getTime())) {
@@ -432,70 +543,78 @@ export default function BulkUpload() {
             }
           }
           
-          // Parse scrap flag
-          const scrapValue = columnMapping.scrap_flg ? row[columnMapping.scrap_flg]?.toLowerCase() : '';
-          const isScrap = scrapValue === 'true' || scrapValue === '1' || scrapValue === 'yes' || scrapValue === 'scrap';
+          // Mileage (clean 9,999,999 placeholder)
+          const rawKm = columnMapping.km ? row[columnMapping.km]?.replace(/[^\d]/g, '') : '';
+          const rawMileage = parseInt(rawKm) || 0;
+          const { value: cleanedMileage, isUnknown: mileageUnknown } = cleanMileage(rawMileage);
           
-          // Parse height
+          // Power (kW/HP with conversion)
+          const kw = columnMapping.kw ? parseInt(row[columnMapping.kw]) : undefined;
+          const hpRaw = columnMapping.hp ? parseInt(row[columnMapping.hp]) : undefined;
+          const hp = calculateHP(kw, hpRaw);
+          
+          // Height
           const height = columnMapping.height ? parseFloat(row[columnMapping.height]) : undefined;
           
-          // Parse kW
-          const kw = columnMapping.kw ? parseInt(row[columnMapping.kw]) : undefined;
+          // === PARSE PHYSICAL/TECHNICAL FIELDS ===
+          const brand = columnMapping.brand ? row[columnMapping.brand] : '';
+          const model = columnMapping.model ? row[columnMapping.model] : '';
+          const vehicleType = columnMapping.vehicle_type ? row[columnMapping.vehicle_type] : 'Autobus';
+          const seats = columnMapping.seats ? parseInt(row[columnMapping.seats]) : undefined;
+          const standingPlaces = columnMapping.standing_places ? parseInt(row[columnMapping.standing_places]) : undefined;
+          const length = columnMapping.length ? parseFloat(row[columnMapping.length]) : undefined;
+          const gearboxType = columnMapping.gearbox_type ? row[columnMapping.gearbox_type] : 'Manual';
+          const fuel = columnMapping.fuel ? row[columnMapping.fuel] : 'Diesel';
+          const axles = columnMapping.axles ? parseInt(row[columnMapping.axles]) : undefined;
+          const deckType = columnMapping.deck_type ? row[columnMapping.deck_type] : undefined;
           
-          // Parse price and calculate price per unit
-          const totalPrice = columnMapping.price ? parseFloat(row[columnMapping.price]?.replace(/[^\d.]/g, '')) : undefined;
-          const assetsInEvent = columnMapping.assets_in_sale_event ? parseInt(row[columnMapping.assets_in_sale_event]) || 1 : 1;
-          const pricePerUnit = totalPrice && assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
+          // === PARSE STATE/CONDITION FIELDS ===
+          const stateOfUseEngine = columnMapping.state_of_use_engine ? row[columnMapping.state_of_use_engine] : undefined;
+          const vehicleCondition = columnMapping.vehicle_condition ? row[columnMapping.vehicle_condition] : undefined;
+          const toBeScrapped = columnMapping.to_be_scrapped ? parseBoolean(row[columnMapping.to_be_scrapped]) : undefined;
+          const conditionRating = columnMapping.condition_rating ? parseInt(row[columnMapping.condition_rating]) || 7 : 7;
+          const serviceHistory = columnMapping.service_history ? row[columnMapping.service_history]?.toLowerCase() : 'partial';
           
-          // Check if sold
+          // === PARSE FEATURE FIELDS (Boolean, assume False if missing) ===
+          const wifi = columnMapping.wifi ? parseBoolean(row[columnMapping.wifi]) : false;
+          const toilet = columnMapping.toilet ? parseBoolean(row[columnMapping.toilet]) : false;
+          const refrigerator = columnMapping.refrigerator ? parseBoolean(row[columnMapping.refrigerator]) : false;
+          const usbPlayer = columnMapping.usb_player ? parseBoolean(row[columnMapping.usb_player]) : false;
+          const acPassengers = columnMapping.ac_passengers ? parseBoolean(row[columnMapping.ac_passengers]) : false;
+          const cctv = columnMapping.cctv ? parseBoolean(row[columnMapping.cctv]) : false;
+          const leatherSeats = columnMapping.leather_seats ? parseBoolean(row[columnMapping.leather_seats]) : false;
+          const coffeeMachine = columnMapping.coffee_machine ? parseBoolean(row[columnMapping.coffee_machine]) : false;
+          const monitor = columnMapping.monitor ? parseBoolean(row[columnMapping.monitor]) : false;
+          
+          // === PARSE METADATA ===
+          const vin = columnMapping.vin ? row[columnMapping.vin] : null;
           const purchaseDate = columnMapping.purchase_date ? row[columnMapping.purchase_date] : null;
           const isSold = !!purchaseDate && purchaseDate.trim() !== '';
-          
-          const busData = {
-            brand: row[columnMapping.brand] || '',
-            model: row[columnMapping.model] || '',
-            year,
-            mileage: cleanedMileage,
-            mileageUnknown,
-            euroNorm: columnMapping.euro_norm ? row[columnMapping.euro_norm] : undefined,
-            height,
-            kw,
-            scrapFlg: isScrap,
-            condition_rating: columnMapping.condition_rating 
-              ? parseInt(row[columnMapping.condition_rating]) || 7 
-              : 7,
-            service_history_type: columnMapping.service_history 
-              ? row[columnMapping.service_history]?.toLowerCase() || 'partial'
-              : 'partial',
-            vin: columnMapping.vin ? row[columnMapping.vin] : null,
-            pricePerUnit,
-            isSold,
-            assetsInEvent,
-          };
 
           // Validate minimum data
-          if (!busData.brand || !busData.model) {
-            errorCount++;
+          if (!brand || !model) {
+            skippedCount++;
             continue;
           }
 
-          // Insert bus record with new fields
+          // Insert bus record
           const { data: bus, error: busError } = await supabase
             .from("buses")
             .insert({
-              make: busData.brand, // Use brand as make
-              model: busData.model,
-              year: busData.year,
-              mileage: busData.mileage,
-              vin: busData.vin,
-              service_history_type: busData.service_history_type === 'full' ? 'full' : 
-                                    busData.service_history_type === 'partial' ? 'partial' : 'none',
-              condition_rating: busData.condition_rating,
-              euro_norm: busData.euroNorm,
-              height: busData.height,
-              kw: busData.kw,
-              scrap_flg: busData.scrapFlg,
-              brand: busData.brand,
+              make: brand,
+              model: model,
+              year: year,
+              mileage: cleanedMileage,
+              vin: vin,
+              service_history_type: serviceHistory === 'full' ? 'full' : 
+                                   serviceHistory === 'partial' ? 'partial' : 'none',
+              condition_rating: conditionRating,
+              euro_norm: euroNorm,
+              height: height,
+              kw: kw,
+              scrap_flg: isScrap || toBeScrapped,
+              brand: brand,
+              vehicle_condition: vehicleCondition,
               status: 'valued'
             })
             .select()
@@ -508,15 +627,18 @@ export default function BulkUpload() {
           }
 
           // If we have price data, add to auction history
-          if (busData.vin && busData.pricePerUnit) {
+          if (vin && totalPrice > 0) {
             await supabase.from("auction_history").insert({
-              vin: busData.vin,
+              vin: vin,
               total_price: totalPrice,
-              assets_in_sale_event: busData.assetsInEvent,
-              sold: busData.isSold,
-              listing_price: busData.pricePerUnit,
-              final_price: busData.isSold ? busData.pricePerUnit : null,
-              auction_date: purchaseDate ? new Date(purchaseDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+              assets_in_sale_event: assetsInEvent,
+              price_per_unit: pricePerUnit,
+              sold: isSold,
+              listing_price: pricePerUnit,
+              final_price: isSold ? pricePerUnit : null,
+              auction_date: purchaseDate 
+                ? new Date(purchaseDate).toISOString().split('T')[0] 
+                : new Date().toISOString().split('T')[0],
               source: 'CSV Upload'
             });
           }
@@ -534,22 +656,41 @@ export default function BulkUpload() {
             .select()
             .single();
 
-          // Run valuation with enhanced data
+          // Build comprehensive BusData for valuation engine
           const engineBusData: BusData = {
             id: bus.id,
-            make: bus.make,
-            model: bus.model,
-            year: bus.year,
-            mileage: bus.mileage,
-            vin: bus.vin || undefined,
-            serviceHistoryType: bus.service_history_type === 'full' ? 'full' : 
-                               bus.service_history_type === 'partial' ? 'partial' : 'none',
-            conditionRating: bus.condition_rating || 7,
-            euroNorm: bus.euro_norm || undefined,
-            height: bus.height ? Number(bus.height) : undefined,
-            kw: bus.kw || undefined,
-            scrapFlg: bus.scrap_flg || false,
-            brand: bus.brand || bus.make,
+            make: brand,
+            model: model,
+            year: year,
+            mileage: cleanedMileage,
+            vin: vin || undefined,
+            serviceHistoryType: serviceHistory === 'full' ? 'full' : 
+                               serviceHistory === 'partial' ? 'partial' : 'none',
+            conditionRating: conditionRating,
+            // High Weightage
+            euroNorm: euroNorm,
+            height: height,
+            kw: kw,
+            hp: hp,
+            scrapFlg: isScrap || toBeScrapped,
+            brand: brand,
+            assetsInSaleEvent: assetsInEvent,
+            // Physical/Technical
+            vehicleType: vehicleType,
+            seats: seats,
+            standingPlaces: standingPlaces,
+            length: length,
+            gearboxType: gearboxType,
+            fuel: fuel,
+            axles: axles,
+            deckType: deckType,
+            // State/Condition
+            stateOfUseEngine: stateOfUseEngine,
+            vehicleCondition: vehicleCondition,
+            toBeScrapped: toBeScrapped,
+            // Features
+            wifi, toilet, refrigerator, usbPlayer, acPassengers,
+            cctv, leatherSeats, coffeeMachine, monitor,
           };
 
           const sellerPersona: SellerPersona = {
@@ -575,7 +716,7 @@ export default function BulkUpload() {
             buyer_persona_id: buyer?.id,
             input_data: JSON.parse(JSON.stringify({ busData: engineBusData, sellerPersona, buyerPersona })),
             output_data: JSON.parse(JSON.stringify(valuation)),
-            recommended_price: valuation.recommendedPrice,
+            recommended_price: valuation.recommendedReservePrice,
             confidence_score: valuation.confidenceScore,
             reasoning: valuation.reasoning
           });
@@ -590,8 +731,12 @@ export default function BulkUpload() {
       queryClient.invalidateQueries({ queryKey: ["recent-valuations"] });
       queryClient.invalidateQueries({ queryKey: ["buses"] });
       
+      let message = `Processed ${successCount} buses`;
+      if (errorCount > 0) message += `, ${errorCount} errors`;
+      if (skippedCount > 0) message += `, ${skippedCount} skipped (missing brand/model)`;
+      
       if (successCount > 0) {
-        toast.success(`Successfully processed ${successCount} buses${errorCount > 0 ? `, ${errorCount} failed` : ''}`);
+        toast.success(message);
       } else {
         toast.error(`Failed to process buses. ${errorCount} errors occurred.`);
       }
@@ -614,144 +759,154 @@ export default function BulkUpload() {
     setCsvHeaders([]);
   };
 
+  const renderFieldSelect = (field: keyof ColumnMapping, showWeightage = false) => (
+    <div key={field} className="space-y-1.5">
+      <Label className="flex items-center gap-2 text-sm">
+        {FIELD_LABELS[field]}
+        {showWeightage && FIELD_WEIGHTAGE[field] && (
+          <Badge variant={FIELD_WEIGHTAGE[field]?.variant} className="text-xs">
+            {FIELD_WEIGHTAGE[field]?.label}
+          </Badge>
+        )}
+        {FIELD_DESCRIPTIONS[field] && (
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Info className="w-3 h-3 text-muted-foreground cursor-help" />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">
+                <p className="text-xs">{FIELD_DESCRIPTIONS[field]}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        )}
+      </Label>
+      <Select 
+        value={columnMapping[field] || '__none__'} 
+        onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
+      >
+        <SelectTrigger className={
+          (field === 'brand' || field === 'model') && !columnMapping[field] 
+            ? 'border-destructive' 
+            : ''
+        }>
+          <SelectValue placeholder="Select column..." />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="__none__">-- None --</SelectItem>
+          {csvHeaders.map(header => (
+            <SelectItem key={header} value={header}>{header}</SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+
   return (
     <div className="animate-fade-in">
       <header className="page-header">
         <h1 className="page-title">Bulk Upload / API</h1>
         <p className="page-description">
-          Process multiple valuations via CSV upload or integrate with our API
+          Process multiple valuations via CSV upload or integrate with our API.
+          Column mapping follows ML training weightage guidelines.
         </p>
       </header>
 
       {/* Column Mapping Dialog */}
       <Dialog open={mappingDialogOpen} onOpenChange={setMappingDialogOpen}>
-        <DialogContent className="max-w-4xl max-h-[90vh]">
+        <DialogContent className="max-w-5xl max-h-[90vh]">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Settings2 className="w-5 h-5" />
               Map CSV Columns
             </DialogTitle>
             <DialogDescription>
-              Match your CSV columns to the required fields. {parsedData.length} rows detected.
+              Match your CSV columns to fields. {parsedData.length} rows detected.
+              Fields are grouped by ML training importance.
             </DialogDescription>
           </DialogHeader>
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
-            {/* Column Mapping */}
-            <ScrollArea className="h-[400px]">
-              <div className="space-y-4 pr-4">
-                <h3 className="font-medium text-sm text-muted-foreground">Definite Pricing Factors</h3>
-                
-                {DEFINITE_FIELDS.map(field => (
-                  <div key={field} className="space-y-1.5">
-                    <Label className="flex items-center gap-2">
-                      {FIELD_LABELS[field]}
-                      <Badge variant="default" className="text-xs">Definite</Badge>
-                    </Label>
-                    {FIELD_DESCRIPTIONS[field] && (
-                      <p className="text-xs text-muted-foreground">{FIELD_DESCRIPTIONS[field]}</p>
-                    )}
-                    <Select 
-                      value={columnMapping[field] || '__none__'} 
-                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
-                    >
-                      <SelectTrigger className={field === 'brand' || field === 'model' ? (!columnMapping[field] ? 'border-destructive' : '') : ''}>
-                        <SelectValue placeholder="Select column..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">-- None --</SelectItem>
-                        {csvHeaders.map(header => (
-                          <SelectItem key={header} value={header}>{header}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
+            {/* Column Mapping - Accordion by Category */}
+            <ScrollArea className="h-[450px]">
+              <Accordion type="multiple" defaultValue={["high-weightage", "physical"]} className="pr-4">
+                {/* HIGH WEIGHTAGE (DEFINITE) */}
+                <AccordionItem value="high-weightage">
+                  <AccordionTrigger className="text-sm font-medium">
+                    <div className="flex items-center gap-2">
+                      High Weightage (Definite Predictors)
+                      <Badge variant="destructive" className="text-xs">Critical</Badge>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 pt-2">
+                    {HIGH_WEIGHTAGE_FIELDS.map(field => renderFieldSelect(field, true))}
+                  </AccordionContent>
+                </AccordionItem>
 
-                <h3 className="font-medium text-sm text-muted-foreground pt-4">Pricing & Bundle Data</h3>
-                {PRICING_FIELDS.map(field => (
-                  <div key={field} className="space-y-1.5">
-                    <Label className="flex items-center gap-2">
-                      {FIELD_LABELS[field]}
-                      <Badge variant="secondary" className="text-xs">Pricing</Badge>
-                    </Label>
-                    {FIELD_DESCRIPTIONS[field] && (
-                      <p className="text-xs text-muted-foreground">{FIELD_DESCRIPTIONS[field]}</p>
-                    )}
-                    <Select 
-                      value={columnMapping[field] || '__none__'} 
-                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select column..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">-- None --</SelectItem>
-                        {csvHeaders.map(header => (
-                          <SelectItem key={header} value={header}>{header}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
+                {/* PHYSICAL & TECHNICAL */}
+                <AccordionItem value="physical">
+                  <AccordionTrigger className="text-sm font-medium">
+                    <div className="flex items-center gap-2">
+                      Physical & Technical Specs
+                      <Badge variant="secondary" className="text-xs">Secondary</Badge>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 pt-2">
+                    {PHYSICAL_TECHNICAL_FIELDS.map(field => renderFieldSelect(field))}
+                  </AccordionContent>
+                </AccordionItem>
 
-                <h3 className="font-medium text-sm text-muted-foreground pt-4">Perhaps Factors</h3>
-                {PERHAPS_FIELDS.map(field => (
-                  <div key={field} className="space-y-1.5">
-                    <Label className="flex items-center gap-2">
-                      {FIELD_LABELS[field]}
-                      <Badge variant="outline" className="text-xs">Perhaps</Badge>
-                    </Label>
-                    {FIELD_DESCRIPTIONS[field] && (
-                      <p className="text-xs text-muted-foreground">{FIELD_DESCRIPTIONS[field]}</p>
-                    )}
-                    <Select 
-                      value={columnMapping[field] || '__none__'} 
-                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select column..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">-- None --</SelectItem>
-                        {csvHeaders.map(header => (
-                          <SelectItem key={header} value={header}>{header}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
+                {/* STATE & CONDITION */}
+                <AccordionItem value="condition">
+                  <AccordionTrigger className="text-sm font-medium">
+                    <div className="flex items-center gap-2">
+                      State & Condition
+                      <Badge variant="outline" className="text-xs">Contextual</Badge>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 pt-2">
+                    {STATE_CONDITION_FIELDS.map(field => renderFieldSelect(field))}
+                  </AccordionContent>
+                </AccordionItem>
 
-                <h3 className="font-medium text-sm text-muted-foreground pt-4">Optional</h3>
-                {OPTIONAL_FIELDS.map(field => (
-                  <div key={field} className="space-y-1.5">
-                    <Label className="flex items-center gap-2">
-                      {FIELD_LABELS[field]}
-                      <Badge variant="outline" className="text-xs">Optional</Badge>
-                    </Label>
-                    <Select 
-                      value={columnMapping[field] || '__none__'} 
-                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
-                    >
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select column..." />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">-- None --</SelectItem>
-                        {csvHeaders.map(header => (
-                          <SelectItem key={header} value={header}>{header}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ))}
-              </div>
+                {/* FEATURES (TIE-BREAKERS) */}
+                <AccordionItem value="features">
+                  <AccordionTrigger className="text-sm font-medium">
+                    <div className="flex items-center gap-2">
+                      Features (Tie-Breakers)
+                      <Badge variant="outline" className="text-xs">Low Weight</Badge>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 pt-2">
+                    <p className="text-xs text-muted-foreground mb-2">
+                      Individual features have low impact, but "fully loaded" buses get cumulative bonus.
+                    </p>
+                    {FEATURE_FIELDS.map(field => renderFieldSelect(field))}
+                  </AccordionContent>
+                </AccordionItem>
+
+                {/* METADATA */}
+                <AccordionItem value="metadata">
+                  <AccordionTrigger className="text-sm font-medium">
+                    <div className="flex items-center gap-2">
+                      Metadata (Ignore for ML)
+                      <Badge variant="outline" className="text-xs">Admin</Badge>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent className="space-y-3 pt-2">
+                    <p className="text-xs text-muted-foreground mb-2">
+                      Useful for tracking but excluded from ML training to avoid overfitting.
+                    </p>
+                    {METADATA_FIELDS.map(field => renderFieldSelect(field))}
+                  </AccordionContent>
+                </AccordionItem>
+              </Accordion>
             </ScrollArea>
 
             {/* Preview */}
             <div className="space-y-4">
               <h3 className="font-medium text-sm text-muted-foreground">Data Preview (first 5 rows)</h3>
-              <ScrollArea className="h-[350px] rounded-lg border">
+              <ScrollArea className="h-[300px] rounded-lg border">
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50">
@@ -768,19 +923,42 @@ export default function BulkUpload() {
                   <TableBody>
                     {previewData.map((row, i) => (
                       <TableRow key={i}>
-                        <TableCell className="text-xs font-mono">{row.vin?.substring(0, 8)}...</TableCell>
+                        <TableCell className="text-xs font-mono">
+                          {row.vin && row.vin !== '-' ? `${row.vin.substring(0, 8)}...` : '-'}
+                        </TableCell>
                         <TableCell className="text-sm">{row.brand}</TableCell>
                         <TableCell className="text-sm">{row.model}</TableCell>
                         <TableCell className="text-sm">{row.euro_norm}</TableCell>
                         <TableCell className="text-xs">{row.first_registration}</TableCell>
-                        <TableCell className="text-sm">{row.km === '9999999' ? '⚠️ Unknown' : row.km}</TableCell>
-                        <TableCell className="text-sm">{row.scrap_flg}</TableCell>
-                        <TableCell className="text-sm">{row.price}</TableCell>
+                        <TableCell className="text-sm">
+                          {row.km === '9999999' || row.km === '9,999,999' 
+                            ? <span className="text-amber-500">⚠️ Unknown</span> 
+                            : row.km}
+                        </TableCell>
+                        <TableCell className="text-sm">
+                          {row.scrap_flg.toLowerCase() === 'vero' || row.scrap_flg === 'true' 
+                            ? <Badge variant="destructive" className="text-xs">Scrap</Badge>
+                            : row.scrap_flg}
+                        </TableCell>
+                        <TableCell className="text-sm font-mono">
+                          {row.price !== '-' ? `€${parseFloat(row.price).toLocaleString()}` : '-'}
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
                 </Table>
               </ScrollArea>
+
+              {/* ML Training Tips */}
+              <div className="p-3 rounded-lg bg-muted/50 text-xs space-y-1">
+                <p className="font-medium">ML Training Guidelines:</p>
+                <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                  <li>Always train on price_per_unit, not raw bundle price</li>
+                  <li>Scrap assets use separate flat-rate regime</li>
+                  <li>Euro 5→6 jump is larger than Euro 4→5</li>
+                  <li>Weight recent sales more heavily (temporal bias)</li>
+                </ul>
+              </div>
               
               {!mappingIsValid && (
                 <div className="flex items-center gap-2 text-sm text-destructive">
@@ -899,12 +1077,12 @@ export default function BulkUpload() {
           </div>
 
           <div className="mt-4 p-4 rounded-lg bg-muted/50">
-            <p className="text-sm font-medium mb-2">Supported CSV columns:</p>
+            <p className="text-sm font-medium mb-2">Supports all standard auction CSV formats:</p>
             <code className="text-xs text-muted-foreground block">
-              make, model, year, mileage, condition_rating, service_history, vin
+              VIN, Brand, Model, Euro Norm, First Registration, KM, Height, Scrap Flag, Price, Assets in Sale Event, ...
             </code>
             <p className="text-xs text-muted-foreground mt-2">
-              Column mapping is automatic but can be adjusted manually.
+              Auto-detects columns including German (Marke, Fahrgestell) and Italian (Vero/Falso) formats.
             </p>
           </div>
         </div>
