@@ -284,6 +284,9 @@ export default function UnifiedImport() {
     const newRecords: ImportedRecord[] = [];
     const newErrorDetails: { row: number; error: string; rowData?: CSVRow }[] = [];
 
+    // Cache for VIN -> bus_id to avoid repeated lookups
+    const vinToBusId = new Map<string, string>();
+
     for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
       if (signal.aborted) break;
 
@@ -339,8 +342,7 @@ export default function UnifiedImport() {
 
           const priceStr = row.price || row.Price || row.gmv || row.total_price || '0';
           const totalPrice = parseFloat(priceStr.replace(/[^\d.]/g, '')) || 0;
-          const assetsInEvent = parseInt(row.assets_in_sale_event || '1') || 1;
-          const pricePerUnit = assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
+          const assetsInEvent = parseInt(row.assets_in_sale_event || row.assetsInSaleEvent || '1') || 1;
 
           const euroNorm = row.euro_norm || row.euroNorm || row.EuroNorm;
           const height = parseFloat(row.height || row.Height || '0') || undefined;
@@ -349,89 +351,152 @@ export default function UnifiedImport() {
           const vin = row.vin || row.VIN || row.Vin || null;
           const conditionRating = parseInt(row.condition_rating || row.conditionRating || '7') || 7;
           const serviceHistory = (row.service_history || row.serviceHistory || 'partial').toLowerCase();
+          
+          // Auction-specific fields
+          const saleEventId = row.sale_event_id || row.saleEventId || row.auction_id || row.auctionId || row.lot_id || null;
+          const auctionDateStr = row.auction_date || row.auctionDate || row.sale_date || row.purchase_date || null;
+          const auctionDate = auctionDateStr ? new Date(auctionDateStr).toISOString().split('T')[0] : null;
+          const soldFlag = parseBoolean(row.sold || row.purchase_date);
+          const finalPriceStr = row.final_price || row.finalPrice || row.purchase_price || '';
+          const finalPrice = finalPriceStr ? parseFloat(finalPriceStr.replace(/[^\d.]/g, '')) || null : null;
+          const listingPriceStr = row.listing_price || row.listingPrice || row.starting_price || '';
+          const listingPrice = listingPriceStr ? parseFloat(listingPriceStr.replace(/[^\d.]/g, '')) || totalPrice : totalPrice;
 
-          const { data: bus, error: busError } = await supabase
-            .from('buses')
-            .insert({
-              make: brand,
-              model,
-              year,
-              mileage: cleanedMileage,
-              vin,
-              euro_norm: euroNorm,
-              height,
-              kw,
-              scrap_flg: isScrap,
-              brand,
-              condition_rating: conditionRating,
-              service_history_type: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
-              status: 'valued',
-              user_id: user?.id
-            })
-            .select()
-            .single();
+          let busId: string | null = null;
+          let isNewBus = false;
 
-          if (busError) {
-            errors++;
-            newErrorDetails.push({ 
-              row: globalIndex + 1, 
-              error: `Bus insert failed: ${busError.message || busError.code || 'Unknown error'}`,
-              rowData: row
-            });
-            setBatchProgress(prev => ({ ...prev, errorCount: errors }));
-            continue;
+          // Check if we already have this VIN in our cache
+          if (vin && vinToBusId.has(vin)) {
+            busId = vinToBusId.get(vin)!;
+          } else if (vin) {
+            // Look up existing bus by VIN in database
+            const { data: existingBus } = await supabase
+              .from('buses')
+              .select('id')
+              .eq('vin', vin)
+              .limit(1)
+              .maybeSingle();
+            
+            if (existingBus) {
+              busId = existingBus.id;
+              vinToBusId.set(vin, busId);
+            }
           }
 
-          newRecords.push({ id: bus.id, type: 'bus' });
+          // If no existing bus found, create a new one
+          if (!busId) {
+            const { data: bus, error: busError } = await supabase
+              .from('buses')
+              .insert({
+                make: brand,
+                model,
+                year,
+                mileage: cleanedMileage,
+                vin,
+                euro_norm: euroNorm,
+                height,
+                kw,
+                scrap_flg: isScrap,
+                brand,
+                condition_rating: conditionRating,
+                service_history_type: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
+                status: 'valued',
+                user_id: user?.id
+              })
+              .select()
+              .single();
 
-          if (vin && totalPrice > 0) {
-            const { data: auctionData } = await supabase.from('auction_history').insert({
+            if (busError) {
+              errors++;
+              newErrorDetails.push({ 
+                row: globalIndex + 1, 
+                error: `Bus insert failed: ${busError.message || busError.code || 'Unknown error'}`,
+                rowData: row
+              });
+              setBatchProgress(prev => ({ ...prev, errorCount: errors }));
+              continue;
+            }
+
+            busId = bus.id;
+            isNewBus = true;
+            if (vin) vinToBusId.set(vin, busId);
+            newRecords.push({ id: bus.id, type: 'bus' });
+          }
+
+          // Insert auction history record - VIN + sale_event_id is the unique key
+          // If totalPrice > 0 or we have a sale_event_id, create an auction record
+          if (vin && (totalPrice > 0 || saleEventId)) {
+            const auctionPayload = {
               vin,
-              total_price: totalPrice,
+              sale_event_id: saleEventId,
+              total_price: totalPrice || null,
               assets_in_sale_event: assetsInEvent,
-              price_per_unit: pricePerUnit,
-              sold: !!row.purchase_date,
-              listing_price: pricePerUnit,
-              source: 'CSV Import'
-            }).select().single();
+              auction_date: auctionDate,
+              sold: soldFlag,
+              listing_price: listingPrice || null,
+              final_price: finalPrice,
+              source: row.source || 'CSV Import'
+            };
+
+            // Use upsert with the composite constraint - if same VIN + sale_event_id exists, update it
+            const { data: auctionData, error: auctionError } = await supabase
+              .from('auction_history')
+              .upsert(auctionPayload, { 
+                onConflict: 'vin,sale_event_id',
+                ignoreDuplicates: false 
+              })
+              .select()
+              .single();
             
-            if (auctionData) {
+            if (auctionError) {
+              // Log the error but don't fail the entire row - bus was still created
+              console.warn(`Auction insert warning for row ${globalIndex + 1}:`, auctionError.message);
+              newErrorDetails.push({ 
+                row: globalIndex + 1, 
+                error: `Auction record warning: ${auctionError.message}`,
+                rowData: row
+              });
+            } else if (auctionData) {
               newRecords.push({ id: auctionData.id, type: 'auction' });
             }
           }
 
-          const busData: BusData = {
-            id: bus.id,
-            make: brand,
-            model,
-            year,
-            mileage: cleanedMileage,
-            vin: vin || undefined,
-            serviceHistoryType: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
-            conditionRating,
-            euroNorm,
-            height,
-            kw,
-            scrapFlg: isScrap,
-            brand,
-          };
+          // Only create valuation for new buses (avoid duplicate valuations)
+          if (isNewBus) {
+            const busData: BusData = {
+              id: busId,
+              make: brand,
+              model,
+              year,
+              mileage: cleanedMileage,
+              vin: vin || undefined,
+              serviceHistoryType: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
+              conditionRating,
+              euroNorm,
+              height,
+              kw,
+              scrapFlg: isScrap,
+              brand,
+            };
 
-          const sellerPersona: SellerPersona = { orgName: 'Import', urgencyScore: 5, storageCostPerDay: 15 };
-          const buyerPersona: BuyerPersona = { region: 'Local EU', maxBudget: 150000, shippingSensitivity: 'medium' };
-          
-          const valuation = calculateReservePrice(busData, sellerPersona, buyerPersona);
+            const sellerPersona: SellerPersona = { orgName: 'Import', urgencyScore: 5, storageCostPerDay: 15 };
+            const buyerPersona: BuyerPersona = { region: 'Local EU', maxBudget: 150000, shippingSensitivity: 'medium' };
+            
+            const valuation = calculateReservePrice(busData, sellerPersona, buyerPersona);
 
-          const { data: valLog } = await supabase.from('valuation_logs').insert({
-            bus_id: bus.id,
-            input_data: JSON.parse(JSON.stringify({ busData, sellerPersona, buyerPersona })),
-            output_data: JSON.parse(JSON.stringify(valuation)),
-            recommended_price: valuation.recommendedReservePrice,
-            confidence_score: valuation.confidenceScore,
-            reasoning: valuation.reasoning
-          }).select().single();
-          
-          if (valLog) {
-            newRecords.push({ id: valLog.id, type: 'valuation' });
+            const { data: valLog } = await supabase.from('valuation_logs').insert({
+              bus_id: busId,
+              user_id: user?.id,
+              input_data: JSON.parse(JSON.stringify({ busData, sellerPersona, buyerPersona })),
+              output_data: JSON.parse(JSON.stringify(valuation)),
+              recommended_price: valuation.recommendedReservePrice,
+              confidence_score: valuation.confidenceScore,
+              reasoning: valuation.reasoning
+            }).select().single();
+            
+            if (valLog) {
+              newRecords.push({ id: valLog.id, type: 'valuation' });
+            }
           }
 
           success++;
