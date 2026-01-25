@@ -39,3 +39,13 @@ export {
   type AuctionHistoryEntry,
   type ValuationFactor,
 } from './calculator';
+
+// Reason codes and extended prediction API
+export {
+  REASON_CODE_CATEGORIES,
+  DEFAULT_REASON_CODES,
+  buildExtendedPrediction,
+  type ReasonCode,
+  type ReasonCodeCategory,
+  type ExtendedPredictionResponse,
+} from './reason-codes';
