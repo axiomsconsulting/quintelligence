@@ -54,12 +54,14 @@ import {
   Sparkles,
   RotateCcw,
   Trash2,
-  Shield
+  Shield,
+  RefreshCw
 } from 'lucide-react';
 import { DataManagement } from '@/components/import/DataManagement';
 import { ValidationPreview } from '@/components/import/ValidationPreview';
 import { BatchProgressTracker, type BatchProgress } from '@/components/import/BatchProgressTracker';
 import { ImportHistory } from '@/components/import/ImportHistory';
+import { ImportOptionsSelector, filterDataByOption, type ImportRowOption } from '@/components/import/ImportOptionsSelector';
 import { useAuth } from '@/contexts/AuthContext';
 
 type ImportType = 'historical' | 'training';
@@ -138,9 +140,16 @@ export default function UnifiedImport() {
   const [isReverting, setIsReverting] = useState(false);
   const abortControllerRef = useRef<AbortController | null>(null);
   
+  // Row selection option
+  const [rowOption, setRowOption] = useState<ImportRowOption>('all');
+  
+  // Retry failed rows state
+  const [retryMode, setRetryMode] = useState(false);
+  const [failedRowsData, setFailedRowsData] = useState<CSVRow[]>([]);
+  
   // Batch processing state - increased batch size for bulk inserts
   const BATCH_SIZE = 50;
-  const [errorDetails, setErrorDetails] = useState<{ row: number; error: string }[]>([]);
+  const [errorDetails, setErrorDetails] = useState<{ row: number; error: string; rowData?: CSVRow }[]>([]);
   const [batchProgress, setBatchProgress] = useState<BatchProgress>({
     currentBatch: 0,
     totalBatches: 0,
@@ -155,6 +164,14 @@ export default function UnifiedImport() {
   });
 
   const selectedTypeInfo = IMPORT_TYPES.find(t => t.id === importType);
+  
+  // Get filtered data based on row option
+  const filteredData = useMemo(() => {
+    if (retryMode && failedRowsData.length > 0) {
+      return failedRowsData;
+    }
+    return filterDataByOption(parsedData, rowOption);
+  }, [parsedData, rowOption, retryMode, failedRowsData]);
 
   const handleDrag = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -260,18 +277,19 @@ export default function UnifiedImport() {
     }
   };
 
-  const processHistoricalData = async (signal: AbortSignal) => {
+  const processHistoricalData = async (signal: AbortSignal, dataToProcess: CSVRow[]) => {
     let success = 0, errors = 0, skipped = 0;
-    const total = parsedData.length;
+    const total = dataToProcess.length;
     const totalBatches = Math.ceil(total / BATCH_SIZE);
     const newRecords: ImportedRecord[] = [];
+    const newErrorDetails: { row: number; error: string; rowData?: CSVRow }[] = [];
 
     for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
       if (signal.aborted) break;
 
       const batchStart = batchIndex * BATCH_SIZE;
       const batchEnd = Math.min(batchStart + BATCH_SIZE, total);
-      const batchData = parsedData.slice(batchStart, batchEnd);
+      const batchData = dataToProcess.slice(batchStart, batchEnd);
 
       setBatchProgress(prev => ({
         ...prev,
@@ -355,6 +373,11 @@ export default function UnifiedImport() {
 
           if (busError) {
             errors++;
+            newErrorDetails.push({ 
+              row: globalIndex + 1, 
+              error: `Bus insert failed: ${busError.message || busError.code || 'Unknown error'}`,
+              rowData: row
+            });
             setBatchProgress(prev => ({ ...prev, errorCount: errors }));
             continue;
           }
@@ -414,8 +437,14 @@ export default function UnifiedImport() {
           success++;
           setBatchProgress(prev => ({ ...prev, successCount: success }));
         } catch (err) {
+          const errorMsg = err instanceof Error ? err.message : String(err);
           console.error('Error processing row:', err);
           errors++;
+          newErrorDetails.push({ 
+            row: globalIndex + 1, 
+            error: `Processing error: ${errorMsg}`,
+            rowData: row
+          });
           setBatchProgress(prev => ({ ...prev, errorCount: errors }));
         }
 
@@ -430,22 +459,23 @@ export default function UnifiedImport() {
     }
 
     setImportedRecords(newRecords);
-    return { success, errors, skipped };
+    setErrorDetails(newErrorDetails);
+    return { success, errors, skipped, errorDetails: newErrorDetails };
   };
 
-  const processTrainingData = async (signal: AbortSignal) => {
+  const processTrainingData = async (signal: AbortSignal, dataToProcess: CSVRow[]) => {
     let success = 0, errors = 0, skipped = 0;
-    const total = parsedData.length;
+    const total = dataToProcess.length;
     const totalBatches = Math.ceil(total / BATCH_SIZE);
     const newRecords: ImportedRecord[] = [];
-    const newErrorDetails: { row: number; error: string }[] = [];
+    const newErrorDetails: { row: number; error: string; rowData?: CSVRow }[] = [];
 
     for (let batchIndex = 0; batchIndex < totalBatches; batchIndex++) {
       if (signal.aborted) break;
 
       const batchStart = batchIndex * BATCH_SIZE;
       const batchEnd = Math.min(batchStart + BATCH_SIZE, total);
-      const batchData = parsedData.slice(batchStart, batchEnd);
+      const batchData = dataToProcess.slice(batchStart, batchEnd);
 
       setBatchProgress(prev => ({
         ...prev,
@@ -533,9 +563,10 @@ export default function UnifiedImport() {
   };
 
   const handleProcess = async () => {
-    if (!importType || parsedData.length === 0) return;
+    if (!importType || filteredData.length === 0) return;
 
-    const totalBatches = Math.ceil(parsedData.length / BATCH_SIZE);
+    const dataToImport = filteredData;
+    const totalBatches = Math.ceil(dataToImport.length / BATCH_SIZE);
     const startTime = new Date();
     
     abortControllerRef.current = new AbortController();
@@ -549,22 +580,22 @@ export default function UnifiedImport() {
       currentBatch: 0,
       totalBatches,
       processedRows: 0,
-      totalRows: parsedData.length,
+      totalRows: dataToImport.length,
       successCount: 0,
       errorCount: 0,
       skippedCount: 0,
-      currentAction: 'Initializing bulk import...',
+      currentAction: retryMode ? 'Retrying failed rows...' : 'Initializing bulk import...',
       startTime,
       batchStartTime: startTime,
     });
 
-    let stats: { success: number; errors: number; skipped: number; errorDetails?: { row: number; error: string }[] } = 
+    let stats: { success: number; errors: number; skipped: number; errorDetails?: { row: number; error: string; rowData?: CSVRow }[] } = 
       { success: 0, errors: 0, skipped: 0 };
 
     try {
       stats = importType === 'historical' 
-        ? await processHistoricalData(abortControllerRef.current.signal)
-        : await processTrainingData(abortControllerRef.current.signal);
+        ? await processHistoricalData(abortControllerRef.current.signal, dataToImport)
+        : await processTrainingData(abortControllerRef.current.signal, dataToImport);
 
       const endTime = new Date();
       const durationSeconds = Math.round((endTime.getTime() - startTime.getTime()) / 1000);
@@ -574,15 +605,15 @@ export default function UnifiedImport() {
         await supabase.from('import_history' as any).insert({
           user_id: user.id,
           import_type: importType,
-          file_name: uploadedFile?.name || null,
-          total_rows: parsedData.length,
+          file_name: retryMode ? `${uploadedFile?.name || 'retry'} (retry)` : uploadedFile?.name || null,
+          total_rows: dataToImport.length,
           success_count: stats.success,
           error_count: stats.errors,
           skipped_count: stats.skipped,
           duration_seconds: durationSeconds,
           status: stats.errors > 0 ? 'partial' : 'completed',
           imported_record_ids: JSON.stringify(importedRecords),
-          error_details: JSON.stringify(stats.errorDetails || []),
+          error_details: JSON.stringify(stats.errorDetails?.map(e => ({ row: e.row, error: e.error })) || []),
         } as any);
       }
 
@@ -633,6 +664,29 @@ export default function UnifiedImport() {
     setProcessProgress(0);
     setProcessStats({ success: 0, errors: 0, skipped: 0 });
     setImportedRecords([]);
+    setRowOption('all');
+    setRetryMode(false);
+    setFailedRowsData([]);
+    setErrorDetails([]);
+  };
+
+  const handleRetryFailedRows = () => {
+    if (errorDetails.length === 0) return;
+    
+    // Extract failed row data from error details
+    const failedRows = errorDetails
+      .filter(e => e.rowData)
+      .map(e => e.rowData as CSVRow);
+    
+    if (failedRows.length === 0) {
+      toast.error('No failed row data available for retry');
+      return;
+    }
+    
+    setFailedRowsData(failedRows);
+    setRetryMode(true);
+    setStep('configure');
+    toast.info(`Prepared ${failedRows.length} failed rows for retry`);
   };
 
   const canProceed = useMemo(() => {
@@ -941,10 +995,22 @@ export default function UnifiedImport() {
             </div>
           )}
 
-          {/* Step: Configure */}
-          {step === 'configure' && (
+          {step === 'configure' && importType && (
             <div className="space-y-6">
-              <h2 className="text-xl font-semibold">Confirm Import Settings</h2>
+              <h2 className="text-xl font-semibold">
+                {retryMode ? 'Retry Failed Rows' : 'Confirm Import Settings'}
+              </h2>
+
+              {/* Row Selection Options - only show if not in retry mode */}
+              {!retryMode && (
+                <ImportOptionsSelector
+                  data={parsedData}
+                  headers={csvHeaders}
+                  selectedOption={rowOption}
+                  onOptionChange={setRowOption}
+                  importType={importType}
+                />
+              )}
 
               <Card>
                 <CardHeader>
@@ -961,7 +1027,20 @@ export default function UnifiedImport() {
                     </div>
                     <div>
                       <Label className="text-muted-foreground">Records to Import</Label>
-                      <p className="font-medium">{parsedData.length}</p>
+                      <p className="font-medium">
+                        {retryMode ? (
+                          <span className="text-amber-600">{failedRowsData.length} (retry)</span>
+                        ) : (
+                          <>
+                            {filteredData.length.toLocaleString()}
+                            {rowOption !== 'all' && parsedData.length !== filteredData.length && (
+                              <span className="text-muted-foreground ml-1">
+                                of {parsedData.length.toLocaleString()}
+                              </span>
+                            )}
+                          </>
+                        )}
+                      </p>
                     </div>
                     <div>
                       <Label className="text-muted-foreground">File</Label>
@@ -983,6 +1062,16 @@ export default function UnifiedImport() {
                       ))}
                     </div>
                   </div>
+
+                  {retryMode && (
+                    <Alert className="border-amber-500/50 bg-amber-500/10">
+                      <RefreshCw className="w-4 h-4 text-amber-600" />
+                      <AlertTitle className="text-amber-600">Retry Mode</AlertTitle>
+                      <AlertDescription>
+                        Re-processing {failedRowsData.length} rows that failed in the previous import attempt.
+                      </AlertDescription>
+                    </Alert>
+                  )}
 
                   <Alert>
                     <Shield className="w-4 h-4" />
@@ -1018,11 +1107,15 @@ export default function UnifiedImport() {
           {/* Step: Complete */}
           {step === 'complete' && (
             <div className="space-y-6">
-              <Card className="border-success">
+              <Card className={processStats.errors > 0 ? 'border-amber-500' : 'border-success'}>
                 <CardHeader>
-                  <CardTitle className="flex items-center gap-2 text-success">
-                    <CheckCircle2 className="w-6 h-6" />
-                    Import Complete!
+                  <CardTitle className={`flex items-center gap-2 ${processStats.errors > 0 ? 'text-amber-600' : 'text-success'}`}>
+                    {processStats.errors > 0 ? (
+                      <AlertTriangle className="w-6 h-6" />
+                    ) : (
+                      <CheckCircle2 className="w-6 h-6" />
+                    )}
+                    {processStats.errors > 0 ? 'Import Completed with Errors' : 'Import Complete!'}
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
@@ -1041,9 +1134,41 @@ export default function UnifiedImport() {
                     </div>
                   </div>
 
+                  {/* Error Details */}
+                  {errorDetails.length > 0 && (
+                    <div className="space-y-2">
+                      <Label className="text-muted-foreground">Error Details</Label>
+                      <ScrollArea className="h-[150px] rounded-lg border p-3 bg-muted/50">
+                        {errorDetails.slice(0, 20).map((err, i) => (
+                          <div key={i} className="text-sm py-1 border-b border-border/50 last:border-0">
+                            <span className="font-mono text-muted-foreground">Row {err.row}:</span>{' '}
+                            <span className="text-destructive">{err.error}</span>
+                          </div>
+                        ))}
+                        {errorDetails.length > 20 && (
+                          <p className="text-sm text-muted-foreground mt-2 pt-2 border-t">
+                            +{errorDetails.length - 20} more errors...
+                          </p>
+                        )}
+                      </ScrollArea>
+                    </div>
+                  )}
+
                   <Separator />
 
                   <div className="flex gap-3 justify-center flex-wrap">
+                    {/* Retry Failed Rows Button */}
+                    {errorDetails.length > 0 && errorDetails.some(e => e.rowData) && (
+                      <Button 
+                        variant="outline" 
+                        onClick={handleRetryFailedRows}
+                        className="gap-2 border-amber-500/50 text-amber-600 hover:bg-amber-500/10"
+                      >
+                        <RefreshCw className="w-4 h-4" />
+                        Retry Failed Rows ({errorDetails.filter(e => e.rowData).length})
+                      </Button>
+                    )}
+                    
                     {importedRecords.length > 0 && (
                       <Button 
                         variant="outline" 
