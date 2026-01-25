@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { type ValuationResult, type ReasonablenessScore, type ComparableSale } from "@/lib/valuation-engine";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -24,13 +24,24 @@ import {
   Gavel,
   Scale,
   Download,
-  Loader2
+  Loader2,
+  Sparkles
 } from "lucide-react";
 import { toast } from "sonner";
+import { fetchRealComparables, getTrainingDataCount, calculateDataConfidence } from "@/lib/valuation-engine/comparables";
+import { AIValuationEnhancer, AIEnhancedBadge, PolarisIcon, type AIEnhancementResult } from "./AIValuationEnhancer";
 
 interface ValuationResultViewProps {
   result: ValuationResult;
   onReset: () => void;
+  busData?: {
+    make: string;
+    model: string;
+    year: number;
+    mileage: number;
+    euroNorm?: string;
+    conditionRating?: number;
+  };
 }
 
 // Strategy slider affects these metrics
@@ -82,10 +93,61 @@ const generatePriceMatrix = (recommendedPrice: number, strategyValue: number) =>
   });
 };
 
-export function ValuationResultView({ result, onReset }: ValuationResultViewProps) {
+export function ValuationResultView({ result, onReset, busData }: ValuationResultViewProps) {
   const [strategyValue, setStrategyValue] = useState([50]);
   const [isExporting, setIsExporting] = useState(false);
+  const [realComparables, setRealComparables] = useState<ComparableSale[]>([]);
+  const [dataPointsCount, setDataPointsCount] = useState<number>(0);
+  const [isLoadingData, setIsLoadingData] = useState(true);
+  const [aiEnhancement, setAiEnhancement] = useState<AIEnhancementResult | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
+
+  // Fetch real data on mount
+  useEffect(() => {
+    async function loadRealData() {
+      setIsLoadingData(true);
+      try {
+        // Get real comparable sales from database
+        if (busData) {
+          const { comparables, totalFound } = await fetchRealComparables({
+            make: busData.make,
+            model: busData.model,
+            year: busData.year,
+            mileage: busData.mileage,
+            euroNorm: busData.euroNorm,
+            limit: 8,
+          });
+          setRealComparables(comparables);
+        }
+        
+        // Get total training data count
+        const count = await getTrainingDataCount();
+        setDataPointsCount(count);
+      } catch (error) {
+        console.error('Error loading real data:', error);
+      } finally {
+        setIsLoadingData(false);
+      }
+    }
+    loadRealData();
+  }, [busData]);
+
+  // Use real comparables if available, otherwise fall back to result.comparables
+  const displayComparables = useMemo(() => {
+    if (aiEnhancement?.aiComparables && aiEnhancement.aiComparables.length > 0) {
+      // Merge AI comparables with real ones
+      return [...realComparables, ...aiEnhancement.aiComparables];
+    }
+    return realComparables.length > 0 ? realComparables : result.comparables;
+  }, [realComparables, result.comparables, aiEnhancement]);
+
+  // Calculate confidence based on real data
+  const effectiveConfidence = useMemo(() => {
+    if (realComparables.length > 0) {
+      return calculateDataConfidence(realComparables.length, dataPointsCount);
+    }
+    return result.confidenceScore;
+  }, [realComparables, dataPointsCount, result.confidenceScore]);
   
   const strategyMetrics = useMemo(() => 
     calculateStrategyMetrics(strategyValue[0]), 
@@ -98,13 +160,19 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
   );
   
   const adjustedReservePrice = useMemo(() => {
+    const basePrice = aiEnhancement?.refinedPrice || result.recommendedReservePrice;
     const adjustment = (strategyValue[0] - 50) / 50 * 0.15;
-    return Math.round((result.recommendedReservePrice * (1 + adjustment)) / 500) * 500;
-  }, [result.recommendedReservePrice, strategyValue]);
+    return Math.round((basePrice * (1 + adjustment)) / 500) * 500;
+  }, [result.recommendedReservePrice, strategyValue, aiEnhancement]);
 
   const adjustedStartingPrice = useMemo(() => {
     return Math.round((adjustedReservePrice * result.startingPricePercent) / 500) * 500;
   }, [adjustedReservePrice, result.startingPricePercent]);
+
+  const handleAIEnhancement = (enhancement: AIEnhancementResult) => {
+    setAiEnhancement(enhancement);
+    toast.success('AI enhancements applied');
+  };
 
   const handleExportPDF = async () => {
     if (!reportRef.current) return;
@@ -145,7 +213,7 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
     }
   };
 
-  const dataPointsUsed = 45 + Math.floor(Math.random() * 30); // Mock: 45-75
+  // Use real data count instead of mock
 
   const getReasonablenessConfig = (status: ReasonablenessScore['status']) => {
     switch (status) {
@@ -224,18 +292,29 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
       </div>
 
       {/* Confidence & Data Points Row */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+        {/* AI Enhancement Button */}
+        {busData && (
+          <div className="flex items-center justify-center bg-card rounded-xl border border-border px-5 py-4">
+            <AIValuationEnhancer
+              busData={busData}
+              currentPrice={result.recommendedReservePrice}
+              onEnhancementComplete={handleAIEnhancement}
+            />
+          </div>
+        )}
+
         {/* Confidence Meter */}
         <div className="flex items-center gap-4 bg-card rounded-xl border border-border px-5 py-4">
           <div className="relative">
             <Gauge className="w-10 h-10 text-primary" />
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-xs font-bold">{(result.confidenceScore * 100).toFixed(0)}</span>
+              <span className="text-xs font-bold">{(effectiveConfidence * 100).toFixed(0)}</span>
             </div>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Confidence</p>
-            <p className="text-lg font-semibold">{(result.confidenceScore * 100).toFixed(0)}%</p>
+            <p className="text-lg font-semibold">{(effectiveConfidence * 100).toFixed(0)}%</p>
           </div>
         </div>
         
@@ -244,13 +323,26 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
           <Database className="w-8 h-8 text-primary" />
           <div>
             <p className="text-xs text-muted-foreground">Data Points</p>
-            <p className="text-sm font-medium">Based on {dataPointsUsed} similar sales</p>
+            {isLoadingData ? (
+              <p className="text-sm font-medium flex items-center gap-1">
+                <Loader2 className="w-3 h-3 animate-spin" />
+                Loading...
+              </p>
+            ) : (
+              <p className="text-sm font-medium">
+                {realComparables.length > 0 ? (
+                  `${realComparables.length} matching sales`
+                ) : (
+                  `${dataPointsCount} records available`
+                )}
+              </p>
+            )}
           </div>
         </div>
         
         {/* Market Insights */}
         <div className="bg-card rounded-xl border border-border p-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Demand</span>
@@ -264,6 +356,9 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
                 {result.marketInsights.competitionLevel}
               </Badge>
             </div>
+            {aiEnhancement && (
+              <AIEnhancedBadge tooltip="Price refined with AI insights" />
+            )}
           </div>
         </div>
       </div>
@@ -508,66 +603,109 @@ export function ValuationResultView({ result, onReset }: ValuationResultViewProp
 
       {/* Comparable Sales Section */}
       <div className="bg-card rounded-2xl border border-border p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 rounded-lg bg-primary/10">
-            <Scale className="w-5 h-5 text-primary" />
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Scale className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h2 className="text-lg font-semibold">Comparable Sales</h2>
+              <p className="text-sm text-muted-foreground">
+                {realComparables.length > 0 
+                  ? 'Real transactions from your database'
+                  : 'Recent transactions supporting this valuation'}
+              </p>
+            </div>
           </div>
-          <div>
-            <h2 className="text-lg font-semibold">Comparable Sales</h2>
-            <p className="text-sm text-muted-foreground">Recent transactions supporting this valuation</p>
-          </div>
+          {realComparables.length === 0 && !isLoadingData && (
+            <Badge variant="outline" className="text-amber-600 border-amber-500/30">
+              <AlertTriangle className="w-3 h-3 mr-1" />
+              No matching data - using estimates
+            </Badge>
+          )}
         </div>
         
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Vehicle</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Year</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Mileage</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Sold Price</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Date</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Source</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.comparables.map((comp, index) => (
-                <tr 
-                  key={index} 
-                  className="border-b border-border/50 hover:bg-muted/30 transition-colors"
-                >
-                  <td className="py-4 px-4">
-                    <span className="font-medium">{comp.vehicle}</span>
-                  </td>
-                  <td className="py-4 px-4 font-mono text-sm">{comp.year}</td>
-                  <td className="py-4 px-4 font-mono text-sm">{comp.mileage.toLocaleString()} km</td>
-                  <td className="py-4 px-4">
-                    <span className="font-mono font-semibold text-primary">
-                      €{comp.soldPrice.toLocaleString()}
-                    </span>
-                  </td>
-                  <td className="py-4 px-4 text-sm text-muted-foreground">
-                    {new Date(comp.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                  </td>
-                  <td className="py-4 px-4">
-                    <Badge variant="outline" className="text-xs">
-                      {comp.source}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        
-        <div className="mt-4 pt-4 border-t border-border">
-          <p className="text-xs text-muted-foreground">
-            Average comp price: <span className="font-mono font-medium text-foreground">
-              €{Math.round(result.comparables.reduce((sum, c) => sum + c.soldPrice, 0) / result.comparables.length).toLocaleString()}
-            </span>
-            {' '}• {result.comparables.length} comparable sales found
-          </p>
-        </div>
+        {isLoadingData ? (
+          <div className="flex items-center justify-center py-12">
+            <Loader2 className="w-8 h-8 animate-spin text-primary" />
+          </div>
+        ) : displayComparables.length > 0 ? (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Vehicle</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Year</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Mileage</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Sold Price</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Date</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Source</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {displayComparables.map((comp, index) => {
+                    const isAIComp = aiEnhancement?.aiComparables?.includes(comp);
+                    return (
+                      <tr 
+                        key={index} 
+                        className={`border-b border-border/50 transition-colors ${
+                          isAIComp ? 'bg-primary/5 hover:bg-primary/10' : 'hover:bg-muted/30'
+                        }`}
+                      >
+                        <td className="py-4 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-medium">{comp.vehicle}</span>
+                            {isAIComp && <PolarisIcon className="w-4 h-4" />}
+                          </div>
+                        </td>
+                        <td className="py-4 px-4 font-mono text-sm">{comp.year}</td>
+                        <td className="py-4 px-4 font-mono text-sm">{comp.mileage.toLocaleString()} km</td>
+                        <td className="py-4 px-4">
+                          <span className="font-mono font-semibold text-primary">
+                            €{comp.soldPrice.toLocaleString()}
+                          </span>
+                        </td>
+                        <td className="py-4 px-4 text-sm text-muted-foreground">
+                          {new Date(comp.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        </td>
+                        <td className="py-4 px-4">
+                          {isAIComp ? (
+                            <AIEnhancedBadge />
+                          ) : (
+                            <Badge variant="outline" className="text-xs">
+                              {comp.source}
+                            </Badge>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            
+            <div className="mt-4 pt-4 border-t border-border">
+              <p className="text-xs text-muted-foreground">
+                Average comp price: <span className="font-mono font-medium text-foreground">
+                  €{Math.round(displayComparables.reduce((sum, c) => sum + c.soldPrice, 0) / displayComparables.length).toLocaleString()}
+                </span>
+                {' '}• {displayComparables.length} comparable sales found
+                {aiEnhancement && (
+                  <span className="ml-2">
+                    (includes <PolarisIcon className="inline w-3 h-3 mx-1" /> AI-sourced data)
+                  </span>
+                )}
+              </p>
+            </div>
+          </>
+        ) : (
+          <div className="text-center py-12 text-muted-foreground">
+            <Database className="w-12 h-12 mx-auto mb-3 opacity-50" />
+            <p>No comparable sales found in database</p>
+            <p className="text-sm mt-1">Import historical auction data to improve valuations</p>
+          </div>
+        )}
       </div>
 
       {/* Actions */}
