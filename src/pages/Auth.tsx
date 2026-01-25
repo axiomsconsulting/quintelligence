@@ -37,13 +37,14 @@ export default function Auth() {
   const [showResetPassword, setShowResetPassword] = useState(false);
   const [resetSent, setResetSent] = useState(false);
   const [showNewPasswordForm, setShowNewPasswordForm] = useState(false);
+  const [isRecoveryFlow, setIsRecoveryFlow] = useState(false);
   
   const { signIn, signUp, user, isLoading } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
 
-  // Check if user arrived via password reset link
+  // Check if user arrived via password reset link and wait for session
   useEffect(() => {
     const isReset = searchParams.get('reset') === 'true';
     const hashParams = new URLSearchParams(window.location.hash.substring(1));
@@ -51,7 +52,25 @@ export default function Auth() {
     const type = hashParams.get('type');
     
     if (isReset || (type === 'recovery' && accessToken)) {
-      setShowNewPasswordForm(true);
+      setIsRecoveryFlow(true);
+      
+      // Listen for the session to be established from the recovery tokens
+      const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+        if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) {
+          setShowNewPasswordForm(true);
+          setIsRecoveryFlow(false);
+        }
+      });
+      
+      // Also check if session already exists
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) {
+          setShowNewPasswordForm(true);
+          setIsRecoveryFlow(false);
+        }
+      });
+      
+      return () => subscription.unsubscribe();
     }
   }, [searchParams]);
 
@@ -216,10 +235,11 @@ export default function Auth() {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || isRecoveryFlow) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div className="min-h-screen flex flex-col items-center justify-center bg-background gap-4">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        {isRecoveryFlow && <p className="text-muted-foreground">Preparing password reset...</p>}
       </div>
     );
   }
