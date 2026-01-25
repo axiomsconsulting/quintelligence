@@ -15,7 +15,9 @@ import {
   Scale,
   Shield,
   Info,
-  LineChart as LineChartIcon
+  LineChart as LineChartIcon,
+  History,
+  Award,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -50,6 +52,7 @@ import {
 } from "recharts";
 import { DataQualityChart } from "@/components/dashboard/DataQualityChart";
 import { DashboardExport } from "@/components/dashboard/DashboardExport";
+import { VINAuctionQualityAnalytics } from "@/components/analytics/VINAuctionQualityAnalytics";
 
 // Types
 interface TrainingDataRow {
@@ -454,7 +457,7 @@ export default function MLDashboard() {
       </div>
 
       <Tabs defaultValue="quality" className="space-y-6">
-        <TabsList>
+        <TabsList className="flex-wrap">
           <TabsTrigger value="quality" className="gap-2">
             <Shield className="w-4 h-4" />
             Data Quality
@@ -462,6 +465,10 @@ export default function MLDashboard() {
           <TabsTrigger value="import-quality" className="gap-2">
             <LineChartIcon className="w-4 h-4" />
             Import Quality
+          </TabsTrigger>
+          <TabsTrigger value="auction-quality" className="gap-2">
+            <Award className="w-4 h-4" />
+            VIN Quality
           </TabsTrigger>
           <TabsTrigger value="distribution" className="gap-2">
             <PieChart className="w-4 h-4" />
@@ -480,6 +487,11 @@ export default function MLDashboard() {
         {/* Import Quality Tab */}
         <TabsContent value="import-quality">
           <DataQualityChart data={filteredData} timeRange={selectedTimeRange} />
+        </TabsContent>
+
+        {/* VIN Auction Quality Tab */}
+        <TabsContent value="auction-quality">
+          <VINAuctionQualityAnalytics />
         </TabsContent>
 
         {/* Data Quality Tab */}
