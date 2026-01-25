@@ -5,9 +5,13 @@ import { Link } from "react-router-dom";
 import Papa from "papaparse";
 import { 
   calculateReservePrice, 
+  cleanMileage,
+  categorizeAsset,
+  recommendBundleStrategy,
   type BusData, 
   type SellerPersona, 
-  type BuyerPersona 
+  type BuyerPersona,
+  type AuctionHistoryEntry
 } from "@/lib/valuation-engine";
 import { 
   Upload, 
@@ -59,26 +63,66 @@ interface CSVRow {
 }
 
 interface ColumnMapping {
-  make: string;
+  // Core identification
+  vin: string;
+  brand: string;
   model: string;
-  year: string;
-  mileage: string;
+  // Key pricing factors (DEFINITE)
+  euro_norm: string;
+  first_registration: string;
+  height: string;
+  kw: string;
+  scrap_flg: string;
+  // Perhaps factors
+  km: string;
+  seats: string;
+  gearbox_type: string;
+  fuel: string;
+  vehicle_type: string;
+  // Pricing & Bundle data
+  price: string;
+  assets_in_sale_event: string;
+  purchase_date: string;
+  // Optional
   condition_rating: string;
   service_history: string;
-  vin: string;
 }
 
-const REQUIRED_FIELDS: (keyof ColumnMapping)[] = ['make', 'model', 'year', 'mileage'];
-const OPTIONAL_FIELDS: (keyof ColumnMapping)[] = ['condition_rating', 'service_history', 'vin'];
+// Fields grouped by importance based on data analysis
+const DEFINITE_FIELDS: (keyof ColumnMapping)[] = ['vin', 'brand', 'model', 'euro_norm', 'first_registration', 'height', 'kw', 'scrap_flg'];
+const PERHAPS_FIELDS: (keyof ColumnMapping)[] = ['km', 'seats', 'gearbox_type', 'fuel', 'vehicle_type'];
+const PRICING_FIELDS: (keyof ColumnMapping)[] = ['price', 'assets_in_sale_event', 'purchase_date'];
+const OPTIONAL_FIELDS: (keyof ColumnMapping)[] = ['condition_rating', 'service_history'];
 
 const FIELD_LABELS: Record<keyof ColumnMapping, string> = {
-  make: 'Make',
+  vin: 'VIN',
+  brand: 'Brand',
   model: 'Model',
-  year: 'Year',
-  mileage: 'Mileage',
+  euro_norm: 'Euro Norm',
+  first_registration: 'First Registration',
+  height: 'Height (m)',
+  kw: 'Power (kW)',
+  scrap_flg: 'Scrap Flag',
+  km: 'Mileage (km)',
+  seats: 'Seats',
+  gearbox_type: 'Gearbox Type',
+  fuel: 'Fuel Type',
+  vehicle_type: 'Vehicle Type',
+  price: 'Price (Total)',
+  assets_in_sale_event: 'Assets in Sale Event',
+  purchase_date: 'Purchase Date',
   condition_rating: 'Condition Rating',
-  service_history: 'Service History',
-  vin: 'VIN'
+  service_history: 'Service History'
+};
+
+const FIELD_DESCRIPTIONS: Partial<Record<keyof ColumnMapping, string>> = {
+  euro_norm: 'Critical pricing factor (Euro 6 avg ~€96k vs Euro 5 ~€12k)',
+  scrap_flg: 'Scrap vehicles use flat-rate pricing (~€1,220 avg)',
+  km: 'Note: 9,999,999 = unknown/placeholder',
+  price: 'Total price for bundle if assets_in_sale_event > 1',
+  assets_in_sale_event: 'Number of buses in bundle sale',
+  purchase_date: 'Populated = sold',
+  height: 'Taller buses (>3.4m) = luxury coaches',
 };
 
 export default function BulkUpload() {
@@ -89,15 +133,27 @@ export default function BulkUpload() {
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
   const [mappingDialogOpen, setMappingDialogOpen] = useState(false);
   const [columnMapping, setColumnMapping] = useState<ColumnMapping>({
-    make: '',
+    vin: '',
+    brand: '',
     model: '',
-    year: '',
-    mileage: '',
+    euro_norm: '',
+    first_registration: '',
+    height: '',
+    kw: '',
+    scrap_flg: '',
+    km: '',
+    seats: '',
+    gearbox_type: '',
+    fuel: '',
+    vehicle_type: '',
+    price: '',
+    assets_in_sale_event: '',
+    purchase_date: '',
     condition_rating: '',
-    service_history: '',
-    vin: ''
+    service_history: ''
   });
   const [isProcessing, setIsProcessing] = useState(false);
+  const [bundleAnalysis, setBundleAnalysis] = useState<{ shouldBundle: boolean; groups: any[]; reason: string } | null>(null);
   const queryClient = useQueryClient();
 
   const { data: recentUploads } = useQuery({
@@ -185,33 +241,105 @@ export default function BulkUpload() {
         setCsvHeaders(headers);
         setParsedData(results.data);
         
-        // Auto-detect column mappings
+        // Auto-detect column mappings based on common header names
         const autoMapping: ColumnMapping = {
-          make: '',
+          vin: '',
+          brand: '',
           model: '',
-          year: '',
-          mileage: '',
+          euro_norm: '',
+          first_registration: '',
+          height: '',
+          kw: '',
+          scrap_flg: '',
+          km: '',
+          seats: '',
+          gearbox_type: '',
+          fuel: '',
+          vehicle_type: '',
+          price: '',
+          assets_in_sale_event: '',
+          purchase_date: '',
           condition_rating: '',
-          service_history: '',
-          vin: ''
+          service_history: ''
         };
         
         headers.forEach(header => {
           const lowerHeader = header.toLowerCase();
-          if (lowerHeader.includes('make') || lowerHeader.includes('brand') || lowerHeader.includes('manufacturer')) {
-            autoMapping.make = header;
-          } else if (lowerHeader.includes('model') || lowerHeader.includes('type')) {
-            autoMapping.model = header;
-          } else if (lowerHeader.includes('year') || lowerHeader.includes('baujahr') || lowerHeader.includes('registration')) {
-            autoMapping.year = header;
-          } else if (lowerHeader.includes('mileage') || lowerHeader.includes('km') || lowerHeader.includes('odometer') || lowerHeader.includes('kilometer')) {
-            autoMapping.mileage = header;
-          } else if (lowerHeader.includes('condition') || lowerHeader.includes('rating') || lowerHeader.includes('zustand')) {
-            autoMapping.condition_rating = header;
-          } else if (lowerHeader.includes('service') || lowerHeader.includes('history') || lowerHeader.includes('wartung')) {
-            autoMapping.service_history = header;
-          } else if (lowerHeader.includes('vin') || lowerHeader.includes('chassis') || lowerHeader.includes('fahrgestell')) {
+          // VIN
+          if (lowerHeader.includes('vin') || lowerHeader.includes('chassis') || lowerHeader.includes('fahrgestell')) {
             autoMapping.vin = header;
+          }
+          // Brand
+          else if (lowerHeader.includes('brand') || lowerHeader.includes('make') || lowerHeader.includes('manufacturer') || lowerHeader === 'marke') {
+            autoMapping.brand = header;
+          }
+          // Model
+          else if (lowerHeader.includes('model') && !lowerHeader.includes('year')) {
+            autoMapping.model = header;
+          }
+          // Euro Norm
+          else if (lowerHeader.includes('euro') && (lowerHeader.includes('norm') || lowerHeader.includes('standard'))) {
+            autoMapping.euro_norm = header;
+          }
+          else if (lowerHeader === 'euronorm') {
+            autoMapping.euro_norm = header;
+          }
+          // First Registration
+          else if (lowerHeader.includes('firstregistration') || lowerHeader.includes('first_registration') || 
+                   (lowerHeader.includes('registration') && lowerHeader.includes('date'))) {
+            autoMapping.first_registration = header;
+          }
+          // Height
+          else if (lowerHeader.includes('height') || lowerHeader === 'höhe') {
+            autoMapping.height = header;
+          }
+          // kW
+          else if (lowerHeader === 'kw' || lowerHeader.includes('power') || lowerHeader.includes('leistung')) {
+            autoMapping.kw = header;
+          }
+          // Scrap Flag
+          else if (lowerHeader.includes('scrap') || lowerHeader.includes('blocked') || lowerHeader.includes('scrap_flg')) {
+            autoMapping.scrap_flg = header;
+          }
+          // Mileage (km)
+          else if (lowerHeader === 'km' || lowerHeader.includes('mileage') || lowerHeader.includes('odometer') || lowerHeader.includes('kilometer')) {
+            autoMapping.km = header;
+          }
+          // Seats
+          else if (lowerHeader.includes('seat') || lowerHeader === 'sitze') {
+            autoMapping.seats = header;
+          }
+          // Gearbox
+          else if (lowerHeader.includes('gearbox') || lowerHeader.includes('getriebe') || lowerHeader.includes('transmission')) {
+            autoMapping.gearbox_type = header;
+          }
+          // Fuel
+          else if (lowerHeader.includes('fuel') || lowerHeader === 'kraftstoff') {
+            autoMapping.fuel = header;
+          }
+          // Vehicle Type
+          else if (lowerHeader.includes('type') && !lowerHeader.includes('gearbox') && !lowerHeader.includes('fuel')) {
+            autoMapping.vehicle_type = header;
+          }
+          // Price
+          else if (lowerHeader === 'price' || lowerHeader === 'preis' || lowerHeader.includes('gmv')) {
+            autoMapping.price = header;
+          }
+          // Assets in Sale Event
+          else if (lowerHeader.includes('assets_in_sale') || lowerHeader.includes('bundle_size') || lowerHeader.includes('assets_in_sale_event')) {
+            autoMapping.assets_in_sale_event = header;
+          }
+          // Purchase Date
+          else if (lowerHeader.includes('purchase_date') || lowerHeader.includes('sold_date') || lowerHeader.includes('sale_date')) {
+            autoMapping.purchase_date = header;
+          }
+          // Condition
+          else if (lowerHeader.includes('condition') || lowerHeader.includes('rating') || lowerHeader.includes('zustand')) {
+            autoMapping.condition_rating = header;
+          }
+          // Service History
+          else if (lowerHeader.includes('service') || lowerHeader.includes('history') || lowerHeader.includes('wartung')) {
+            autoMapping.service_history = header;
           }
         });
         
@@ -254,18 +382,22 @@ export default function BulkUpload() {
   };
 
   const mappingIsValid = useMemo(() => {
-    return REQUIRED_FIELDS.every(field => columnMapping[field]);
+    // At minimum we need brand and model for valuation
+    return columnMapping.brand && columnMapping.model;
   }, [columnMapping]);
 
   const previewData = useMemo(() => {
     return parsedData.slice(0, 5).map(row => ({
-      make: columnMapping.make ? row[columnMapping.make] : '-',
+      vin: columnMapping.vin ? row[columnMapping.vin] : '-',
+      brand: columnMapping.brand ? row[columnMapping.brand] : '-',
       model: columnMapping.model ? row[columnMapping.model] : '-',
-      year: columnMapping.year ? row[columnMapping.year] : '-',
-      mileage: columnMapping.mileage ? row[columnMapping.mileage] : '-',
-      condition_rating: columnMapping.condition_rating ? row[columnMapping.condition_rating] : '7',
-      service_history: columnMapping.service_history ? row[columnMapping.service_history] : 'partial',
-      vin: columnMapping.vin ? row[columnMapping.vin] : '-'
+      euro_norm: columnMapping.euro_norm ? row[columnMapping.euro_norm] : '-',
+      first_registration: columnMapping.first_registration ? row[columnMapping.first_registration] : '-',
+      km: columnMapping.km ? row[columnMapping.km] : '-',
+      height: columnMapping.height ? row[columnMapping.height] : '-',
+      scrap_flg: columnMapping.scrap_flg ? row[columnMapping.scrap_flg] : '-',
+      price: columnMapping.price ? row[columnMapping.price] : '-',
+      assets_in_sale_event: columnMapping.assets_in_sale_event ? row[columnMapping.assets_in_sale_event] : '1',
     }));
   }, [parsedData, columnMapping]);
 
@@ -284,11 +416,51 @@ export default function BulkUpload() {
 
       for (const row of parsedData) {
         try {
+          // Parse raw values from CSV
+          const rawKm = columnMapping.km ? row[columnMapping.km]?.replace(/[^\d]/g, '') : '';
+          const rawMileage = parseInt(rawKm) || 0;
+          
+          // Clean mileage - handle 9,999,999 placeholder
+          const { value: cleanedMileage, isUnknown: mileageUnknown } = cleanMileage(rawMileage);
+          
+          // Parse first registration to get year
+          let year = new Date().getFullYear() - 5;
+          if (columnMapping.first_registration && row[columnMapping.first_registration]) {
+            const regDate = new Date(row[columnMapping.first_registration]);
+            if (!isNaN(regDate.getTime())) {
+              year = regDate.getFullYear();
+            }
+          }
+          
+          // Parse scrap flag
+          const scrapValue = columnMapping.scrap_flg ? row[columnMapping.scrap_flg]?.toLowerCase() : '';
+          const isScrap = scrapValue === 'true' || scrapValue === '1' || scrapValue === 'yes' || scrapValue === 'scrap';
+          
+          // Parse height
+          const height = columnMapping.height ? parseFloat(row[columnMapping.height]) : undefined;
+          
+          // Parse kW
+          const kw = columnMapping.kw ? parseInt(row[columnMapping.kw]) : undefined;
+          
+          // Parse price and calculate price per unit
+          const totalPrice = columnMapping.price ? parseFloat(row[columnMapping.price]?.replace(/[^\d.]/g, '')) : undefined;
+          const assetsInEvent = columnMapping.assets_in_sale_event ? parseInt(row[columnMapping.assets_in_sale_event]) || 1 : 1;
+          const pricePerUnit = totalPrice && assetsInEvent > 0 ? totalPrice / assetsInEvent : totalPrice;
+          
+          // Check if sold
+          const purchaseDate = columnMapping.purchase_date ? row[columnMapping.purchase_date] : null;
+          const isSold = !!purchaseDate && purchaseDate.trim() !== '';
+          
           const busData = {
-            make: row[columnMapping.make] || '',
+            brand: row[columnMapping.brand] || '',
             model: row[columnMapping.model] || '',
-            year: parseInt(row[columnMapping.year]) || new Date().getFullYear() - 5,
-            mileage: parseInt(row[columnMapping.mileage]?.replace(/[^\d]/g, '')) || 0,
+            year,
+            mileage: cleanedMileage,
+            mileageUnknown,
+            euroNorm: columnMapping.euro_norm ? row[columnMapping.euro_norm] : undefined,
+            height,
+            kw,
+            scrapFlg: isScrap,
             condition_rating: columnMapping.condition_rating 
               ? parseInt(row[columnMapping.condition_rating]) || 7 
               : 7,
@@ -296,20 +468,22 @@ export default function BulkUpload() {
               ? row[columnMapping.service_history]?.toLowerCase() || 'partial'
               : 'partial',
             vin: columnMapping.vin ? row[columnMapping.vin] : null,
-            status: 'pending'
+            pricePerUnit,
+            isSold,
+            assetsInEvent,
           };
 
           // Validate minimum data
-          if (!busData.make || !busData.model) {
+          if (!busData.brand || !busData.model) {
             errorCount++;
             continue;
           }
 
-          // Insert bus record
+          // Insert bus record with new fields
           const { data: bus, error: busError } = await supabase
             .from("buses")
             .insert({
-              make: busData.make,
+              make: busData.brand, // Use brand as make
               model: busData.model,
               year: busData.year,
               mileage: busData.mileage,
@@ -317,6 +491,11 @@ export default function BulkUpload() {
               service_history_type: busData.service_history_type === 'full' ? 'full' : 
                                     busData.service_history_type === 'partial' ? 'partial' : 'none',
               condition_rating: busData.condition_rating,
+              euro_norm: busData.euroNorm,
+              height: busData.height,
+              kw: busData.kw,
+              scrap_flg: busData.scrapFlg,
+              brand: busData.brand,
               status: 'valued'
             })
             .select()
@@ -326,6 +505,20 @@ export default function BulkUpload() {
             console.error('Error inserting bus:', busError);
             errorCount++;
             continue;
+          }
+
+          // If we have price data, add to auction history
+          if (busData.vin && busData.pricePerUnit) {
+            await supabase.from("auction_history").insert({
+              vin: busData.vin,
+              total_price: totalPrice,
+              assets_in_sale_event: busData.assetsInEvent,
+              sold: busData.isSold,
+              listing_price: busData.pricePerUnit,
+              final_price: busData.isSold ? busData.pricePerUnit : null,
+              auction_date: purchaseDate ? new Date(purchaseDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+              source: 'CSV Upload'
+            });
           }
 
           // Create default seller and buyer for bulk processing
@@ -341,16 +534,22 @@ export default function BulkUpload() {
             .select()
             .single();
 
-          // Run valuation
+          // Run valuation with enhanced data
           const engineBusData: BusData = {
             id: bus.id,
             make: bus.make,
             model: bus.model,
             year: bus.year,
             mileage: bus.mileage,
+            vin: bus.vin || undefined,
             serviceHistoryType: bus.service_history_type === 'full' ? 'full' : 
                                bus.service_history_type === 'partial' ? 'partial' : 'none',
-            conditionRating: bus.condition_rating || 7
+            conditionRating: bus.condition_rating || 7,
+            euroNorm: bus.euro_norm || undefined,
+            height: bus.height ? Number(bus.height) : undefined,
+            kw: bus.kw || undefined,
+            scrapFlg: bus.scrap_flg || false,
+            brand: bus.brand || bus.make,
           };
 
           const sellerPersona: SellerPersona = {
@@ -439,55 +638,115 @@ export default function BulkUpload() {
           
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
             {/* Column Mapping */}
-            <div className="space-y-4">
-              <h3 className="font-medium text-sm text-muted-foreground">Field Mapping</h3>
-              
-              {REQUIRED_FIELDS.map(field => (
-                <div key={field} className="space-y-1.5">
-                  <Label className="flex items-center gap-2">
-                    {FIELD_LABELS[field]}
-                    <Badge variant="destructive" className="text-xs">Required</Badge>
-                  </Label>
-                  <Select 
-                    value={columnMapping[field] || '__none__'} 
-                    onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
-                  >
-                    <SelectTrigger className={!columnMapping[field] ? 'border-destructive' : ''}>
-                      <SelectValue placeholder="Select column..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">-- None --</SelectItem>
-                      {csvHeaders.map(header => (
-                        <SelectItem key={header} value={header}>{header}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
+            <ScrollArea className="h-[400px]">
+              <div className="space-y-4 pr-4">
+                <h3 className="font-medium text-sm text-muted-foreground">Definite Pricing Factors</h3>
+                
+                {DEFINITE_FIELDS.map(field => (
+                  <div key={field} className="space-y-1.5">
+                    <Label className="flex items-center gap-2">
+                      {FIELD_LABELS[field]}
+                      <Badge variant="default" className="text-xs">Definite</Badge>
+                    </Label>
+                    {FIELD_DESCRIPTIONS[field] && (
+                      <p className="text-xs text-muted-foreground">{FIELD_DESCRIPTIONS[field]}</p>
+                    )}
+                    <Select 
+                      value={columnMapping[field] || '__none__'} 
+                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
+                    >
+                      <SelectTrigger className={field === 'brand' || field === 'model' ? (!columnMapping[field] ? 'border-destructive' : '') : ''}>
+                        <SelectValue placeholder="Select column..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">-- None --</SelectItem>
+                        {csvHeaders.map(header => (
+                          <SelectItem key={header} value={header}>{header}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
 
-              {OPTIONAL_FIELDS.map(field => (
-                <div key={field} className="space-y-1.5">
-                  <Label className="flex items-center gap-2">
-                    {FIELD_LABELS[field]}
-                    <Badge variant="outline" className="text-xs">Optional</Badge>
-                  </Label>
-                  <Select 
-                    value={columnMapping[field] || '__none__'} 
-                    onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Select column..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__none__">-- None --</SelectItem>
-                      {csvHeaders.map(header => (
-                        <SelectItem key={header} value={header}>{header}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              ))}
-            </div>
+                <h3 className="font-medium text-sm text-muted-foreground pt-4">Pricing & Bundle Data</h3>
+                {PRICING_FIELDS.map(field => (
+                  <div key={field} className="space-y-1.5">
+                    <Label className="flex items-center gap-2">
+                      {FIELD_LABELS[field]}
+                      <Badge variant="secondary" className="text-xs">Pricing</Badge>
+                    </Label>
+                    {FIELD_DESCRIPTIONS[field] && (
+                      <p className="text-xs text-muted-foreground">{FIELD_DESCRIPTIONS[field]}</p>
+                    )}
+                    <Select 
+                      value={columnMapping[field] || '__none__'} 
+                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select column..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">-- None --</SelectItem>
+                        {csvHeaders.map(header => (
+                          <SelectItem key={header} value={header}>{header}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+
+                <h3 className="font-medium text-sm text-muted-foreground pt-4">Perhaps Factors</h3>
+                {PERHAPS_FIELDS.map(field => (
+                  <div key={field} className="space-y-1.5">
+                    <Label className="flex items-center gap-2">
+                      {FIELD_LABELS[field]}
+                      <Badge variant="outline" className="text-xs">Perhaps</Badge>
+                    </Label>
+                    {FIELD_DESCRIPTIONS[field] && (
+                      <p className="text-xs text-muted-foreground">{FIELD_DESCRIPTIONS[field]}</p>
+                    )}
+                    <Select 
+                      value={columnMapping[field] || '__none__'} 
+                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select column..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">-- None --</SelectItem>
+                        {csvHeaders.map(header => (
+                          <SelectItem key={header} value={header}>{header}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+
+                <h3 className="font-medium text-sm text-muted-foreground pt-4">Optional</h3>
+                {OPTIONAL_FIELDS.map(field => (
+                  <div key={field} className="space-y-1.5">
+                    <Label className="flex items-center gap-2">
+                      {FIELD_LABELS[field]}
+                      <Badge variant="outline" className="text-xs">Optional</Badge>
+                    </Label>
+                    <Select 
+                      value={columnMapping[field] || '__none__'} 
+                      onValueChange={(value) => setColumnMapping(prev => ({ ...prev, [field]: value === '__none__' ? '' : value }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select column..." />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">-- None --</SelectItem>
+                        {csvHeaders.map(header => (
+                          <SelectItem key={header} value={header}>{header}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ))}
+              </div>
+            </ScrollArea>
 
             {/* Preview */}
             <div className="space-y-4">
@@ -496,19 +755,27 @@ export default function BulkUpload() {
                 <Table>
                   <TableHeader>
                     <TableRow className="bg-muted/50">
-                      <TableHead className="text-xs">Make</TableHead>
+                      <TableHead className="text-xs">VIN</TableHead>
+                      <TableHead className="text-xs">Brand</TableHead>
                       <TableHead className="text-xs">Model</TableHead>
-                      <TableHead className="text-xs">Year</TableHead>
-                      <TableHead className="text-xs">Mileage</TableHead>
+                      <TableHead className="text-xs">Euro</TableHead>
+                      <TableHead className="text-xs">Reg Date</TableHead>
+                      <TableHead className="text-xs">KM</TableHead>
+                      <TableHead className="text-xs">Scrap</TableHead>
+                      <TableHead className="text-xs">Price</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {previewData.map((row, i) => (
                       <TableRow key={i}>
-                        <TableCell className="text-sm">{row.make}</TableCell>
+                        <TableCell className="text-xs font-mono">{row.vin?.substring(0, 8)}...</TableCell>
+                        <TableCell className="text-sm">{row.brand}</TableCell>
                         <TableCell className="text-sm">{row.model}</TableCell>
-                        <TableCell className="text-sm">{row.year}</TableCell>
-                        <TableCell className="text-sm">{row.mileage}</TableCell>
+                        <TableCell className="text-sm">{row.euro_norm}</TableCell>
+                        <TableCell className="text-xs">{row.first_registration}</TableCell>
+                        <TableCell className="text-sm">{row.km === '9999999' ? '⚠️ Unknown' : row.km}</TableCell>
+                        <TableCell className="text-sm">{row.scrap_flg}</TableCell>
+                        <TableCell className="text-sm">{row.price}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -518,7 +785,7 @@ export default function BulkUpload() {
               {!mappingIsValid && (
                 <div className="flex items-center gap-2 text-sm text-destructive">
                   <AlertCircle className="w-4 h-4" />
-                  Please map all required fields
+                  Please map Brand and Model at minimum
                 </div>
               )}
             </div>
