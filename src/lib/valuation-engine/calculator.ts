@@ -5,6 +5,12 @@
  * It is separated from the UI to facilitate export as intellectual property.
  * 
  * @module valuation-engine/calculator
+ * 
+ * ML Training Guidelines:
+ * - Price Normalization: Always train on price / assets_in_sale_event, never raw bundle price
+ * - Scrap Floor: Treat scrap_flg = True as separate regime with flat liquidation value
+ * - EuroNorm Seniority: Euro 5→6 jump is much larger than Euro 4→5 (city zone regulations)
+ * - Temporal Bias: Weight recent sales more heavily for current market conditions
  */
 
 // ============= INTERFACES =============
@@ -18,15 +24,42 @@ export interface BusData {
   vin?: string;
   serviceHistoryType: 'full' | 'partial' | 'none';
   conditionRating: number; // 1-10
-  // Enhanced fields
-  euroNorm?: string; // Euro 4, Euro 5, Euro 6
+  
+  // === HIGH WEIGHTAGE (DEFINITE) ===
+  euroNorm?: string; // Euro 0-6 (Critical for city access)
   registrationDate?: Date;
   kw?: number;
-  height?: number; // in meters
-  scrapFlg?: boolean;
-  vehicleCondition?: string;
+  hp?: number; // If missing, derive from kw (hp = kw × 1.34)
+  height?: number; // in meters (>3.4m = luxury coach)
+  scrapFlg?: boolean; // "Vero"=True, "Falso"=False
   brand?: string;
   assetsInSaleEvent?: number;
+  
+  // === PHYSICAL & TECHNICAL (SECONDARY) ===
+  vehicleType?: string; // Autobus, Minibus, School Bus
+  seats?: number;
+  standingPlaces?: number;
+  length?: number; // meters
+  gearboxType?: string; // Manual, Auto, Semi-Auto
+  fuel?: string; // Diesel, CNG, Hybrid, Electric
+  axles?: number; // 3+ = high-capacity/premium
+  deckType?: string; // LowFloor, NormalFloor (LowFloor higher value for urban)
+  
+  // === STATE & CONDITION (CONTEXTUAL) ===
+  stateOfUseEngine?: string; // Excellent, Fair, Critical
+  vehicleCondition?: string; // Running, Blocked
+  toBeScrapped?: boolean;
+  
+  // === FEATURES (TIE-BREAKERS) ===
+  wifi?: boolean;
+  toilet?: boolean;
+  refrigerator?: boolean;
+  usbPlayer?: boolean;
+  acPassengers?: boolean;
+  cctv?: boolean;
+  leatherSeats?: boolean;
+  coffeeMachine?: boolean;
+  monitor?: boolean;
 }
 
 export interface SellerPersona {
@@ -110,33 +143,101 @@ export interface ValuationResult {
 
 // ============= CONSTANTS =============
 
-const PREMIUM_BRANDS = ['Van Hool', 'Neoplan', 'Irizar'];
-const BRAND_PREMIUM_MULTIPLIER = 1.20; // 20% premium
+// Premium brands with 20% premium
+const PREMIUM_BRANDS = ['Van Hool', 'Neoplan', 'Irizar', 'Setra'];
+const BRAND_PREMIUM_MULTIPLIER = 1.20;
 
+// Euro Norm multipliers - Note: Euro 5→6 jump is larger due to city zone regulations
 const EURO_NORM_MULTIPLIERS: Record<string, number> = {
-  'Euro 6': 1.35,
-  'Euro 5': 1.10,
-  'Euro 4': 0.90,
-  'Euro 3': 0.75,
-  'Euro 2': 0.60,
-  'Euro 1': 0.50,
+  'Euro 6': 1.40,  // Highest - avg ~€96k
+  'Euro 5': 1.00,  // Base - avg ~€12k (significant drop from Euro 6)
+  'Euro 4': 0.75,
+  'Euro 3': 0.55,
+  'Euro 2': 0.40,
+  'Euro 1': 0.30,
+  'Euro 0': 0.25,
 };
 
+// Normalize various Euro formats
+function normalizeEuroNorm(euroNorm?: string): string {
+  if (!euroNorm) return 'Euro 5'; // Default
+  
+  const cleaned = euroNorm.replace(/[^0-6]/gi, '');
+  const num = parseInt(cleaned);
+  if (!isNaN(num) && num >= 0 && num <= 6) {
+    return `Euro ${num}`;
+  }
+  
+  // Handle text formats
+  const lowerEuro = euroNorm.toLowerCase();
+  for (let i = 6; i >= 0; i--) {
+    if (lowerEuro.includes(String(i))) {
+      return `Euro ${i}`;
+    }
+  }
+  
+  return 'Euro 5'; // Default fallback
+}
+
 const LUXURY_HEIGHT_THRESHOLD = 3.4; // meters
-const LUXURY_HEIGHT_PREMIUM = 1.15; // 15% premium
+const LUXURY_HEIGHT_PREMIUM = 1.15; // 15% premium for coaches
 
 const SCRAP_PRICE_MIN = 800;
 const SCRAP_PRICE_MAX = 1500;
+const SCRAP_PRICE_AVG = 1220; // Historical average from data analysis
 
 const UNKNOWN_MILEAGE_VALUE = 9999999;
-const AGE_DEPRECIATION_RATE = 0.065; // 6.5% per year (5-8% range, using middle)
+const AGE_DEPRECIATION_RATE = 0.065; // 6.5% per year (from data analysis: -0.46 correlation)
+const DEFAULT_AGE_FALLBACK = 15; // Years, if registration date unknown
 
 const FAILED_AUCTION_DISCOUNT = 0.90; // 10% discount for failed auctions
+
+// Gearbox type multipliers
+const GEARBOX_MULTIPLIERS: Record<string, number> = {
+  'automatic': 1.08,
+  'semi-auto': 1.05,
+  'auto': 1.08,
+  'semi-automatic': 1.05,
+  'manual': 1.00,
+};
+
+// Fuel type multipliers
+const FUEL_MULTIPLIERS: Record<string, number> = {
+  'electric': 1.25,
+  'hybrid': 1.15,
+  'cng': 1.10,
+  'diesel': 1.00,
+  'petrol': 0.95,
+};
+
+// Deck type multipliers (LowFloor higher for urban transit)
+const DECK_MULTIPLIERS: Record<string, number> = {
+  'lowfloor': 1.08,
+  'low floor': 1.08,
+  'normalfloor': 1.00,
+  'normal floor': 1.00,
+  'highfloor': 0.95,
+  'high floor': 0.95,
+};
+
+// Engine condition multipliers
+const ENGINE_STATE_MULTIPLIERS: Record<string, number> = {
+  'excellent': 1.10,
+  'good': 1.05,
+  'fair': 1.00,
+  'poor': 0.85,
+  'critical': 0.70,
+};
+
+// Feature score bonus per feature (cumulative for "fully loaded" bus)
+const FEATURE_BONUS_PER_ITEM = 0.008; // 0.8% per feature, max ~7% for fully loaded
+const MAX_FEATURE_BONUS = 0.07;
 
 // ============= UTILITY FUNCTIONS =============
 
 /**
  * Clean mileage data - identifies 9,999,999 as unknown placeholder
+ * Per analysis: ~30% of sold buses have this placeholder value
  */
 export function cleanMileage(mileage: number): { value: number; isUnknown: boolean } {
   if (mileage === UNKNOWN_MILEAGE_VALUE || mileage >= 9999990) {
@@ -146,7 +247,19 @@ export function cleanMileage(mileage: number): { value: number; isUnknown: boole
 }
 
 /**
+ * Parse boolean from various formats (Italian: Vero/Falso, etc.)
+ */
+export function parseBoolean(value: string | boolean | undefined | null): boolean {
+  if (typeof value === 'boolean') return value;
+  if (!value) return false;
+  
+  const lower = value.toString().toLowerCase().trim();
+  return ['true', '1', 'yes', 'vero', 'si', 'sì', 'ja', 'oui'].includes(lower);
+}
+
+/**
  * Calculate bus age from registration date or year
+ * Fallback: 15 years if missing (per ML training guidelines)
  */
 export function calculateBusAge(registrationDate?: Date, year?: number): number {
   const currentDate = new Date();
@@ -154,22 +267,58 @@ export function calculateBusAge(registrationDate?: Date, year?: number): number 
   if (registrationDate) {
     const diffTime = currentDate.getTime() - registrationDate.getTime();
     const diffYears = diffTime / (1000 * 60 * 60 * 24 * 365.25);
-    return Math.max(0, Math.round(diffYears * 10) / 10); // Round to 1 decimal
+    return Math.max(0, Math.round(diffYears * 10) / 10);
   }
   
-  if (year) {
+  if (year && year > 1900) {
     return currentDate.getFullYear() - year;
   }
   
-  return 0;
+  return DEFAULT_AGE_FALLBACK; // Use fallback for unknown age
+}
+
+/**
+ * Calculate HP from kW if HP is missing
+ * Formula: hp = kw × 1.34
+ */
+export function calculateHP(kw?: number, hp?: number): number | undefined {
+  if (hp && hp > 0) return hp;
+  if (kw && kw > 0) return Math.round(kw * 1.34);
+  return undefined;
+}
+
+/**
+ * Calculate feature score (sum of boolean features)
+ * Used as a tie-breaker for similarly specced buses
+ */
+export function calculateFeatureScore(busData: BusData): { score: number; count: number; features: string[] } {
+  const featureChecks: [boolean | undefined, string][] = [
+    [busData.wifi, 'WiFi'],
+    [busData.toilet, 'Toilet'],
+    [busData.refrigerator, 'Refrigerator'],
+    [busData.usbPlayer, 'USB Player'],
+    [busData.acPassengers, 'Passenger A/C'],
+    [busData.cctv, 'CCTV'],
+    [busData.leatherSeats, 'Leather Seats'],
+    [busData.coffeeMachine, 'Coffee Machine'],
+    [busData.monitor, 'Monitors'],
+  ];
+  
+  const activeFeatures = featureChecks.filter(([val]) => val === true);
+  const count = activeFeatures.length;
+  const features = activeFeatures.map(([, name]) => name);
+  const rawBonus = count * FEATURE_BONUS_PER_ITEM;
+  const score = Math.min(rawBonus, MAX_FEATURE_BONUS);
+  
+  return { score, count, features };
 }
 
 /**
  * Categorize bus as 'active' or 'scrap' based on flags and condition
  */
 export function categorizeAsset(busData: BusData): 'active' | 'scrap' {
-  // Check scrap flag first
-  if (busData.scrapFlg === true) {
+  // Check scrap flags first
+  if (busData.scrapFlg === true || busData.toBeScrapped === true) {
     return 'scrap';
   }
   
@@ -181,7 +330,12 @@ export function categorizeAsset(busData: BusData): 'active' | 'scrap' {
   }
   
   // Very low condition rating also indicates scrap
-  if (busData.conditionRating <= 2) {
+  if (busData.conditionRating && busData.conditionRating <= 2) {
+    return 'scrap';
+  }
+  
+  // Critical engine state
+  if (busData.stateOfUseEngine?.toLowerCase() === 'critical') {
     return 'scrap';
   }
   
@@ -196,28 +350,23 @@ export function findComps(busData: BusData, predictedPrice: number): ComparableS
   const makes = [busData.make, 'MAN', 'Setra', 'Volvo', 'Scania', 'Iveco', 'VDL'];
   const models = ['Tourismo', 'Lion\'s Coach', 'S 516 HD', 'Citaro', 'Irizar i6', 'Crossway'];
   
-  const numComps = 3 + Math.floor(Math.random() * 3); // 3-5 comps
+  const numComps = 3 + Math.floor(Math.random() * 3);
   const comps: ComparableSale[] = [];
   
   for (let i = 0; i < numComps; i++) {
-    // Price variation: ±4% of predicted price to justify the valuation
-    const priceVariation = (Math.random() * 0.08 - 0.04); // -4% to +4%
+    const priceVariation = (Math.random() * 0.08 - 0.04);
     const soldPrice = Math.round((predictedPrice * (1 + priceVariation)) / 500) * 500;
     
-    // Year variation: ±2 years from input
     const yearVariation = Math.floor(Math.random() * 5) - 2;
     const year = Math.max(2010, Math.min(new Date().getFullYear(), busData.year + yearVariation));
     
-    // Mileage variation: ±15% from input
     const mileageVariation = (Math.random() * 0.3 - 0.15);
     const mileage = Math.round(busData.mileage * (1 + mileageVariation) / 1000) * 1000;
     
-    // Random date within last 6 months
     const daysAgo = Math.floor(Math.random() * 180);
     const saleDate = new Date();
     saleDate.setDate(saleDate.getDate() - daysAgo);
     
-    // Use input make/model for first comp, randomize others
     const useSameMake = i === 0 || Math.random() > 0.5;
     const make = useSameMake ? busData.make : makes[Math.floor(Math.random() * makes.length)];
     const model = useSameMake ? busData.model : models[Math.floor(Math.random() * models.length)];
@@ -232,7 +381,6 @@ export function findComps(busData: BusData, predictedPrice: number): ComparableS
     });
   }
   
-  // Sort by date descending (most recent first)
   comps.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   
   return comps;
@@ -279,12 +427,15 @@ export function calculateReasonablenessScore(
 /**
  * Calculate the reserve price for a bus based on multiple factors
  * 
- * Pricing weights:
- * - Scrap Status: Flat rate €800-€1,500 if scrap
- * - Euro Standards: Heavy multiplier (Euro 6 highest)
- * - Age & Height: -6.5% per year; +15% for height > 3.4m
- * - Brand Premium: +20% for Van Hool, Neoplan, Irizar
- * - Auction History: -10% if multiple failed auctions
+ * ML Training Weights Applied:
+ * 1. Scrap Status: Flat rate €800-€1,500 (separate regime)
+ * 2. Euro Standards: Heavy multiplier (Euro 6 highest, big jump from Euro 5)
+ * 3. Age & Height: -6.5% per year; +15% for height > 3.4m
+ * 4. Brand Premium: +20% for Van Hool, Neoplan, Irizar, Setra
+ * 5. Auction History: -10% if multiple failed auctions
+ * 6. Physical Specs: Gearbox, fuel, deck type, axles
+ * 7. Engine State: Condition multipliers
+ * 8. Features: Cumulative bonus for "fully loaded" buses
  * 
  * @param busData - The bus specifications and condition
  * @param sellerPersona - The seller's profile and urgency
@@ -305,16 +456,18 @@ export function calculateReservePrice(
   // Determine asset category
   const assetCategory = categorizeAsset(busData);
   
-  // ============= SCRAP ASSET PRICING =============
+  // ============= SCRAP ASSET PRICING (SEPARATE REGIME) =============
   if (assetCategory === 'scrap') {
-    const scrapPrice = SCRAP_PRICE_MIN + Math.random() * (SCRAP_PRICE_MAX - SCRAP_PRICE_MIN);
+    // Use average scrap price with small variance
+    const variance = (Math.random() - 0.5) * (SCRAP_PRICE_MAX - SCRAP_PRICE_MIN);
+    const scrapPrice = SCRAP_PRICE_AVG + variance;
     const reservePrice = Math.round(scrapPrice / 100) * 100;
     
     factors.push({
       name: 'Scrap Status',
       impact: 'negative',
       weight: 1.0,
-      description: 'Asset flagged as scrap/blocked - flat rate pricing applied'
+      description: `Asset flagged as scrap/blocked - flat rate liquidation value (avg €${SCRAP_PRICE_AVG})`
     });
     
     return {
@@ -325,7 +478,7 @@ export function calculateReservePrice(
       recommendedPrice: reservePrice,
       priceRange: { low: SCRAP_PRICE_MIN, high: SCRAP_PRICE_MAX },
       confidenceScore: 0.9,
-      reasoning: `This asset is categorized as scrap/blocked. Flat rate pricing of €${reservePrice.toLocaleString()} applied. Consider bundling with 10+ similar assets to increase sale probability.`,
+      reasoning: `This asset is categorized as scrap/blocked. Flat rate liquidation pricing of €${reservePrice.toLocaleString()} applied (historical avg: €${SCRAP_PRICE_AVG}). Consider bundling with 10+ similar assets to increase sale probability.`,
       factors,
       marketInsights: { demandLevel: 'low', competitionLevel: 'low', seasonalAdjustment: 1.0 },
       reasonablenessScore: sellerMinimumAsk 
@@ -337,18 +490,18 @@ export function calculateReservePrice(
       bundleRecommendation: {
         shouldBundle: true,
         recommendedBundleSize: 10,
-        reason: 'Scrap assets sell better in bundles of 10+ units'
+        reason: 'Scrap assets sell better in bundles of 10+ units (historical 48-bus bundle strategy)'
       }
     };
   }
   
   // ============= ACTIVE ASSET PRICING =============
   
-  // Base price calculation
+  // Base price calculation (starting point)
   const basePrice = 150000;
   let currentPrice = basePrice;
   
-  // 1. AGE DEPRECIATION
+  // 1. AGE DEPRECIATION (6.5% per year, correlation: -0.46)
   const age = calculateBusAge(busData.registrationDate, busData.year);
   const ageMultiplier = Math.pow(1 - AGE_DEPRECIATION_RATE, age);
   currentPrice *= ageMultiplier;
@@ -357,29 +510,31 @@ export function calculateReservePrice(
     name: 'Vehicle Age',
     impact: age <= 5 ? 'positive' : age <= 10 ? 'neutral' : 'negative',
     weight: 0.25,
-    description: `${age.toFixed(1)} years old - ${((1 - ageMultiplier) * 100).toFixed(0)}% depreciation applied`
+    description: age === DEFAULT_AGE_FALLBACK && !busData.registrationDate && !busData.year
+      ? `Age unknown - using ${DEFAULT_AGE_FALLBACK} year fallback`
+      : `${age.toFixed(1)} years old - ${((1 - ageMultiplier) * 100).toFixed(0)}% depreciation`
   });
   
-  // 2. EURO NORM MULTIPLIER
-  const euroNorm = busData.euroNorm || 'Euro 5';
-  const euroMultiplier = EURO_NORM_MULTIPLIERS[euroNorm] || 1.0;
+  // 2. EURO NORM MULTIPLIER (Critical - Euro 6 ~€96k avg vs Euro 5 ~€12k)
+  const normalizedEuro = normalizeEuroNorm(busData.euroNorm);
+  const euroMultiplier = EURO_NORM_MULTIPLIERS[normalizedEuro] || 1.0;
   currentPrice *= euroMultiplier;
   
   factors.push({
     name: 'Euro Standard',
-    impact: euroNorm === 'Euro 6' ? 'positive' : euroNorm === 'Euro 5' ? 'neutral' : 'negative',
-    weight: 0.20,
-    description: `${euroNorm} - ${euroMultiplier > 1 ? '+' : ''}${((euroMultiplier - 1) * 100).toFixed(0)}% adjustment`
+    impact: normalizedEuro === 'Euro 6' ? 'positive' : normalizedEuro === 'Euro 5' ? 'neutral' : 'negative',
+    weight: 0.30, // High weight - most critical categorical factor
+    description: `${normalizedEuro} - ${euroMultiplier > 1 ? '+' : ''}${((euroMultiplier - 1) * 100).toFixed(0)}% adjustment (city zone access impact)`
   });
   
-  // 3. HEIGHT PREMIUM (Luxury coaches)
+  // 3. HEIGHT PREMIUM (Luxury coaches >3.4m)
   if (busData.height && busData.height > LUXURY_HEIGHT_THRESHOLD) {
     currentPrice *= LUXURY_HEIGHT_PREMIUM;
     factors.push({
       name: 'Vehicle Height',
       impact: 'positive',
       weight: 0.10,
-      description: `Height ${busData.height}m exceeds ${LUXURY_HEIGHT_THRESHOLD}m (luxury coach) - +15% premium`
+      description: `Height ${busData.height}m exceeds ${LUXURY_HEIGHT_THRESHOLD}m (luxury/long-distance coach) - +15% premium`
     });
   }
   
@@ -403,13 +558,13 @@ export function calculateReservePrice(
   const { value: cleanedMileage, isUnknown: mileageUnknown } = cleanMileage(busData.mileage);
   
   if (mileageUnknown) {
-    // Unknown mileage - apply conservative estimate
+    // Unknown mileage (9,999,999 placeholder) - conservative estimate
     currentPrice *= 0.85;
     factors.push({
       name: 'Mileage',
       impact: 'negative',
-      weight: 0.15,
-      description: 'Mileage unknown (placeholder value detected) - conservative adjustment applied'
+      weight: 0.12,
+      description: 'Mileage unknown (placeholder 9,999,999 detected) - treated as "Unknown/Critical" category'
     });
   } else {
     const mileageImpact = Math.max(0.5, 1 - (cleanedMileage / 1000000));
@@ -417,23 +572,118 @@ export function calculateReservePrice(
     factors.push({
       name: 'Mileage',
       impact: cleanedMileage < 200000 ? 'positive' : cleanedMileage < 500000 ? 'neutral' : 'negative',
-      weight: 0.15,
+      weight: 0.12,
       description: `${cleanedMileage.toLocaleString()} km recorded`
     });
   }
   
-  // 6. CONDITION ADJUSTMENT
-  const conditionMultiplier = 0.5 + (busData.conditionRating / 10) * 0.5;
+  // 6. POWER (kW/HP) - correlates with engine size and capability
+  const hp = calculateHP(busData.kw, busData.hp);
+  if (hp && hp > 0) {
+    const powerMultiplier = hp > 400 ? 1.10 : hp > 300 ? 1.05 : hp < 200 ? 0.95 : 1.0;
+    currentPrice *= powerMultiplier;
+    if (powerMultiplier !== 1.0) {
+      factors.push({
+        name: 'Engine Power',
+        impact: powerMultiplier > 1 ? 'positive' : 'negative',
+        weight: 0.05,
+        description: `${hp} HP (${busData.kw || Math.round(hp / 1.34)} kW)`
+      });
+    }
+  }
+  
+  // 7. GEARBOX TYPE
+  if (busData.gearboxType) {
+    const gearboxKey = busData.gearboxType.toLowerCase().replace(/[-_\s]/g, '');
+    const gearboxMultiplier = Object.entries(GEARBOX_MULTIPLIERS)
+      .find(([key]) => gearboxKey.includes(key))?.[1] || 1.0;
+    
+    if (gearboxMultiplier !== 1.0) {
+      currentPrice *= gearboxMultiplier;
+      factors.push({
+        name: 'Gearbox Type',
+        impact: gearboxMultiplier > 1 ? 'positive' : 'neutral',
+        weight: 0.04,
+        description: `${busData.gearboxType} transmission`
+      });
+    }
+  }
+  
+  // 8. FUEL TYPE
+  if (busData.fuel) {
+    const fuelKey = busData.fuel.toLowerCase();
+    const fuelMultiplier = Object.entries(FUEL_MULTIPLIERS)
+      .find(([key]) => fuelKey.includes(key))?.[1] || 1.0;
+    
+    if (fuelMultiplier !== 1.0) {
+      currentPrice *= fuelMultiplier;
+      factors.push({
+        name: 'Fuel Type',
+        impact: fuelMultiplier > 1 ? 'positive' : fuelMultiplier < 1 ? 'negative' : 'neutral',
+        weight: 0.04,
+        description: `${busData.fuel} fuel`
+      });
+    }
+  }
+  
+  // 9. DECK TYPE (LowFloor higher for urban)
+  if (busData.deckType) {
+    const deckKey = busData.deckType.toLowerCase().replace(/[-_\s]/g, '');
+    const deckMultiplier = Object.entries(DECK_MULTIPLIERS)
+      .find(([key]) => deckKey.includes(key.replace(/\s/g, '')))?.[1] || 1.0;
+    
+    if (deckMultiplier !== 1.0) {
+      currentPrice *= deckMultiplier;
+      factors.push({
+        name: 'Deck Type',
+        impact: deckMultiplier > 1 ? 'positive' : 'negative',
+        weight: 0.03,
+        description: `${busData.deckType} - ${deckMultiplier > 1 ? 'preferred for urban transit' : ''}`
+      });
+    }
+  }
+  
+  // 10. AXLES (3+ = high-capacity/premium coaches)
+  if (busData.axles && busData.axles >= 3) {
+    const axleMultiplier = 1.08;
+    currentPrice *= axleMultiplier;
+    factors.push({
+      name: 'Axle Count',
+      impact: 'positive',
+      weight: 0.03,
+      description: `${busData.axles} axles - high-capacity/premium coach`
+    });
+  }
+  
+  // 11. ENGINE CONDITION STATE
+  if (busData.stateOfUseEngine) {
+    const engineKey = busData.stateOfUseEngine.toLowerCase();
+    const engineMultiplier = Object.entries(ENGINE_STATE_MULTIPLIERS)
+      .find(([key]) => engineKey.includes(key))?.[1] || 1.0;
+    
+    if (engineMultiplier !== 1.0) {
+      currentPrice *= engineMultiplier;
+      factors.push({
+        name: 'Engine Condition',
+        impact: engineMultiplier > 1 ? 'positive' : 'negative',
+        weight: 0.06,
+        description: `Engine state: ${busData.stateOfUseEngine}`
+      });
+    }
+  }
+  
+  // 12. CONDITION RATING (1-10)
+  const conditionMultiplier = 0.5 + ((busData.conditionRating || 7) / 10) * 0.5;
   currentPrice *= conditionMultiplier;
   
   factors.push({
-    name: 'Condition',
-    impact: busData.conditionRating >= 7 ? 'positive' : busData.conditionRating >= 4 ? 'neutral' : 'negative',
-    weight: 0.10,
-    description: `Rated ${busData.conditionRating}/10`
+    name: 'Condition Rating',
+    impact: (busData.conditionRating || 7) >= 7 ? 'positive' : (busData.conditionRating || 7) >= 4 ? 'neutral' : 'negative',
+    weight: 0.08,
+    description: `Rated ${busData.conditionRating || 7}/10`
   });
   
-  // 7. SERVICE HISTORY
+  // 13. SERVICE HISTORY
   const serviceHistoryMultiplier = {
     'full': 1.1,
     'partial': 1.0,
@@ -448,7 +698,19 @@ export function calculateReservePrice(
     description: `${busData.serviceHistoryType.charAt(0).toUpperCase() + busData.serviceHistoryType.slice(1)} documentation`
   });
   
-  // 8. AUCTION HISTORY ADJUSTMENT
+  // 14. FEATURE SCORE (Tie-breakers)
+  const { score: featureBonus, count: featureCount, features } = calculateFeatureScore(busData);
+  if (featureBonus > 0) {
+    currentPrice *= (1 + featureBonus);
+    factors.push({
+      name: 'Premium Features',
+      impact: 'positive',
+      weight: featureBonus,
+      description: `${featureCount} features: ${features.join(', ')} (+${(featureBonus * 100).toFixed(1)}%)`
+    });
+  }
+  
+  // 15. AUCTION HISTORY ADJUSTMENT
   let failedAuctionDiscount = 1.0;
   let lastListingPrice: number | undefined;
   
@@ -457,7 +719,6 @@ export function calculateReservePrice(
     
     if (failedAuctions.length >= 2) {
       failedAuctionDiscount = FAILED_AUCTION_DISCOUNT;
-      // Get last listing price for reference
       const sortedHistory = [...auctionHistory].sort((a, b) => 
         new Date(b.auctionDate).getTime() - new Date(a.auctionDate).getTime()
       );
@@ -473,7 +734,7 @@ export function calculateReservePrice(
   }
   currentPrice *= failedAuctionDiscount;
   
-  // 9. SELLER URGENCY
+  // 16. SELLER URGENCY
   const urgencyDiscount = 1 - (sellerPersona.urgencyScore / 100);
   currentPrice *= urgencyDiscount;
   
@@ -497,7 +758,7 @@ export function calculateReservePrice(
   // Round to nearest 500
   const reservePrice = Math.round(currentPrice / 500) * 500;
   
-  // Calculate starting price (80% of reserve for active assets)
+  // Calculate starting price (80% of reserve, adjusted by urgency)
   const startingPricePercent = 0.80 - (sellerPersona.urgencyScore / 100) * 0.10;
   const startingPrice = Math.round((reservePrice * startingPricePercent) / 500) * 500;
   
@@ -513,7 +774,7 @@ export function calculateReservePrice(
   // Calculate confidence score
   const confidenceScore = Math.min(0.95, 0.6 + 
     (busData.serviceHistoryType === 'full' ? 0.15 : 0) +
-    (busData.conditionRating >= 7 ? 0.1 : 0) +
+    ((busData.conditionRating || 7) >= 7 ? 0.1 : 0) +
     (age <= 10 ? 0.1 : 0) +
     (!mileageUnknown ? 0.05 : 0)
   );
@@ -534,7 +795,7 @@ export function calculateReservePrice(
     recommendedStartingPrice: startingPrice,
     recommendedBuyItNowPrice: buyItNowPrice,
     startingPricePercent,
-    recommendedPrice: reservePrice, // deprecated, for backward compatibility
+    recommendedPrice: reservePrice, // deprecated
     priceRange,
     confidenceScore,
     reasoning,
@@ -571,11 +832,12 @@ function buildReasoning(
     `we recommend a reserve price of €${reservePrice.toLocaleString()}, ` +
     `starting bid of €${startingPrice.toLocaleString()}, and Buy It Now of €${buyItNowPrice.toLocaleString()}. `;
   
-  if (busData.euroNorm) {
-    reasoning += `${busData.euroNorm} emission standard. `;
+  const normalizedEuro = normalizeEuroNorm(busData.euroNorm);
+  if (normalizedEuro) {
+    reasoning += `${normalizedEuro} emission standard. `;
   }
   
-  reasoning += `The vehicle is ${age.toFixed(0)} years old with condition rating ${busData.conditionRating}/10 ` +
+  reasoning += `The vehicle is ${age.toFixed(0)} years old with condition rating ${busData.conditionRating || 7}/10 ` +
     `and ${busData.serviceHistoryType} service history. `;
   
   if (positiveFactors.length > 0) {
@@ -605,11 +867,8 @@ export function validateBusData(busData: Partial<BusData>): { valid: boolean; er
   if (busData.mileage === undefined || busData.mileage < 0) {
     errors.push('Valid mileage is required');
   }
-  if (!busData.conditionRating || busData.conditionRating < 1 || busData.conditionRating > 10) {
+  if (busData.conditionRating && (busData.conditionRating < 1 || busData.conditionRating > 10)) {
     errors.push('Condition rating must be between 1 and 10');
-  }
-  if (!busData.serviceHistoryType) {
-    errors.push('Service history type is required');
   }
   
   return { valid: errors.length === 0, errors };
@@ -639,7 +898,7 @@ export function recommendBundleStrategy(buses: BusData[]): {
     groups.push({
       category: 'scrap',
       buses: scrapBuses,
-      recommendedBundleSize: 1 // Sell individually if < 10
+      recommendedBundleSize: 1
     });
   }
   

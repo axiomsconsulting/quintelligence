@@ -6,14 +6,26 @@
  */
 
 export {
+  // Main valuation function
   calculateReservePrice,
+  
+  // Score & comparison functions
   calculateReasonablenessScore,
   findComps,
+  
+  // Validation & utility functions
   validateBusData,
   cleanMileage,
   calculateBusAge,
   categorizeAsset,
   recommendBundleStrategy,
+  
+  // New utility functions for ML/data processing
+  parseBoolean,
+  calculateHP,
+  calculateFeatureScore,
+  
+  // Types
   type BusData,
   type SellerPersona,
   type BuyerPersona,
