@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -8,9 +9,11 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { LineChart, Users, Target, HelpCircle, TrendingUp, TrendingDown, Minus, Loader2, RotateCcw, Package } from "lucide-react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LineChart, Users, Target, HelpCircle, TrendingUp, TrendingDown, Minus, Loader2, RotateCcw, Package, Columns } from "lucide-react";
 import { BusSelector } from "@/components/valuation/BusSelector";
 import { ScenarioComparison } from "@/components/valuation/ScenarioComparison";
+import { MultiScenarioComparison, type ScenarioConfig } from "@/components/valuation/MultiScenarioComparison";
 import { 
   calculateReservePrice, 
   type BusData, 
@@ -52,12 +55,28 @@ const DEFAULT_SCENARIO: ScenarioState = {
   shippingSensitivity: "medium",
 };
 
+// Preset scenarios for multi-comparison
+const PRESET_SCENARIOS: Omit<ScenarioConfig, "id">[] = [
+  { name: "Quick Sale (EU)", urgencyScore: 8, targetMarket: "local-eu", storageCostPerDay: 25, maxBudget: 80000, shippingSensitivity: "low" },
+  { name: "Standard (EU)", urgencyScore: 5, targetMarket: "local-eu", storageCostPerDay: 15, maxBudget: 100000, shippingSensitivity: "medium" },
+  { name: "Africa Export", urgencyScore: 4, targetMarket: "export-africa", storageCostPerDay: 10, maxBudget: 60000, shippingSensitivity: "high" },
+  { name: "Asia Export", urgencyScore: 3, targetMarket: "export-asia", storageCostPerDay: 10, maxBudget: 70000, shippingSensitivity: "high" },
+];
+
 export default function ScenarioAnalysis() {
+  const [searchParams] = useSearchParams();
+  const preselectedBusId = searchParams.get("busId");
+  
   const [selectedBus, setSelectedBus] = useState<BusRecord | null>(null);
   const [scenario, setScenario] = useState<ScenarioState>(DEFAULT_SCENARIO);
   const [isCalculating, setIsCalculating] = useState(false);
   const [baseResult, setBaseResult] = useState<ValuationResult | null>(null);
   const [scenarioResult, setScenarioResult] = useState<ValuationResult | null>(null);
+  const [activeTab, setActiveTab] = useState<"single" | "multi">("single");
+  
+  // Multi-scenario state
+  const [multiScenarios, setMultiScenarios] = useState<Array<{ config: ScenarioConfig; result: ValuationResult | null }>>([]);
+
 
   // Calculate valuation when bus or scenario changes
   useEffect(() => {
@@ -120,6 +139,67 @@ export default function ScenarioAnalysis() {
     return () => clearTimeout(timer);
   }, [selectedBus, scenario]);
 
+  // Calculate multi-scenario results when bus or scenarios change
+  useEffect(() => {
+    if (!selectedBus || multiScenarios.length === 0) return;
+
+    const busData: BusData = {
+      id: selectedBus.id,
+      make: selectedBus.make,
+      model: selectedBus.model,
+      year: selectedBus.year,
+      mileage: selectedBus.mileage,
+      vin: selectedBus.vin || undefined,
+      serviceHistoryType: (selectedBus.service_history_type as "full" | "partial" | "none") || "partial",
+      conditionRating: selectedBus.condition_rating || 7,
+      euroNorm: selectedBus.euro_norm || undefined,
+      height: selectedBus.height || undefined,
+      kw: selectedBus.kw || undefined,
+      scrapFlg: selectedBus.scrap_flg || false,
+      brand: selectedBus.brand || selectedBus.make,
+    };
+
+    const updatedScenarios = multiScenarios.map((slot) => {
+      const seller: SellerPersona = {
+        orgName: "Multi-Scenario",
+        urgencyScore: slot.config.urgencyScore,
+        storageCostPerDay: slot.config.storageCostPerDay,
+      };
+      const buyer: BuyerPersona = {
+        region: TARGET_MARKET_LABELS[slot.config.targetMarket],
+        maxBudget: slot.config.maxBudget,
+        shippingSensitivity: slot.config.shippingSensitivity,
+      };
+      const result = calculateReservePrice(busData, seller, buyer);
+      return { ...slot, result };
+    });
+
+    setMultiScenarios(updatedScenarios);
+  }, [selectedBus, multiScenarios.map((s) => JSON.stringify(s.config)).join(",")]);
+
+  // Initialize with preset scenarios when switching to multi mode
+  const initializeMultiScenarios = () => {
+    const scenarios = PRESET_SCENARIOS.slice(0, 2).map((preset, idx) => ({
+      config: { ...preset, id: `scenario-${idx}-${Date.now()}` },
+      result: null as ValuationResult | null,
+    }));
+    setMultiScenarios(scenarios);
+  };
+
+  const addScenario = () => {
+    if (multiScenarios.length >= 4) return;
+    const nextPreset = PRESET_SCENARIOS[multiScenarios.length] || PRESET_SCENARIOS[0];
+    const newScenario = {
+      config: { ...nextPreset, id: `scenario-${multiScenarios.length}-${Date.now()}` },
+      result: null as ValuationResult | null,
+    };
+    setMultiScenarios([...multiScenarios, newScenario]);
+  };
+
+  const removeScenario = (id: string) => {
+    setMultiScenarios(multiScenarios.filter((s) => s.config.id !== id));
+  };
+
   const handleReset = () => {
     setScenario(DEFAULT_SCENARIO);
   };
@@ -160,12 +240,30 @@ export default function ScenarioAnalysis() {
         <CardContent>
           <BusSelector 
             onSelect={setSelectedBus} 
-            selectedBusId={selectedBus?.id} 
+            selectedBusId={selectedBus?.id || preselectedBusId || undefined} 
           />
         </CardContent>
       </Card>
 
       {selectedBus && (
+        <Tabs value={activeTab} onValueChange={(v) => {
+          setActiveTab(v as "single" | "multi");
+          if (v === "multi" && multiScenarios.length === 0) {
+            initializeMultiScenarios();
+          }
+        }}>
+          <TabsList className="mb-6">
+            <TabsTrigger value="single" className="gap-2">
+              <Target className="w-4 h-4" />
+              Single Scenario
+            </TabsTrigger>
+            <TabsTrigger value="multi" className="gap-2">
+              <Columns className="w-4 h-4" />
+              Multi-Comparison
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="single">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Left: Scenario Controls */}
           <div className="space-y-6">
@@ -406,6 +504,17 @@ export default function ScenarioAnalysis() {
             )}
           </div>
         </div>
+          </TabsContent>
+
+          <TabsContent value="multi">
+            <MultiScenarioComparison
+              scenarios={multiScenarios}
+              onAddScenario={addScenario}
+              onRemoveScenario={removeScenario}
+              maxScenarios={4}
+            />
+          </TabsContent>
+        </Tabs>
       )}
 
       {/* Help Text */}

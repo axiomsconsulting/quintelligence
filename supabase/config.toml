@@ -1,1 +1,4 @@
 project_id = "pxptwiyivqebqpkrakvw"
+
+[functions.ai-valuation-enhance]
+verify_jwt = false

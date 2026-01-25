@@ -1,16 +1,20 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import {
   Database,
   Sparkles,
   Zap,
   Filter,
   Info,
+  Eye,
 } from 'lucide-react';
+import { MLRelevantRowsPreview } from './MLRelevantRowsPreview';
+import { PriceApportionmentIndicator, hasBundledRows, getBundleStats } from './PriceApportionmentIndicator';
 
 export type ImportRowOption = 'all' | '100' | '1000' | 'ml-relevant';
 
@@ -26,6 +30,15 @@ interface ImportOptionsSelectorProps {
   importType: 'historical' | 'training';
 }
 
+export function ImportOptionsSelector({
+  data,
+  headers,
+  selectedOption,
+  onOptionChange,
+  importType,
+}: ImportOptionsSelectorProps) {
+  const [showMLPreview, setShowMLPreview] = useState(false);
+
 // ML-important attributes for bus valuations
 const ML_IMPORTANT_FIELDS = [
   'euro_norm', 'euroNorm', 'EuroNorm',
@@ -38,16 +51,54 @@ const ML_IMPORTANT_FIELDS = [
   'price', 'Price', 'gmv', 'total_price', 'actual_price',
 ];
 
-export function ImportOptionsSelector({
-  data,
-  headers,
-  selectedOption,
-  onOptionChange,
-  importType,
-}: ImportOptionsSelectorProps) {
   // Analyze data for ML-relevant rows
   const mlAnalysis = useMemo(() => {
     if (data.length === 0) return { relevantCount: 0, relevantRows: [] as number[] };
+
+    const relevantRows: number[] = [];
+    
+    data.forEach((row, index) => {
+      let score = 0;
+      
+      // Check for ML-important fields with actual values
+      ML_IMPORTANT_FIELDS.forEach(field => {
+        const value = row[field];
+        if (value && value.trim() && value !== '0' && value !== 'null' && value !== 'undefined') {
+          score++;
+        }
+      });
+
+      // Has VIN for history lookup
+      const hasVin = row.vin || row.VIN || row.Vin;
+      if (hasVin && hasVin.length >= 10) score += 2;
+
+      // Has price data
+      const hasPrice = row.price || row.Price || row.gmv || row.total_price || row.actual_price;
+      if (hasPrice) {
+        const numPrice = parseFloat(String(hasPrice).replace(/[^\d.]/g, ''));
+        if (numPrice > 0 && numPrice < 500000) score += 3;
+      }
+
+      // Has Euro norm
+      const euroNorm = row.euro_norm || row.euroNorm || row.EuroNorm;
+      if (euroNorm) score += 2;
+
+      // Has condition data
+      const hasCondition = row.condition_rating || row.conditionRating || row.vehicle_condition;
+      if (hasCondition) score += 2;
+
+      // Score threshold: at least 5 points to be "ML-relevant"
+      if (score >= 5) {
+        relevantRows.push(index);
+      }
+    });
+
+    return { relevantCount: relevantRows.length, relevantRows };
+  }, [data]);
+
+  // Check for bundled lot sales
+  const bundleStats = useMemo(() => getBundleStats(data), [data]);
+  const hasBundles = bundleStats.bundledRows > 0;
 
     const relevantRows: number[] = [];
     
@@ -125,6 +176,11 @@ export function ImportOptionsSelector({
     },
   ];
 
+  // Show preview for ML-relevant selection
+  if (showMLPreview) {
+    return <MLRelevantRowsPreview data={data} onClose={() => setShowMLPreview(false)} />;
+  }
+
   return (
     <Card>
       <CardHeader>
@@ -137,6 +193,20 @@ export function ImportOptionsSelector({
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        {/* Bundle Warning */}
+        {hasBundles && (
+          <Alert>
+            <Info className="w-4 h-4" />
+            <AlertDescription className="flex items-center gap-2">
+              <span>
+                {bundleStats.bundledRows} rows contain bundled lot sales (avg {bundleStats.avgBundleSize} assets/bundle).
+              </span>
+              <Badge variant="secondary" className="bg-amber-500/10 text-amber-600">
+                Per-unit prices are derived estimates
+              </Badge>
+            </AlertDescription>
+          </Alert>
+        )}
         <RadioGroup
           value={selectedOption}
           onValueChange={(v) => onOptionChange(v as ImportRowOption)}
@@ -181,18 +251,28 @@ export function ImportOptionsSelector({
         </RadioGroup>
 
         {selectedOption === 'ml-relevant' && mlAnalysis.relevantCount > 0 && (
-          <Alert>
-            <Info className="w-4 h-4" />
-            <AlertDescription>
-              {mlAnalysis.relevantCount.toLocaleString()} rows have sufficient ML-relevant data 
-              (VIN, price, Euro norm, condition, etc.) for meaningful model training.
-              {data.length - mlAnalysis.relevantCount > 0 && (
-                <span className="text-muted-foreground">
-                  {' '}({(data.length - mlAnalysis.relevantCount).toLocaleString()} rows will be skipped due to missing key attributes)
-                </span>
-              )}
-            </AlertDescription>
-          </Alert>
+          <div className="space-y-3">
+            <Alert>
+              <Info className="w-4 h-4" />
+              <AlertDescription>
+                {mlAnalysis.relevantCount.toLocaleString()} rows have sufficient ML-relevant data 
+                (VIN, price, Euro norm, condition, etc.) for meaningful model training.
+                {data.length - mlAnalysis.relevantCount > 0 && (
+                  <span className="text-muted-foreground">
+                    {' '}({(data.length - mlAnalysis.relevantCount).toLocaleString()} rows will be skipped due to missing key attributes)
+                  </span>
+                )}
+              </AlertDescription>
+            </Alert>
+            <Button 
+              variant="outline" 
+              onClick={() => setShowMLPreview(true)}
+              className="w-full gap-2"
+            >
+              <Eye className="w-4 h-4" />
+              Preview Which Rows Will Be Filtered
+            </Button>
+          </div>
         )}
 
         {selectedOption === 'ml-relevant' && mlAnalysis.relevantCount === 0 && (
