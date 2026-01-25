@@ -30,15 +30,6 @@ interface ImportOptionsSelectorProps {
   importType: 'historical' | 'training';
 }
 
-export function ImportOptionsSelector({
-  data,
-  headers,
-  selectedOption,
-  onOptionChange,
-  importType,
-}: ImportOptionsSelectorProps) {
-  const [showMLPreview, setShowMLPreview] = useState(false);
-
 // ML-important attributes for bus valuations
 const ML_IMPORTANT_FIELDS = [
   'euro_norm', 'euroNorm', 'EuroNorm',
@@ -50,6 +41,15 @@ const ML_IMPORTANT_FIELDS = [
   'vin', 'VIN', 'Vin',
   'price', 'Price', 'gmv', 'total_price', 'actual_price',
 ];
+
+export function ImportOptionsSelector({
+  data,
+  headers,
+  selectedOption,
+  onOptionChange,
+  importType,
+}: ImportOptionsSelectorProps) {
+  const [showMLPreview, setShowMLPreview] = useState(false);
 
   // Analyze data for ML-relevant rows
   const mlAnalysis = useMemo(() => {
@@ -100,46 +100,6 @@ const ML_IMPORTANT_FIELDS = [
   const bundleStats = useMemo(() => getBundleStats(data), [data]);
   const hasBundles = bundleStats.bundledRows > 0;
 
-    const relevantRows: number[] = [];
-    
-    data.forEach((row, index) => {
-      let score = 0;
-      
-      // Check for ML-important fields with actual values
-      ML_IMPORTANT_FIELDS.forEach(field => {
-        const value = row[field];
-        if (value && value.trim() && value !== '0' && value !== 'null' && value !== 'undefined') {
-          score++;
-        }
-      });
-
-      // Has VIN for history lookup
-      const hasVin = row.vin || row.VIN || row.Vin;
-      if (hasVin && hasVin.length >= 10) score += 2;
-
-      // Has price data
-      const hasPrice = row.price || row.Price || row.gmv || row.total_price || row.actual_price;
-      if (hasPrice) {
-        const numPrice = parseFloat(String(hasPrice).replace(/[^\d.]/g, ''));
-        if (numPrice > 0 && numPrice < 500000) score += 3;
-      }
-
-      // Has Euro norm
-      const euroNorm = row.euro_norm || row.euroNorm || row.EuroNorm;
-      if (euroNorm) score += 2;
-
-      // Has condition data
-      const hasCondition = row.condition_rating || row.conditionRating || row.vehicle_condition;
-      if (hasCondition) score += 2;
-
-      // Score threshold: at least 5 points to be "ML-relevant"
-      if (score >= 5) {
-        relevantRows.push(index);
-      }
-    });
-
-    return { relevantCount: relevantRows.length, relevantRows };
-  }, [data]);
 
   const options = [
     {
