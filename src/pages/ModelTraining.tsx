@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { 
@@ -16,7 +16,8 @@ import {
   History,
   Zap,
   Settings2,
-  Upload
+  Upload,
+  Filter
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -56,6 +57,8 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 import { BulkTrainingUpload } from "@/components/training/BulkTrainingUpload";
+import { DataQualityFilter } from "@/components/training/DataQualityFilter";
+import { validateDataset, type TrainingDataRecord } from "@/lib/data-quality/validator";
 
 export default function ModelTraining() {
   const queryClient = useQueryClient();
@@ -199,6 +202,19 @@ export default function ModelTraining() {
     manual_adjustment: trainingData?.filter(d => d.data_type === 'manual_adjustment').length || 0,
   };
 
+  // Calculate ML readiness stats
+  const dataQualityStats = useMemo(() => {
+    if (!trainingData || trainingData.length === 0) {
+      return { mlReady: 0, badData: 0, totalRecords: 0 };
+    }
+    const result = validateDataset(trainingData as TrainingDataRecord[]);
+    return {
+      mlReady: result.mlReadyCount,
+      badData: result.totalRecords - result.mlReadyCount,
+      totalRecords: result.totalRecords,
+    };
+  }, [trainingData]);
+
   return (
     <div className="animate-fade-in">
       <header className="page-header">
@@ -265,10 +281,17 @@ export default function ModelTraining() {
             <span className="text-sm text-muted-foreground">Training Data</span>
           </div>
           <p className="text-2xl font-bold font-mono">
-            {trainingData?.length || 0}
+            {dataQualityStats.mlReady}
+            <span className="text-sm font-normal text-muted-foreground ml-1">
+              / {dataQualityStats.totalRecords}
+            </span>
           </p>
           <p className="text-sm text-muted-foreground mt-1">
-            data points available
+            {dataQualityStats.badData > 0 ? (
+              <span className="text-destructive">{dataQualityStats.badData} excluded (bad data)</span>
+            ) : (
+              'ML-ready data points'
+            )}
           </p>
         </div>
       </div>
@@ -361,6 +384,10 @@ export default function ModelTraining() {
         <TabsList>
           <TabsTrigger value="versions">Model Versions</TabsTrigger>
           <TabsTrigger value="data">Training Data</TabsTrigger>
+          <TabsTrigger value="quality" className="gap-2">
+            <Filter className="w-4 h-4" />
+            Data Quality
+          </TabsTrigger>
           <TabsTrigger value="bulk-upload" className="gap-2">
             <Upload className="w-4 h-4" />
             Bulk Upload
@@ -531,6 +558,61 @@ export default function ModelTraining() {
                 <Database className="w-12 h-12 mx-auto mb-3 opacity-50" />
                 <p>No training data yet</p>
                 <p className="text-sm">Add sale outcomes, comparables, or manual adjustments</p>
+              </div>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* Data Quality Tab */}
+        <TabsContent value="quality">
+          <div className="stat-card">
+            <div className="flex items-center gap-3 mb-6">
+              <div className="p-2 rounded-lg bg-primary/10">
+                <Filter className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <h2 className="text-lg font-semibold">Data Quality & Filtering</h2>
+                <p className="text-sm text-muted-foreground">
+                  View data quality issues, filter out bad data from ML training, and review system-suggested corrections
+                </p>
+              </div>
+            </div>
+
+            {dataLoading ? (
+              <div className="flex items-center justify-center py-12">
+                <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+              </div>
+            ) : trainingData && trainingData.length > 0 ? (
+              <DataQualityFilter 
+                data={trainingData as TrainingDataRecord[]}
+                showImputations={true}
+                onApplyImputations={async (recordId, imputations) => {
+                  try {
+                    const updates: Record<string, unknown> = {};
+                    imputations.forEach(imp => {
+                      updates[imp.field] = imp.suggestedValue;
+                    });
+                    
+                    const { error } = await supabase
+                      .from('training_data')
+                      .update(updates)
+                      .eq('id', recordId);
+                    
+                    if (error) throw error;
+                    
+                    queryClient.invalidateQueries({ queryKey: ['training-data'] });
+                    toast.success('Data corrections applied successfully');
+                  } catch (error) {
+                    console.error('Error applying imputations:', error);
+                    toast.error('Failed to apply corrections');
+                  }
+                }}
+              />
+            ) : (
+              <div className="text-center py-12 text-muted-foreground">
+                <Database className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                <p>No training data to analyze</p>
+                <p className="text-sm">Import data first to see quality analysis</p>
               </div>
             )}
           </div>
