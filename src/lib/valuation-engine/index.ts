@@ -13,6 +13,10 @@ export {
   calculateReasonablenessScore,
   findComps,
   
+  // Temporal bias functions (for ML training)
+  calculateTemporalWeight,
+  applyTemporalWeighting,
+  
   // Validation & utility functions
   validateBusData,
   cleanMileage,
