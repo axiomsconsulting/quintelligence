@@ -13,6 +13,7 @@ import ListMyBus from "./pages/ListMyBus";
 import Settings from "./pages/Settings";
 import ValuationDetail from "./pages/ValuationDetail";
 import ModelTraining from "./pages/ModelTraining";
+import MLDashboard from "./pages/MLDashboard";
 import UserManagement from "./pages/UserManagement";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
@@ -46,6 +47,7 @@ const App = () => (
             <Route element={<ProtectedRoute requireAdmin />}>
               <Route element={<MainLayout />}>
                 <Route path="/model-training" element={<ModelTraining />} />
+                <Route path="/ml-dashboard" element={<MLDashboard />} />
                 <Route path="/user-management" element={<UserManagement />} />
               </Route>
             </Route>

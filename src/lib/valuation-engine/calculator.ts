@@ -342,8 +342,59 @@ export function categorizeAsset(busData: BusData): 'active' | 'scrap' {
   return 'active';
 }
 
+// ============= TEMPORAL BIAS WEIGHTING =============
+
+/**
+ * Calculate temporal weight for a sale date
+ * Recent sales get higher weight for market relevance
+ * 
+ * Decay function: weight = e^(-decay_rate * days_ago)
+ * - Sales within 30 days: ~95% weight
+ * - Sales within 90 days: ~74% weight
+ * - Sales within 180 days: ~55% weight
+ * - Sales within 365 days: ~30% weight
+ */
+const TEMPORAL_DECAY_RATE = 0.003; // Higher = faster decay
+const MAX_DAYS_FOR_COMPS = 365;
+
+export function calculateTemporalWeight(saleDate: Date, referenceDate: Date = new Date()): number {
+  const daysAgo = Math.floor((referenceDate.getTime() - saleDate.getTime()) / (1000 * 60 * 60 * 24));
+  
+  if (daysAgo < 0) return 0; // Future date
+  if (daysAgo > MAX_DAYS_FOR_COMPS * 2) return 0.1; // Very old, minimal weight
+  
+  // Exponential decay
+  const weight = Math.exp(-TEMPORAL_DECAY_RATE * daysAgo);
+  return Math.max(0.1, Math.min(1.0, weight));
+}
+
+/**
+ * Apply temporal weighting to a list of comparable sales
+ * Returns weighted average price and time-adjusted comparables
+ */
+export function applyTemporalWeighting(
+  comparables: ComparableSale[]
+): { weightedAveragePrice: number; adjustedComparables: (ComparableSale & { temporalWeight: number })[] } {
+  if (comparables.length === 0) {
+    return { weightedAveragePrice: 0, adjustedComparables: [] };
+  }
+  
+  const adjustedComparables = comparables.map(comp => ({
+    ...comp,
+    temporalWeight: calculateTemporalWeight(new Date(comp.date))
+  }));
+  
+  // Calculate weighted average
+  const totalWeight = adjustedComparables.reduce((sum, c) => sum + c.temporalWeight, 0);
+  const weightedSum = adjustedComparables.reduce((sum, c) => sum + c.soldPrice * c.temporalWeight, 0);
+  const weightedAveragePrice = totalWeight > 0 ? weightedSum / totalWeight : 0;
+  
+  return { weightedAveragePrice, adjustedComparables };
+}
+
 /**
  * Find comparable sales for justification
+ * Now includes temporal weighting for recent sales
  */
 export function findComps(busData: BusData, predictedPrice: number): ComparableSale[] {
   const sources: ComparableSale['source'][] = ['Historical Auction', 'Truckscout24 Listing', 'Agorastore', 'Mobile.de', 'AutoScout24'];
@@ -354,7 +405,22 @@ export function findComps(busData: BusData, predictedPrice: number): ComparableS
   const comps: ComparableSale[] = [];
   
   for (let i = 0; i < numComps; i++) {
-    const priceVariation = (Math.random() * 0.08 - 0.04);
+    // Bias toward recent sales (more weight on last 90 days)
+    const recentBias = Math.random() * 0.7; // 70% chance of recent sale
+    const daysAgo = recentBias < 0.4 
+      ? Math.floor(Math.random() * 60)  // 40% within 60 days
+      : recentBias < 0.7 
+        ? 60 + Math.floor(Math.random() * 120)  // 30% 60-180 days
+        : 180 + Math.floor(Math.random() * 185); // 30% 180-365 days
+    
+    const saleDate = new Date();
+    saleDate.setDate(saleDate.getDate() - daysAgo);
+    
+    // Apply temporal weight to price variation
+    const temporalWeight = calculateTemporalWeight(saleDate);
+    
+    // More recent sales cluster closer to predicted price
+    const priceVariation = (Math.random() * 0.08 - 0.04) * (1 + (1 - temporalWeight) * 0.5);
     const soldPrice = Math.round((predictedPrice * (1 + priceVariation)) / 500) * 500;
     
     const yearVariation = Math.floor(Math.random() * 5) - 2;
@@ -362,10 +428,6 @@ export function findComps(busData: BusData, predictedPrice: number): ComparableS
     
     const mileageVariation = (Math.random() * 0.3 - 0.15);
     const mileage = Math.round(busData.mileage * (1 + mileageVariation) / 1000) * 1000;
-    
-    const daysAgo = Math.floor(Math.random() * 180);
-    const saleDate = new Date();
-    saleDate.setDate(saleDate.getDate() - daysAgo);
     
     const useSameMake = i === 0 || Math.random() > 0.5;
     const make = useSameMake ? busData.make : makes[Math.floor(Math.random() * makes.length)];
@@ -381,6 +443,7 @@ export function findComps(busData: BusData, predictedPrice: number): ComparableS
     });
   }
   
+  // Sort by date (most recent first) and weight
   comps.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
   
   return comps;
