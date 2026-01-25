@@ -17,7 +17,8 @@ import {
   Zap,
   Settings2,
   Upload,
-  Filter
+  Filter,
+  Sparkles
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -58,12 +59,14 @@ import {
 } from "@/components/ui/tabs";
 import { BulkTrainingUpload } from "@/components/training/BulkTrainingUpload";
 import { DataQualityFilter } from "@/components/training/DataQualityFilter";
-import { validateDataset, type TrainingDataRecord } from "@/lib/data-quality/validator";
+import { BulkApplyCorrectionsDialog } from "@/components/training/BulkApplyCorrectionsDialog";
+import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } from "@/lib/data-quality/validator";
 
 export default function ModelTraining() {
   const queryClient = useQueryClient();
   const [isTraining, setIsTraining] = useState(false);
   const [addDataDialogOpen, setAddDataDialogOpen] = useState(false);
+  const [bulkCorrectionsOpen, setBulkCorrectionsOpen] = useState(false);
   const [trainingInsights, setTrainingInsights] = useState<string[]>([]);
   const [newTrainingData, setNewTrainingData] = useState({
     data_type: 'sale_outcome' as 'sale_outcome' | 'comparable' | 'manual_adjustment',
@@ -202,18 +205,54 @@ export default function ModelTraining() {
     manual_adjustment: trainingData?.filter(d => d.data_type === 'manual_adjustment').length || 0,
   };
 
-  // Calculate ML readiness stats
-  const dataQualityStats = useMemo(() => {
+  // Calculate ML readiness stats and records with imputations
+  const { dataQualityStats, recordsWithImputations } = useMemo(() => {
     if (!trainingData || trainingData.length === 0) {
-      return { mlReady: 0, badData: 0, totalRecords: 0 };
+      return { 
+        dataQualityStats: { mlReady: 0, badData: 0, totalRecords: 0 },
+        recordsWithImputations: []
+      };
     }
     const result = validateDataset(trainingData as TrainingDataRecord[]);
+    
+    // Get records that have imputation suggestions
+    const withImputations = result.records
+      .filter(r => r.validation.imputations.length > 0)
+      .map(r => ({
+        record: r.record,
+        imputations: r.validation.imputations
+      }));
+    
     return {
-      mlReady: result.mlReadyCount,
-      badData: result.totalRecords - result.mlReadyCount,
-      totalRecords: result.totalRecords,
+      dataQualityStats: {
+        mlReady: result.mlReadyCount,
+        badData: result.totalRecords - result.mlReadyCount,
+        totalRecords: result.totalRecords,
+      },
+      recordsWithImputations: withImputations
     };
   }, [trainingData]);
+
+  // Handler for bulk applying corrections
+  const handleBulkApplyCorrections = async (
+    updates: Array<{ recordId: string; imputations: ImputationSuggestion[] }>
+  ) => {
+    for (const update of updates) {
+      const updateData: Record<string, unknown> = {};
+      update.imputations.forEach(imp => {
+        updateData[imp.field] = imp.suggestedValue;
+      });
+      
+      const { error } = await supabase
+        .from('training_data')
+        .update(updateData)
+        .eq('id', update.recordId);
+      
+      if (error) throw error;
+    }
+    
+    queryClient.invalidateQueries({ queryKey: ['training-data'] });
+  };
 
   return (
     <div className="animate-fade-in">
@@ -566,16 +605,32 @@ export default function ModelTraining() {
         {/* Data Quality Tab */}
         <TabsContent value="quality">
           <div className="stat-card">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <Filter className="w-5 h-5 text-primary" />
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <Filter className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Data Quality & Filtering</h2>
+                  <p className="text-sm text-muted-foreground">
+                    View data quality issues, filter out bad data from ML training, and review system-suggested corrections
+                  </p>
+                </div>
               </div>
-              <div>
-                <h2 className="text-lg font-semibold">Data Quality & Filtering</h2>
-                <p className="text-sm text-muted-foreground">
-                  View data quality issues, filter out bad data from ML training, and review system-suggested corrections
-                </p>
-              </div>
+              
+              {recordsWithImputations.length > 0 && (
+                <Button 
+                  onClick={() => setBulkCorrectionsOpen(true)}
+                  className="gap-2"
+                  variant="outline"
+                >
+                  <Sparkles className="w-4 h-4" />
+                  Bulk Apply Corrections
+                  <Badge variant="secondary" className="ml-1">
+                    {recordsWithImputations.length}
+                  </Badge>
+                </Button>
+              )}
             </div>
 
             {dataLoading ? (
@@ -833,6 +888,14 @@ export default function ModelTraining() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Bulk Apply Corrections Dialog */}
+      <BulkApplyCorrectionsDialog
+        open={bulkCorrectionsOpen}
+        onOpenChange={setBulkCorrectionsOpen}
+        recordsWithImputations={recordsWithImputations}
+        onApply={handleBulkApplyCorrections}
+      />
     </div>
   );
 }

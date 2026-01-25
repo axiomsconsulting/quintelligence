@@ -197,6 +197,41 @@ export type Database = {
         }
         Relationships: []
       }
+      firecrawl_usage: {
+        Row: {
+          created_at: string
+          id: string
+          job_id: string | null
+          pages_scraped: number
+          source_site: string | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          job_id?: string | null
+          pages_scraped?: number
+          source_site?: string | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          job_id?: string | null
+          pages_scraped?: number
+          source_site?: string | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "firecrawl_usage_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "scrape_jobs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       import_history: {
         Row: {
           created_at: string
