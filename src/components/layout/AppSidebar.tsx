@@ -11,7 +11,9 @@ import {
   LogOut,
   Users,
   ListPlus,
-  BarChart3
+  BarChart3,
+  FileText,
+  BookOpen
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -28,7 +30,8 @@ const navItems: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
   { title: "New Valuation", url: "/valuation", icon: Plus },
   { title: "List My Bus", url: "/list-my-bus", icon: ListPlus },
-  { title: "Bulk Upload / API", url: "/bulk-upload", icon: Upload },
+  { title: "Import Data", url: "/import", icon: Upload },
+  { title: "Reason Codes Wiki", url: "/reason-codes", icon: BookOpen },
   { title: "Model Training", url: "/model-training", icon: Brain, adminOnly: true },
   { title: "ML Dashboard", url: "/ml-dashboard", icon: BarChart3, adminOnly: true },
   { title: "User Management", url: "/user-management", icon: Users, adminOnly: true },
