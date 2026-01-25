@@ -1,7 +1,6 @@
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { 
   LayoutDashboard, 
-  Plus, 
   Upload, 
   Settings, 
   ChevronLeft,
@@ -13,8 +12,8 @@ import {
   ListPlus,
   BarChart3,
   Code,
-  FileText,
-  BookOpen
+  BookOpen,
+  LineChart
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -29,8 +28,8 @@ interface NavItem {
 
 const navItems: NavItem[] = [
   { title: "Dashboard", url: "/", icon: LayoutDashboard },
-  { title: "New Valuation", url: "/valuation", icon: Plus },
   { title: "List My Bus", url: "/list-my-bus", icon: ListPlus },
+  { title: "Scenario Analysis", url: "/scenario-analysis", icon: LineChart },
   { title: "Import Data", url: "/import", icon: Upload },
   { title: "Reason Codes", url: "/reason-codes", icon: BookOpen },
   { title: "API Docs", url: "/api-docs", icon: Code },

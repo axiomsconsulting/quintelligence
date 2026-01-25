@@ -12,8 +12,17 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
-import { Bus, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package } from "lucide-react";
-// MainLayout is handled by router
+import { Label } from "@/components/ui/label";
+import { 
+  Dialog, 
+  DialogContent, 
+  DialogDescription, 
+  DialogHeader, 
+  DialogTitle, 
+  DialogTrigger,
+  DialogFooter 
+} from "@/components/ui/dialog";
+import { Bus, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -52,6 +61,9 @@ export default function ListMyBus() {
   const [valuation, setValuation] = useState<ValuationResult | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [fetchDialogOpen, setFetchDialogOpen] = useState(false);
+  const [fetchUrl, setFetchUrl] = useState("");
+  const [isFetching, setIsFetching] = useState(false);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -255,46 +267,164 @@ export default function ListMyBus() {
       })
     : null;
 
+  const handleFetchFromUrl = async () => {
+    if (!fetchUrl.trim()) {
+      toast.error("Please enter a URL");
+      return;
+    }
+    
+    setIsFetching(true);
+    
+    try {
+      const { data: response, error } = await supabase.functions.invoke('fetch-bus-data', {
+        body: { url: fetchUrl.trim() }
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      if (!response.success) {
+        if (response.anti_bot_detected) {
+          toast.error("Anti-bot protection detected. Please enter data manually.");
+        } else {
+          toast.error(response.error || "Failed to fetch data from URL");
+        }
+        setIsFetching(false);
+        return;
+      }
+
+      const data = response.data;
+      
+      // Auto-fill the form with scraped data
+      if (data.make) form.setValue("brand", data.make);
+      if (data.model) form.setValue("model", data.model);
+      if (data.year) form.setValue("year", data.year);
+      if (data.mileage) form.setValue("mileage", data.mileage);
+      if (data.vin) form.setValue("vin", data.vin);
+      if (data.euro_norm) form.setValue("euroNorm", data.euro_norm);
+      if (data.height) form.setValue("height", data.height);
+      if (data.kw) form.setValue("kw", data.kw);
+      
+      // Set service history type if scraped
+      if (data.service_history_type) {
+        const serviceMap: Record<string, "full" | "partial" | "none"> = {
+          'full': 'full',
+          'partial': 'partial',
+          'none': 'none',
+        };
+        form.setValue("serviceHistoryType", serviceMap[data.service_history_type] || "partial");
+      }
+      
+      // Set condition rating if scraped (1-10 scale)
+      if (data.condition_rating && data.condition_rating >= 1 && data.condition_rating <= 10) {
+        form.setValue("conditionRating", data.condition_rating);
+      }
+      
+      setFetchDialogOpen(false);
+      setFetchUrl("");
+      
+      const fieldsFound = [data.make, data.model, data.year, data.mileage, data.vin, data.euro_norm, data.height, data.kw].filter(Boolean).length;
+      toast.success(`Fetched ${fieldsFound} fields from ${data.source || 'listing'}. Please review and complete the form.`);
+      
+    } catch (error) {
+      console.error('Error fetching bus data:', error);
+      toast.error(error instanceof Error ? error.message : "Failed to fetch data");
+    } finally {
+      setIsFetching(false);
+    }
+  };
+
   return (
     <div className="container mx-auto py-8">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold flex items-center gap-3">
-          <Bus className="h-8 w-8 text-primary" />
-          List My Bus
-        </h1>
-        <p className="text-muted-foreground mt-2">
-          Enter your bus details to get an instant valuation and listing recommendation
-        </p>
+        <div className="flex items-center justify-between">
+          <div>
+            <h1 className="text-3xl font-bold flex items-center gap-3">
+              <Bus className="h-8 w-8 text-primary" />
+              List My Bus
+            </h1>
+            <p className="text-muted-foreground mt-2">
+              Enter your bus details to get an instant valuation and listing recommendation
+            </p>
+          </div>
+          
+          <Dialog open={fetchDialogOpen} onOpenChange={setFetchDialogOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" className="gap-2">
+                <LinkIcon className="w-4 h-4" />
+                Fetch from URL
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Import from Listing URL</DialogTitle>
+                <DialogDescription>
+                  Paste a URL from Mobile.de, AutoScout24, TruckScout24, or similar platforms to auto-fill the form.
+                </DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <Label htmlFor="listing-url">Listing URL</Label>
+                  <Input
+                    id="listing-url"
+                    placeholder="https://www.mobile.de/bus/..."
+                    value={fetchUrl}
+                    onChange={(e) => setFetchUrl(e.target.value)}
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Supported: Mobile.de, AutoScout24, TruckScout24, Autoline
+                </p>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setFetchDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button onClick={handleFetchFromUrl} disabled={isFetching}>
+                  {isFetching ? (
+                    <>
+                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      Fetching...
+                    </>
+                  ) : (
+                    "Fetch Data"
+                  )}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Left: Form */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Bus Details</CardTitle>
-              <CardDescription>
-                Fill in the details to get an accurate valuation
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                  <FormField
-                    control={form.control}
-                    name="vin"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>VIN (Vehicle Identification Number)</FormLabel>
-                        <FormControl>
-                          <Input placeholder="e.g., WDB9066331S123456" {...field} />
-                        </FormControl>
-                        <FormDescription>
-                          Used to check auction history for this vehicle
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
+        {/* Left: Form */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Bus Details</CardTitle>
+            <CardDescription>
+              Fill in the details to get an accurate valuation
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                <FormField
+                  control={form.control}
+                  name="vin"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>VIN (Vehicle Identification Number)</FormLabel>
+                      <FormControl>
+                        <Input placeholder="e.g., WDB9066331S123456" {...field} />
+                      </FormControl>
+                      <FormDescription>
+                        Used to check auction history for this vehicle
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
 
                   <div className="grid grid-cols-2 gap-4">
                     <FormField
