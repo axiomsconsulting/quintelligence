@@ -17,7 +17,8 @@ import {
   FileText,
   Eye,
   SlidersHorizontal,
-  ChevronDown
+  ChevronDown,
+  ChevronLeft
 } from "lucide-react";
 import { format } from "date-fns";
 import { Input } from "@/components/ui/input";
@@ -59,6 +60,8 @@ export default function Dashboard() {
   const [euroFilter, setEuroFilter] = useState<string>('all');
   const [conditionRange, setConditionRange] = useState<[number, number]>([0, 10]);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
   const assetInventoryRef = useRef<HTMLDivElement>(null);
 
   const { data: buses } = useQuery({
@@ -197,12 +200,20 @@ export default function Dashboard() {
     setMileageRange({ min: '', max: '' });
     setEuroFilter('all');
     setConditionRange([0, 10]);
+    setCurrentPage(1);
   };
 
   // Reset model when make changes
   const handleMakeChange = (value: string) => {
     setMakeFilter(value);
     setModelFilter('all');
+    setCurrentPage(1);
+  };
+
+  // Reset page when filters change
+  const handleFilterChange = <T,>(setter: React.Dispatch<React.SetStateAction<T>>, value: T) => {
+    setter(value);
+    setCurrentPage(1);
   };
 
   const stats = [
@@ -507,82 +518,135 @@ export default function Dashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredBuses.slice(0, 10).map((bus) => {
-                  const valuationData = busValuationDataMap.get(bus.id);
-                  const hasValuation = (bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id);
-                  const linkTo = hasValuation ? `/valuation/${busValuationMap.get(bus.id)}` : '/valuation';
-                  
-                  return (
-                    <TableRow 
-                      key={bus.id} 
-                      className="group cursor-pointer hover:bg-muted/50 transition-colors"
-                      onClick={() => navigate(linkTo)}
-                    >
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
-                            <Bus className="w-5 h-5 text-muted-foreground" />
-                          </div>
-                          <div>
-                            <p className="font-medium">{bus.make} {bus.model}</p>
-                            {bus.vin && (
-                              <p className="text-xs text-muted-foreground font-mono">
-                                VIN: {bus.vin.slice(0, 11)}...
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                      </TableCell>
-                      <TableCell>{bus.year}</TableCell>
-                      <TableCell className="font-mono">
-                        {bus.mileage?.toLocaleString()} km
-                      </TableCell>
-                      <TableCell>
-                        {bus.condition_rating ? (
-                          <div className="flex items-center gap-2">
-                            <div className="w-16 h-2 bg-muted rounded-full overflow-hidden">
-                              <div 
-                                className="h-full bg-primary rounded-full"
-                                style={{ width: `${bus.condition_rating * 10}%` }}
-                              />
+                {filteredBuses
+                  .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
+                  .map((bus) => {
+                    const valuationData = busValuationDataMap.get(bus.id);
+                    const hasValuation = (bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id);
+                    const linkTo = hasValuation ? `/valuation/${busValuationMap.get(bus.id)}` : '/valuation';
+                    
+                    return (
+                      <TableRow 
+                        key={bus.id} 
+                        className="group cursor-pointer hover:bg-muted/50 transition-colors"
+                        onClick={() => navigate(linkTo)}
+                      >
+                        <TableCell>
+                          <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
+                              <Bus className="w-5 h-5 text-muted-foreground" />
                             </div>
-                            <span className="text-sm font-mono">{bus.condition_rating}/10</span>
+                            <div>
+                              <p className="font-medium">{bus.make} {bus.model}</p>
+                              {bus.vin && (
+                                <p className="text-xs text-muted-foreground font-mono">
+                                  VIN: {bus.vin.slice(0, 11)}...
+                                </p>
+                              )}
+                            </div>
                           </div>
-                        ) : (
-                          <span className="text-muted-foreground">-</span>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={
-                          bus.status === 'pending' ? 'outline' :
-                          bus.status === 'valued' ? 'secondary' : 'default'
-                        }>
-                          {bus.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {valuationData?.reservePrice ? (
-                          <span className="font-semibold text-primary">
-                            €{valuationData.reservePrice.toLocaleString()}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right font-mono">
-                        {valuationData?.startingPrice ? (
-                          <span className="text-muted-foreground">
-                            €{valuationData.startingPrice.toLocaleString()}
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
+                        </TableCell>
+                        <TableCell>{bus.year}</TableCell>
+                        <TableCell className="font-mono">
+                          {bus.mileage?.toLocaleString()} km
+                        </TableCell>
+                        <TableCell>
+                          {bus.condition_rating ? (
+                            <div className="flex items-center gap-2">
+                              <div className="w-16 h-2 bg-muted rounded-full overflow-hidden">
+                                <div 
+                                  className="h-full bg-primary rounded-full"
+                                  style={{ width: `${bus.condition_rating * 10}%` }}
+                                />
+                              </div>
+                              <span className="text-sm font-mono">{bus.condition_rating}/10</span>
+                            </div>
+                          ) : (
+                            <span className="text-muted-foreground">-</span>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={
+                            bus.status === 'pending' ? 'outline' :
+                            bus.status === 'valued' ? 'secondary' : 'default'
+                          }>
+                            {bus.status}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          {valuationData?.reservePrice ? (
+                            <span className="font-semibold text-primary">
+                              €{valuationData.reservePrice.toLocaleString()}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-right font-mono">
+                          {valuationData?.startingPrice ? (
+                            <span className="text-muted-foreground">
+                              €{valuationData.startingPrice.toLocaleString()}
+                            </span>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
               </TableBody>
             </Table>
+            
+            {/* Pagination */}
+            {filteredBuses.length > itemsPerPage && (
+              <div className="flex items-center justify-between px-4 py-3 border-t">
+                <span className="text-sm text-muted-foreground">
+                  Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filteredBuses.length)} of {filteredBuses.length} assets
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    disabled={currentPage === 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+                  <div className="flex items-center gap-1">
+                    {Array.from({ length: Math.ceil(filteredBuses.length / itemsPerPage) }, (_, i) => i + 1)
+                      .filter(page => {
+                        const totalPages = Math.ceil(filteredBuses.length / itemsPerPage);
+                        return page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1;
+                      })
+                      .map((page, idx, arr) => (
+                        <div key={page} className="flex items-center">
+                          {idx > 0 && arr[idx - 1] !== page - 1 && (
+                            <span className="px-2 text-muted-foreground">...</span>
+                          )}
+                          <Button
+                            variant={currentPage === page ? "default" : "outline"}
+                            size="sm"
+                            className="w-8 h-8 p-0"
+                            onClick={() => setCurrentPage(page)}
+                          >
+                            {page}
+                          </Button>
+                        </div>
+                      ))}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredBuses.length / itemsPerPage), p + 1))}
+                    disabled={currentPage >= Math.ceil(filteredBuses.length / itemsPerPage)}
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         ) : (
           <div className="text-center py-12 text-muted-foreground">
