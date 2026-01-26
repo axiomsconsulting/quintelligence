@@ -127,13 +127,23 @@ export function UserManagementPanel() {
   // Invite user mutation
   const inviteUserMutation = useMutation({
     mutationFn: async ({ email, role }: { email: string; role: 'admin' | 'user' }) => {
-      const { data, error } = await supabase.functions.invoke('send-invitation', {
+      const response = await supabase.functions.invoke('send-invitation', {
         body: { email, role },
       });
 
-      if (error) throw error;
-      if (data?.error) throw new Error(data.error);
-      return data;
+      // Handle edge function errors (including non-2xx responses)
+      if (response.error) {
+        // Try to parse the error message from the response
+        const errorMessage = response.error.message || 'Failed to send invitation';
+        throw new Error(errorMessage);
+      }
+      
+      // Check for error in data (e.g., 409 conflict returns error in body)
+      if (response.data?.error) {
+        throw new Error(response.data.error);
+      }
+      
+      return response.data;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
@@ -145,9 +155,9 @@ export function UserManagementPanel() {
         description: data?.message || 'The user will receive an email to set up their account.',
       });
     },
-    onError: (error: any) => {
+    onError: (error: Error) => {
       toast({
-        title: 'Failed to send invitation',
+        title: 'Cannot send invitation',
         description: error.message || 'Could not send invitation email.',
         variant: 'destructive',
       });
