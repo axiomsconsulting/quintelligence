@@ -658,6 +658,48 @@ export type Database = {
         }
         Relationships: []
       }
+      themes: {
+        Row: {
+          border_radius: string | null
+          colors: Json
+          created_at: string
+          description: string | null
+          fonts: Json
+          id: string
+          is_active: boolean | null
+          is_default: boolean | null
+          name: string
+          source_url: string | null
+          updated_at: string
+        }
+        Insert: {
+          border_radius?: string | null
+          colors?: Json
+          created_at?: string
+          description?: string | null
+          fonts?: Json
+          id?: string
+          is_active?: boolean | null
+          is_default?: boolean | null
+          name: string
+          source_url?: string | null
+          updated_at?: string
+        }
+        Update: {
+          border_radius?: string | null
+          colors?: Json
+          created_at?: string
+          description?: string | null
+          fonts?: Json
+          id?: string
+          is_active?: boolean | null
+          is_default?: boolean | null
+          name?: string
+          source_url?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       training_data: {
         Row: {
           actual_price: number | null
