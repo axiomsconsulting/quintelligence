@@ -54,9 +54,31 @@ const FEATURES: Feature[] = [
       'Inline what-if scenarios',
       'Feature influence panel',
       'Predictor bubble chart analytics',
+      'Academic reserve pricing strategies',
+      'Strategy explainer with research citations',
+      'Interactive U-shaped outcome curve',
+      'Sale probability visualization',
       'PDF export with full report',
       'Valuation history tracking',
       'Auto-save to history'
+    ]
+  },
+  {
+    id: 'reserve-pricing',
+    name: 'Reserve Pricing Advisor',
+    description: 'Academic research-backed reserve price optimization',
+    category: 'analytics',
+    status: 'new',
+    icon: <Sparkles className="h-5 w-5" />,
+    subFeatures: [
+      'Competition strategy (70% reserve)',
+      'Balanced strategy (85% reserve)',
+      'Reference strategy (100% reserve)',
+      'Premium strategy (110% reserve)',
+      'U-shaped relationship visualization',
+      'Sale probability vs reserve chart',
+      'Clickable strategy navigation',
+      'Han et al. 2021 research integration'
     ]
   },
   {
