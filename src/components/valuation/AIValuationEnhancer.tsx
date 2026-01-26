@@ -111,46 +111,9 @@ export function AIValuationEnhancer({
     } catch (error) {
       console.error('AI enhancement error:', error);
       
-      // Provide mock enhancement for demo
-      const mockResult: AIEnhancementResult = {
-        refinedPrice: Math.round(currentPrice * 1.02),
-        priceAdjustment: 2,
-        missingDataFilled: busData.mileage === 0 ? [
-          {
-            field: 'mileage',
-            suggestedValue: 450000,
-            confidence: 0.7,
-            reasoning: `Based on ${busData.year} ${busData.make} average fleet usage patterns`,
-          }
-        ] : [],
-        marketInsights: [
-          `${busData.make} ${busData.model} models show strong demand in current market`,
-          `${busData.euroNorm || 'Euro 5'} standard vehicles are seeing increased buyer interest`,
-          'Recent auction trends suggest pricing stability for this segment',
-        ],
-        aiComparables: [
-          {
-            vehicle: `${busData.make} ${busData.model}`,
-            year: busData.year - 1,
-            mileage: busData.mileage + 50000,
-            soldPrice: Math.round(currentPrice * 0.95),
-            date: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-            source: 'Truckscout24 Listing',
-          },
-          {
-            vehicle: `${busData.make} Tourismo`,
-            year: busData.year,
-            mileage: busData.mileage - 30000,
-            soldPrice: Math.round(currentPrice * 1.08),
-            date: new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-            source: 'Mobile.de',
-          },
-        ],
-        isAIEnhanced: true,
-      };
-
-      setEnhancementResult(mockResult);
-      toast.info('AI enhancement completed with cached market data');
+      // Show error state instead of mock data
+      setEnhancementResult(null);
+      toast.error('AI enhancement unavailable. Please try again later.');
     } finally {
       setIsEnhancing(false);
     }
@@ -195,6 +158,15 @@ export function AIValuationEnhancer({
             <div className="flex flex-col items-center justify-center py-12 gap-4">
               <Loader2 className="w-12 h-12 animate-spin text-primary" />
               <p className="text-muted-foreground">Analyzing market data...</p>
+            </div>
+          ) : !enhancementResult && !isEnhancing ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-4">
+              <Sparkles className="w-12 h-12 text-muted-foreground opacity-50" />
+              <p className="text-muted-foreground">AI enhancement unavailable</p>
+              <p className="text-sm text-muted-foreground">The AI service could not be reached. Please try again.</p>
+              <Button variant="outline" onClick={handleEnhance} className="mt-2">
+                Retry
+              </Button>
             </div>
           ) : enhancementResult ? (
             <div className="space-y-6">

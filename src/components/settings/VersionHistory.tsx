@@ -28,6 +28,21 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.6.3',
+    date: '2026-01-26',
+    type: 'patch',
+    title: 'Data Integrity & Navigation Fixes',
+    changes: [
+      'Fixed Valuation History "View Details" navigation using correct valuation ID',
+      'Removed mock scheduled reports initialization (empty state until user creates)',
+      'Replaced synthetic comparables with real database queries in valuation detail',
+      'Removed AI enhancement fallback mock data (shows proper error state)',
+      'Made predictor metrics deterministic (removed randomness)',
+      'Added empty state for predictor chart when no data available',
+      'Deprecated findComps() in favor of fetchRealComparables()'
+    ]
+  },
+  {
     version: '2.6.2',
     date: '2026-01-26',
     type: 'minor',
@@ -296,7 +311,7 @@ interface VersionHistoryProps {
 }
 
 export function VersionHistory({ onRefresh, isRefreshing }: VersionHistoryProps) {
-  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.2', '2.6.1', '2.6.0']));
+  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.3', '2.6.2', '2.6.1']));
 
   const toggleVersion = (version: string) => {
     setExpandedVersions(prev => {

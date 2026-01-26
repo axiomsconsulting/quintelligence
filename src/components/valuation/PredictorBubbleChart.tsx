@@ -76,21 +76,25 @@ export function PredictorBubbleChart({ factors }: PredictorBubbleChartProps) {
   const [influenceFilter, setInfluenceFilter] = useState<InfluenceLevel>('all');
 
   const predictorData = useMemo(() => {
-    // Transform factors into predictor data with simulated performance metrics
+    // Calculate max contribution first for deterministic performance scoring
+    const maxContribution = Math.max(...factors.map(f => Math.abs(f.currencyContribution || 0)), 1);
+    
+    // Transform factors into predictor data with deterministic metrics
     return factors.map((factor, index) => {
       const contribution = factor.currencyContribution || 0;
       const absContribution = Math.abs(contribution);
       
-      // Calculate success rate based on impact and weight
+      // Calculate success rate deterministically based on impact and weight
       // Higher weight + positive impact = higher success rate
       const baseSuccessRate = factor.impact === 'positive' ? 70 : factor.impact === 'neutral' ? 50 : 30;
       const weightBonus = factor.weight * 30;
-      const successRate = Math.min(95, Math.max(5, baseSuccessRate + weightBonus + (Math.random() * 10 - 5)));
+      // Add index-based offset for visual spread (deterministic)
+      const indexOffset = (index % 5) * 2 - 4; // -4 to +4 based on position
+      const successRate = Math.min(95, Math.max(5, baseSuccessRate + weightBonus + indexOffset));
       
-      // Calculate performance based on contribution relative to max
-      const maxContribution = Math.max(...factors.map(f => Math.abs(f.currencyContribution || 0)));
+      // Calculate performance deterministically based on contribution relative to max
       const performance = maxContribution > 0 
-        ? 50 + (absContribution / maxContribution) * 40 + (Math.random() * 10)
+        ? 50 + (absContribution / maxContribution) * 45
         : 50;
       
       return {
@@ -209,6 +213,15 @@ export function PredictorBubbleChart({ factors }: PredictorBubbleChartProps) {
         </div>
       </CardHeader>
       <CardContent>
+        {filteredData.length === 0 ? (
+          <div className="h-[400px] flex items-center justify-center">
+            <div className="text-center text-muted-foreground">
+              <Activity className="w-12 h-12 mx-auto mb-3 opacity-50" />
+              <p className="font-medium">No predictor data available</p>
+              <p className="text-sm mt-1">Run a valuation to see performance metrics</p>
+            </div>
+          </div>
+        ) : (
         <div className="h-[400px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <ScatterChart margin={{ top: 20, right: 20, bottom: 40, left: 40 }}>
@@ -250,6 +263,7 @@ export function PredictorBubbleChart({ factors }: PredictorBubbleChartProps) {
             </ScatterChart>
           </ResponsiveContainer>
         </div>
+        )}
         
         {/* Category Legend */}
         <div className="flex flex-wrap items-center justify-center gap-4 mt-4 pt-4 border-t border-border">
