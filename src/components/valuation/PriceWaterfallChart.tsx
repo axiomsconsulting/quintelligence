@@ -55,18 +55,14 @@ export function PriceWaterfallChart({
   const chartData = useMemo(() => {
     const data: WaterfallDataPoint[] = [];
     
-    // Group factors by impact direction for cleaner visualization
-    const positiveFactors = factors.filter(f => (f.currencyContribution || 0) > 0);
-    const negativeFactors = factors.filter(f => (f.currencyContribution || 0) < 0);
+    // Calculate totals for badges
+    const totalPositive = factors.filter(f => (f.currencyContribution || 0) > 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
+    const totalNegative = factors.filter(f => (f.currencyContribution || 0) < 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
     
-    const totalPositive = positiveFactors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
-    const totalNegative = Math.abs(negativeFactors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0));
+    // Build waterfall sequentially from fixed baseline
+    let runningTotal = basePrice;
     
-    // Build waterfall from fixed baseline
-    let runningTotal = 0;
-    
-    // 1. Market Baseline (FIXED - does not change with ratios)
-    // This is the base price that all adjustments apply to
+    // 1. Market Baseline (FIXED starting point)
     data.push({
       name: "Market Baseline",
       value: basePrice,
@@ -79,51 +75,34 @@ export function PriceWaterfallChart({
       source: marketBaselineSource.source,
       url: marketBaselineSource.url,
     });
-    runningTotal = basePrice;
     
-    // 2. Add positive adjustments (value-adding factors)
-    positiveFactors.forEach((factor) => {
+    // 2. Add ALL factors in their original order (maintains calculation sequence)
+    // This ensures the waterfall visually connects from baseline to ML valuation
+    factors.forEach((factor) => {
       const contribution = factor.currencyContribution || 0;
-      if (contribution === 0) return;
+      if (Math.abs(contribution) < 100) return; // Skip negligible contributions
       
       const previousTotal = runningTotal;
       runningTotal += contribution;
       
-      data.push({
-        name: factor.name,
-        value: contribution,
-        displayValue: contribution,
-        start: previousTotal,
-        end: runningTotal,
-        type: 'adjustment',
-        isPositive: true,
-        description: factor.description,
-        contribution
-      });
-    });
-    
-    // 3. Add negative adjustments (value-reducing factors)
-    negativeFactors.forEach((factor) => {
-      const contribution = factor.currencyContribution || 0;
-      if (contribution === 0) return;
-      
-      const previousTotal = runningTotal;
-      runningTotal += contribution; // contribution is already negative
+      const isPositive = contribution > 0;
       
       data.push({
         name: factor.name,
         value: Math.abs(contribution),
         displayValue: contribution,
-        start: runningTotal,
-        end: previousTotal,
+        // For positive: bar goes from previous to new (extends right)
+        // For negative: bar goes from new to previous (extends left, but positioned at new)
+        start: isPositive ? previousTotal : runningTotal,
+        end: isPositive ? runningTotal : previousTotal,
         type: 'adjustment',
-        isPositive: false,
+        isPositive,
         description: factor.description,
         contribution
       });
     });
     
-    // 4. ML Valuation (sum of baseline + all adjustments - this is FIXED)
+    // 3. ML Valuation (sum of baseline + all adjustments - this is FIXED)
     data.push({
       name: "ML Valuation",
       value: mlValuation,
@@ -135,7 +114,7 @@ export function PriceWaterfallChart({
       description: "Machine learning predicted market value (before manual adjustments)"
     });
     
-    // 5. Reserve Price Adjustment (if ratio !== 1.0)
+    // 4. Reserve Price Adjustment (if ratio !== 1.0)
     const reserveAdjustment = reservePrice - mlValuation;
     if (Math.abs(reserveAdjustment) > 100) { // Only show if meaningful difference
       data.push({
@@ -151,7 +130,7 @@ export function PriceWaterfallChart({
       });
     }
     
-    // 6. Reserve Price (final total bar)
+    // 5. Reserve Price (final total bar)
     data.push({
       name: "Reserve Price",
       value: reservePrice,
@@ -163,7 +142,7 @@ export function PriceWaterfallChart({
       description: "Recommended minimum selling price"
     });
     
-    // 7. Starting Price (auction opening bid)
+    // 6. Starting Price (auction opening bid)
     data.push({
       name: "Starting Price",
       value: startingPrice,
@@ -177,6 +156,10 @@ export function PriceWaterfallChart({
     
     return data;
   }, [factors, basePrice, mlValuation, reservePrice, startingPrice, reservePriceRatio, startingPriceRatio, marketBaselineSource]);
+
+  // Calculate totals for badges
+  const totalPositive = factors.filter(f => (f.currencyContribution || 0) > 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
+  const totalNegative = factors.filter(f => (f.currencyContribution || 0) < 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
 
   const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payload: WaterfallDataPoint }[] }) => {
     if (!active || !payload?.[0]) return null;
@@ -241,9 +224,6 @@ export function PriceWaterfallChart({
     }
     return `€${value}`;
   };
-
-  const totalPositive = factors.filter(f => (f.currencyContribution || 0) > 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
-  const totalNegative = factors.filter(f => (f.currencyContribution || 0) < 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
 
   const getBarColor = (entry: WaterfallDataPoint) => {
     switch (entry.type) {
