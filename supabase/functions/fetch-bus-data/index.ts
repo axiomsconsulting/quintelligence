@@ -593,6 +593,12 @@ function parseAutolineMarkdown(markdown: string, url: string): ScrapedBusData {
 function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & { euro_norm: string | null; kw: number | null; height: number | null; extraction_sources: ExtractionSources } {
   console.log('Parsing Fleequid markdown content...');
   
+  // Debug: Log sections that might contain mileage
+  const kmMatches = markdown.match(/.{0,50}(?:km|mileage|kilometers?|chilometr).{0,50}/gi);
+  if (kmMatches) {
+    console.log('Potential mileage sections found:', kmMatches.slice(0, 5));
+  }
+  
   let make: string | null = null;
   let model: string | null = null;
   let year: number | null = null;
@@ -669,20 +675,32 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
     }
   }
 
-  // Extract mileage - Fleequid uses "Mileage" or "km" patterns
+  // Extract mileage - Fleequid uses various formats for mileage/km display
   const mileagePatterns = [
+    // Fleequid specific: "Kilometers: 508,171" or "Km: 508.171"
+    /(?:kilometers?|chilometri)[:\s]*([\d.,\s]+)\s*(?:km)?/i,
+    // Standard patterns
     /(?:mileage|km|kilometerstand|odometer|chilometraggio)[:\s]*([\d.,\s]+)\s*(?:km)?/i,
-    /\*\*(?:Mileage|Km)[:\s]*\*\*\s*([\d.,\s]+)/i,
-    /([\d]{1,3}[.,\s]?\d{3}[.,\s]?\d{3})\s*km/i,
+    /\*\*(?:Mileage|Km|Kilometers?)[:\s]*\*\*\s*([\d.,\s]+)/i,
+    // Table row format: "| Mileage | 508,171 km |"
+    /\|\s*(?:mileage|km|kilometers?)\s*\|\s*([\d.,\s]+)\s*(?:km)?\s*\|/i,
+    // Key-value format: "Mileage 508,171 km"
+    /(?:mileage|kilometers?|km)\s+([\d]{1,3}[.,\s]?[\d]{3}[.,\s]?[\d]{0,3})\s*km/i,
+    // Standalone large number followed by km (for 6-digit mileage)
+    /([\d]{1,3}[.,\s]?[\d]{3}[.,\s]?[\d]{3})\s*km/i,
+    // Format with non-breaking spaces or special characters
+    /([\d]{3}[\s\u00A0.,]?[\d]{3})\s*km/i,
   ];
   for (const pattern of mileagePatterns) {
     const match = markdown.match(pattern);
     if (match && match[1]) {
-      const cleaned = match[1].replace(/[\s.,]/g, '');
+      // Clean: remove spaces, non-breaking spaces, and handle European number format
+      const cleaned = match[1].replace(/[\s\u00A0]/g, '').replace(/\./g, '').replace(',', '');
       const parsed = parseInt(cleaned);
       if (parsed > 1000 && parsed < 3000000) {
         mileage = parsed;
         extraction_sources.mileage = 'regex';
+        console.log('Mileage extracted via pattern:', pattern.toString(), '-> value:', mileage);
         break;
       }
     }
@@ -852,8 +870,8 @@ async function enhanceWithAI(markdown: string, regexData: ScrapedBusData & { eur
 
   console.log('Using AI to extract missing fields:', missingFields.join(', '));
 
-  // Truncate markdown to reduce token usage
-  const truncatedMarkdown = markdown.substring(0, 8000);
+  // Truncate markdown but use more content for better extraction
+  const truncatedMarkdown = markdown.substring(0, 15000);
 
   try {
     const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
@@ -867,11 +885,11 @@ async function enhanceWithAI(markdown: string, regexData: ScrapedBusData & { eur
         messages: [
           {
             role: 'system',
-            content: `You are a vehicle data extraction expert. Extract bus/coach vehicle information from listing content. Be precise and only return values you are confident about. For VIN, look for patterns like "V.I.N.:", "VIN:", "Chassis:", "Telaio:" followed by a 17-character alphanumeric code. For price, look for amounts in EUR/€. Return null for fields you cannot find.`
+            content: `You are a vehicle data extraction expert. Extract bus/coach vehicle information from listing content. Be precise and only return values you are confident about. For VIN, look for patterns like "V.I.N.:", "VIN:", "Chassis:", "Telaio:" followed by a 17-character alphanumeric code. For price, look for amounts in EUR/€. For mileage/kilometers, look for numbers followed by "km" or labeled as "Mileage", "Kilometers", "Km", "Chilometri", "Odometer" - values are typically between 50,000 and 2,000,000 km. Return null for fields you cannot find.`
           },
           {
             role: 'user',
-            content: `Extract the following missing fields from this vehicle listing: ${missingFields.join(', ')}\n\nListing content:\n${truncatedMarkdown}`
+            content: `Extract the following missing fields from this vehicle listing: ${missingFields.join(', ')}\n\nIMPORTANT: Look carefully for mileage/kilometers values - they often appear as "508,171 km" or similar formats with comma/period separators.\n\nListing content:\n${truncatedMarkdown}`
           }
         ],
         tools: [
