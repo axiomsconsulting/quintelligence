@@ -1,84 +1,140 @@
 import { useMemo } from "react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, LabelList } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, TrendingDown, Minus, Sparkles } from "lucide-react";
+import { TrendingUp, TrendingDown, Sparkles, Info } from "lucide-react";
+import { Tooltip as UITooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ValuationFactor } from "@/lib/valuation-engine";
 
 interface PriceWaterfallChartProps {
   factors: ValuationFactor[];
   basePrice: number;
   finalPrice: number;
+  startingPriceRatio?: number; // e.g., 0.75 means Starting Price = 75% of Reserve
 }
 
 interface WaterfallDataPoint {
   name: string;
   value: number;
-  cumulative: number;
+  displayValue: number;
   start: number;
   end: number;
+  type: 'market-baseline' | 'adjustment' | 'reserve' | 'starting';
   isPositive: boolean;
-  isBase: boolean;
-  isFinal: boolean;
   description?: string;
   contribution?: number;
 }
 
-export function PriceWaterfallChart({ factors, basePrice, finalPrice }: PriceWaterfallChartProps) {
+export function PriceWaterfallChart({ 
+  factors, 
+  basePrice, 
+  finalPrice,
+  startingPriceRatio = 0.75 
+}: PriceWaterfallChartProps) {
+  
+  const startingPrice = Math.round(finalPrice * startingPriceRatio);
+  
   const chartData = useMemo(() => {
     const data: WaterfallDataPoint[] = [];
-    let runningTotal = basePrice;
     
-    // Starting point - Base Price
+    // Calculate net adjustment from base to final
+    const netAdjustment = finalPrice - basePrice;
+    
+    // Group factors by impact direction for cleaner visualization
+    const positiveFactors = factors.filter(f => (f.currencyContribution || 0) > 0);
+    const negativeFactors = factors.filter(f => (f.currencyContribution || 0) < 0);
+    
+    const totalPositive = positiveFactors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
+    const totalNegative = Math.abs(negativeFactors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0));
+    
+    // Build waterfall from 0 up to Reserve Price
+    let runningTotal = 0;
+    
+    // 1. Market Baseline (the portion of final price that comes from base factors)
+    // This is conceptually: finalPrice minus all explicit adjustments we show
+    const explicitAdjustments = factors.reduce((sum, f) => sum + Math.abs(f.currencyContribution || 0), 0);
+    const implicitBaseline = Math.max(0, finalPrice - totalPositive + totalNegative);
+    
     data.push({
-      name: "Base Price",
-      value: basePrice,
-      cumulative: basePrice,
+      name: "Market Baseline",
+      value: implicitBaseline,
+      displayValue: implicitBaseline,
       start: 0,
-      end: basePrice,
+      end: implicitBaseline,
+      type: 'market-baseline',
       isPositive: true,
-      isBase: true,
-      isFinal: false,
-      description: "Starting valuation baseline"
+      description: "Base market value for this vehicle class"
     });
+    runningTotal = implicitBaseline;
     
-    // Add each factor's contribution
-    factors.forEach((factor) => {
+    // 2. Add positive adjustments (value-adding factors)
+    positiveFactors.forEach((factor) => {
       const contribution = factor.currencyContribution || 0;
-      if (contribution === 0) return; // Skip neutral factors
+      if (contribution === 0) return;
       
       const previousTotal = runningTotal;
       runningTotal += contribution;
       
       data.push({
         name: factor.name,
-        value: Math.abs(contribution),
-        cumulative: runningTotal,
-        start: contribution >= 0 ? previousTotal : runningTotal,
-        end: contribution >= 0 ? runningTotal : previousTotal,
-        isPositive: contribution >= 0,
-        isBase: false,
-        isFinal: false,
+        value: contribution,
+        displayValue: contribution,
+        start: previousTotal,
+        end: runningTotal,
+        type: 'adjustment',
+        isPositive: true,
         description: factor.description,
         contribution
       });
     });
     
-    // Final price
+    // 3. Add negative adjustments (value-reducing factors)
+    negativeFactors.forEach((factor) => {
+      const contribution = factor.currencyContribution || 0;
+      if (contribution === 0) return;
+      
+      const previousTotal = runningTotal;
+      runningTotal += contribution; // contribution is already negative
+      
+      data.push({
+        name: factor.name,
+        value: Math.abs(contribution),
+        displayValue: contribution,
+        start: runningTotal,
+        end: previousTotal,
+        type: 'adjustment',
+        isPositive: false,
+        description: factor.description,
+        contribution
+      });
+    });
+    
+    // 4. Reserve Price (final total bar)
     data.push({
-      name: "Final Price",
+      name: "Reserve Price",
       value: finalPrice,
-      cumulative: finalPrice,
+      displayValue: finalPrice,
       start: 0,
       end: finalPrice,
+      type: 'reserve',
       isPositive: true,
-      isBase: false,
-      isFinal: true,
-      description: "Recommended Reserve Price"
+      description: "Recommended minimum selling price"
+    });
+    
+    // 5. Starting Price (auction opening bid)
+    data.push({
+      name: "Starting Price",
+      value: startingPrice,
+      displayValue: startingPrice,
+      start: 0,
+      end: startingPrice,
+      type: 'starting',
+      isPositive: true,
+      description: `Recommended opening bid (${Math.round(startingPriceRatio * 100)}% of reserve)`
     });
     
     return data;
-  }, [factors, basePrice, finalPrice]);
+  }, [factors, basePrice, finalPrice, startingPrice, startingPriceRatio]);
 
   const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payload: WaterfallDataPoint }[] }) => {
     if (!active || !payload?.[0]) return null;
@@ -86,32 +142,36 @@ export function PriceWaterfallChart({ factors, basePrice, finalPrice }: PriceWat
     const data = payload[0].payload;
     
     return (
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-3 min-w-[200px]">
+      <div className="bg-popover border border-border rounded-lg shadow-lg p-3 min-w-[220px]">
         <p className="font-semibold text-sm mb-1">{data.name}</p>
         {data.description && (
           <p className="text-xs text-muted-foreground mb-2">{data.description}</p>
         )}
         <div className="flex items-center gap-2">
-          {data.isBase || data.isFinal ? (
-            <span className="font-mono font-bold text-primary">
-              €{data.value.toLocaleString()}
+          {data.type === 'reserve' || data.type === 'starting' || data.type === 'market-baseline' ? (
+            <span className={`font-mono font-bold ${
+              data.type === 'reserve' ? 'text-primary' : 
+              data.type === 'starting' ? 'text-amber-500' : 
+              'text-slate-500'
+            }`}>
+              €{data.displayValue.toLocaleString()}
             </span>
           ) : (
             <span className={`font-mono font-bold ${data.isPositive ? 'text-emerald-500' : 'text-red-500'}`}>
-              {data.isPositive ? '+' : '-'}€{data.value.toLocaleString()}
+              {data.isPositive ? '+' : ''}€{data.displayValue.toLocaleString()}
             </span>
           )}
         </div>
-        {!data.isBase && !data.isFinal && (
+        {data.type === 'starting' && (
           <p className="text-xs text-muted-foreground mt-1">
-            Running total: €{data.cumulative.toLocaleString()}
+            {Math.round(startingPriceRatio * 100)}% of Reserve Price
           </p>
         )}
       </div>
     );
   };
 
-  const formatYAxis = (value: number) => {
+  const formatXAxis = (value: number) => {
     if (value >= 1000) {
       return `€${(value / 1000).toFixed(0)}k`;
     }
@@ -121,40 +181,74 @@ export function PriceWaterfallChart({ factors, basePrice, finalPrice }: PriceWat
   const totalPositive = factors.filter(f => (f.currencyContribution || 0) > 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
   const totalNegative = factors.filter(f => (f.currencyContribution || 0) < 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
 
+  const getBarColor = (entry: WaterfallDataPoint) => {
+    switch (entry.type) {
+      case 'market-baseline':
+        return 'hsl(var(--muted-foreground))';
+      case 'reserve':
+        return 'hsl(var(--primary))';
+      case 'starting':
+        return 'hsl(45 93% 47%)'; // amber-500
+      case 'adjustment':
+        return entry.isPositive 
+          ? 'hsl(142.1 76.2% 36.3%)' // emerald-600
+          : 'hsl(0 72.2% 50.6%)'; // red-600
+      default:
+        return 'hsl(var(--muted))';
+    }
+  };
+
   return (
     <Card>
       <CardHeader className="pb-4">
         <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2 text-lg">
-            <Sparkles className="w-5 h-5 text-primary" />
-            Price Contribution Waterfall
-          </CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Sparkles className="w-5 h-5 text-primary" />
+              Price Contribution Waterfall
+            </CardTitle>
+            <UITooltip>
+              <TooltipTrigger>
+                <Info className="w-4 h-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-xs">
+                <p className="text-xs">
+                  Shows how the Reserve Price is built up from a market baseline plus value adjustments. 
+                  Starting Price is the recommended opening bid for auctions.
+                </p>
+              </TooltipContent>
+            </UITooltip>
+          </div>
           <div className="flex items-center gap-3">
-            <Badge variant="outline" className="text-emerald-600 border-emerald-500/30">
-              <TrendingUp className="w-3 h-3 mr-1" />
-              +€{totalPositive.toLocaleString()}
-            </Badge>
-            <Badge variant="outline" className="text-red-600 border-red-500/30">
-              <TrendingDown className="w-3 h-3 mr-1" />
-              -€{Math.abs(totalNegative).toLocaleString()}
-            </Badge>
+            {totalPositive > 0 && (
+              <Badge variant="outline" className="text-emerald-600 border-emerald-500/30">
+                <TrendingUp className="w-3 h-3 mr-1" />
+                +€{totalPositive.toLocaleString()}
+              </Badge>
+            )}
+            {totalNegative < 0 && (
+              <Badge variant="outline" className="text-red-600 border-red-500/30">
+                <TrendingDown className="w-3 h-3 mr-1" />
+                €{totalNegative.toLocaleString()}
+              </Badge>
+            )}
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
-          Starting from base €{basePrice.toLocaleString()} → Final €{finalPrice.toLocaleString()}
+          Reserve €{finalPrice.toLocaleString()} • Starting €{startingPrice.toLocaleString()} ({Math.round(startingPriceRatio * 100)}%)
         </p>
       </CardHeader>
       <CardContent>
-        <div className="h-[350px] w-full">
+        <div className="h-[380px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
               layout="vertical"
-              margin={{ top: 10, right: 30, left: 80, bottom: 10 }}
+              margin={{ top: 10, right: 40, left: 90, bottom: 10 }}
             >
               <XAxis 
                 type="number" 
-                tickFormatter={formatYAxis}
+                tickFormatter={formatXAxis}
                 domain={[0, 'auto']}
                 tick={{ fontSize: 11 }}
               />
@@ -162,10 +256,17 @@ export function PriceWaterfallChart({ factors, basePrice, finalPrice }: PriceWat
                 type="category" 
                 dataKey="name" 
                 tick={{ fontSize: 11 }}
-                width={75}
+                width={85}
               />
               <Tooltip content={<CustomTooltip />} />
-              <ReferenceLine x={basePrice} stroke="hsl(var(--muted-foreground))" strokeDasharray="3 3" />
+              
+              {/* Reference line at Reserve Price */}
+              <ReferenceLine 
+                x={finalPrice} 
+                stroke="hsl(var(--primary))" 
+                strokeDasharray="3 3" 
+                strokeOpacity={0.5}
+              />
               
               {/* Invisible bar for positioning floating bars */}
               <Bar dataKey="start" stackId="stack" fill="transparent" />
@@ -175,15 +276,7 @@ export function PriceWaterfallChart({ factors, basePrice, finalPrice }: PriceWat
                 {chartData.map((entry, index) => (
                   <Cell 
                     key={index}
-                    fill={
-                      entry.isBase 
-                        ? 'hsl(var(--muted-foreground))' 
-                        : entry.isFinal 
-                          ? 'hsl(var(--primary))' 
-                          : entry.isPositive 
-                            ? 'hsl(142.1 76.2% 36.3%)' // emerald-600
-                            : 'hsl(0 72.2% 50.6%)' // red-600
-                    }
+                    fill={getBarColor(entry)}
                   />
                 ))}
               </Bar>
@@ -192,22 +285,26 @@ export function PriceWaterfallChart({ factors, basePrice, finalPrice }: PriceWat
         </div>
         
         {/* Legend */}
-        <div className="flex items-center justify-center gap-6 mt-4 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center justify-center gap-4 mt-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-muted-foreground" />
-            <span>Base/Starting</span>
+            <span>Market Baseline</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-emerald-600" />
-            <span>Positive Impact</span>
+            <span>Value Added</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-red-600" />
-            <span>Negative Impact</span>
+            <span>Value Reduced</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-primary" />
-            <span>Final Price</span>
+            <span>Reserve Price</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded bg-amber-500" />
+            <span>Starting Price</span>
           </div>
         </div>
       </CardContent>
