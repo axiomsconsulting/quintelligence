@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -15,8 +15,8 @@ import {
 } from "lucide-react";
 
 interface PriceAdjustmentControlsProps {
-  baseReservePrice: number;
-  sellerAskPrice?: number;
+  baseReservePrice: number; // ML Valuation (fixed, from algorithm)
+  sellerAskPrice?: number; // Optional seller's desired price
   startingPriceRatio: number;
   reservePriceRatio: number;
   onStartingPriceRatioChange: (ratio: number) => void;
@@ -31,19 +31,17 @@ export function PriceAdjustmentControls({
   onStartingPriceRatioChange,
   onReservePriceRatioChange,
 }: PriceAdjustmentControlsProps) {
-  // Calculate derived prices
+  // ML Valuation is FIXED - this is the algorithm's output
+  const mlValuation = baseReservePrice;
+  
+  // Calculate derived prices - Reserve is based on ML Valuation × ratio
   const effectiveReservePrice = useMemo(() => {
-    if (sellerAskPrice) {
-      return Math.round((sellerAskPrice * reservePriceRatio) / 500) * 500;
-    }
-    return Math.round((baseReservePrice * reservePriceRatio) / 500) * 500;
-  }, [baseReservePrice, sellerAskPrice, reservePriceRatio]);
+    return Math.round((mlValuation * reservePriceRatio) / 500) * 500;
+  }, [mlValuation, reservePriceRatio]);
 
   const effectiveStartingPrice = useMemo(() => {
     return Math.round((effectiveReservePrice * startingPriceRatio) / 500) * 500;
   }, [effectiveReservePrice, startingPriceRatio]);
-
-  const referencePrice = sellerAskPrice || baseReservePrice;
 
   return (
     <Card>
@@ -59,9 +57,9 @@ export function PriceAdjustmentControls({
             </TooltipTrigger>
             <TooltipContent className="max-w-sm">
               <p className="text-xs">
-                Adjust the Reserve Price as a percentage of the seller's desired price, 
-                and the Starting Price as a percentage of the Reserve. 
-                All values update dynamically.
+                The ML Valuation is fixed based on the algorithm. Adjust the Reserve Price 
+                as a percentage of ML Valuation, and the Starting Price as a percentage of Reserve.
+                The Market Baseline in the waterfall chart remains constant.
               </p>
             </TooltipContent>
           </Tooltip>
@@ -69,20 +67,34 @@ export function PriceAdjustmentControls({
       </CardHeader>
       <CardContent className="space-y-6">
         {/* Price Summary Row */}
-        <div className="grid grid-cols-3 gap-4">
-          {/* Reference/Seller Price */}
-          <div className="p-4 rounded-lg bg-muted/30 border text-center">
-            <div className="flex items-center justify-center gap-2 text-muted-foreground mb-1">
+        <div className="grid grid-cols-4 gap-4">
+          {/* ML Valuation (Fixed) */}
+          <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20 text-center">
+            <div className="flex items-center justify-center gap-2 text-blue-600 dark:text-blue-400 mb-1">
               <Target className="w-4 h-4" />
-              <span className="text-xs font-medium">
-                {sellerAskPrice ? 'Seller Ask' : 'ML Valuation'}
-              </span>
+              <span className="text-xs font-medium">ML Valuation</span>
             </div>
-            <p className="text-xl font-bold font-mono">
-              €{referencePrice.toLocaleString()}
+            <p className="text-xl font-bold font-mono text-blue-600 dark:text-blue-400">
+              €{mlValuation.toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">Reference Point</p>
+            <p className="text-xs text-muted-foreground mt-1">Fixed (Algorithm)</p>
           </div>
+          
+          {/* Seller Ask (if available) */}
+          {sellerAskPrice && (
+            <div className="p-4 rounded-lg bg-muted/30 border text-center">
+              <div className="flex items-center justify-center gap-2 text-muted-foreground mb-1">
+                <TrendingUp className="w-4 h-4" />
+                <span className="text-xs font-medium">Seller Ask</span>
+              </div>
+              <p className="text-xl font-bold font-mono">
+                €{sellerAskPrice.toLocaleString()}
+              </p>
+              <p className="text-xs text-muted-foreground mt-1">
+                {((sellerAskPrice / mlValuation - 1) * 100).toFixed(0)}% vs ML
+              </p>
+            </div>
+          )}
           
           {/* Reserve Price */}
           <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 text-center">
@@ -94,7 +106,7 @@ export function PriceAdjustmentControls({
               €{effectiveReservePrice.toLocaleString()}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              {(reservePriceRatio * 100).toFixed(0)}% of reference
+              {(reservePriceRatio * 100).toFixed(0)}% of ML
             </p>
           </div>
           
@@ -125,7 +137,7 @@ export function PriceAdjustmentControls({
                 {(reservePriceRatio * 100).toFixed(0)}%
               </Badge>
               <span className="text-xs text-muted-foreground">
-                of {sellerAskPrice ? 'Seller Ask' : 'ML Valuation'}
+                of ML Valuation
               </span>
             </div>
           </div>
@@ -194,8 +206,8 @@ export function PriceAdjustmentControls({
           <p className="text-xs font-medium text-muted-foreground mb-3">Price Flow Analysis</p>
           <div className="flex items-center justify-between gap-2 text-sm">
             <div className="flex-1 text-center">
-              <p className="font-mono font-medium">€{referencePrice.toLocaleString()}</p>
-              <p className="text-[10px] text-muted-foreground">Reference</p>
+              <p className="font-mono font-medium text-blue-500">€{mlValuation.toLocaleString()}</p>
+              <p className="text-[10px] text-muted-foreground">ML Valuation</p>
             </div>
             <div className="text-muted-foreground">×</div>
             <div className="flex-1 text-center">
