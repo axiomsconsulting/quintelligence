@@ -1,6 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { type ValuationResult, type ReasonablenessScore, type ComparableSale, type BusData, calculateReservePrice, type SellerPersona, type BuyerPersona } from "@/lib/valuation-engine";
-// Slider is now used by ReserveStrategyMatrix
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import html2canvas from "html2canvas";
@@ -32,6 +31,7 @@ import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
 import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
 import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
 import { MarketPositionChart } from "./MarketPositionChart";
+import { PriceAdjustmentControls } from "./PriceAdjustmentControls";
 
 interface ValuationResultViewProps {
   result: ValuationResult;
@@ -68,6 +68,10 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
   const [dataPointsCount, setDataPointsCount] = useState<number>(0);
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [aiEnhancement, setAiEnhancement] = useState<AIEnhancementResult | null>(null);
+  
+  // Price adjustment controls
+  const [startingPriceRatio, setStartingPriceRatio] = useState(result.startingPricePercent || 0.75);
+  const [reservePriceRatio, setReservePriceRatio] = useState(1.0);
   const reportRef = useRef<HTMLDivElement>(null);
 
   // Fetch real data on mount
@@ -117,15 +121,22 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
     return result.confidenceScore;
   }, [realComparables, dataPointsCount, result.confidenceScore]);
   
+  // Reference price for calculations (seller ask if available, otherwise ML valuation)
+  const referencePrice = useMemo(() => {
+    return result.reasonablenessScore?.sellerAsk || result.recommendedReservePrice;
+  }, [result.reasonablenessScore, result.recommendedReservePrice]);
+
   const adjustedReservePrice = useMemo(() => {
     const basePrice = aiEnhancement?.refinedPrice || result.recommendedReservePrice;
     const multiplier = getStrategyMultiplier(strategyValue[0]);
-    return Math.round((basePrice * multiplier) / 500) * 500;
-  }, [result.recommendedReservePrice, strategyValue, aiEnhancement]);
+    const strategyAdjusted = Math.round((basePrice * multiplier) / 500) * 500;
+    // Apply reserve ratio on top of strategy adjustment
+    return Math.round((strategyAdjusted * reservePriceRatio) / 500) * 500;
+  }, [result.recommendedReservePrice, strategyValue, aiEnhancement, reservePriceRatio]);
 
   const adjustedStartingPrice = useMemo(() => {
-    return Math.round((adjustedReservePrice * result.startingPricePercent) / 500) * 500;
-  }, [adjustedReservePrice, result.startingPricePercent]);
+    return Math.round((adjustedReservePrice * startingPriceRatio) / 500) * 500;
+  }, [adjustedReservePrice, startingPriceRatio]);
 
   const handleAIEnhancement = (enhancement: AIEnhancementResult) => {
     setAiEnhancement(enhancement);
@@ -228,10 +239,10 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         </div>
 
         {/* Starting Price Card */}
-        <div className="bg-gradient-to-br from-primary/5 to-primary/10 rounded-2xl border border-primary/20 p-8">
+        <div className="bg-gradient-to-br from-amber-500/5 to-amber-500/10 rounded-2xl border border-amber-500/20 p-8">
           <div className="flex items-center gap-3 mb-4">
-            <div className="p-2 rounded-lg bg-primary/20">
-              <Gavel className="w-5 h-5 text-primary" />
+            <div className="p-2 rounded-lg bg-amber-500/20">
+              <Gavel className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">
@@ -240,11 +251,11 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
               <p className="text-xs text-muted-foreground">Public opening bid to drive momentum</p>
             </div>
           </div>
-          <p className="text-4xl lg:text-5xl font-bold font-mono tracking-tight text-primary">
+          <p className="text-4xl lg:text-5xl font-bold font-mono tracking-tight text-amber-600 dark:text-amber-400">
             €{adjustedStartingPrice.toLocaleString()}
           </p>
           <p className="text-sm text-muted-foreground mt-3">
-            {(result.startingPricePercent * 100).toFixed(0)}% of reserve price
+            {(startingPriceRatio * 100).toFixed(0)}% of reserve price
           </p>
         </div>
       </div>
@@ -398,16 +409,27 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         />
       )}
 
+      {/* Price Adjustment Controls */}
+      <PriceAdjustmentControls
+        baseReservePrice={result.recommendedReservePrice}
+        sellerAskPrice={result.reasonablenessScore?.sellerAsk}
+        startingPriceRatio={startingPriceRatio}
+        reservePriceRatio={reservePriceRatio}
+        onStartingPriceRatioChange={setStartingPriceRatio}
+        onReservePriceRatioChange={setReservePriceRatio}
+      />
+
       {/* Price Waterfall Chart */}
       <PriceWaterfallChart 
         factors={result.factors} 
         basePrice={150000} 
-        finalPrice={adjustedReservePrice} 
+        finalPrice={adjustedReservePrice}
+        startingPriceRatio={startingPriceRatio}
       />
 
       {/* Feature Influence Analysis & Predictor Bubble Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-        <FeatureInfluencePanel factors={result.factors} basePrice={150000} />
+        <FeatureInfluencePanel factors={result.factors} basePrice={adjustedReservePrice} />
         <PredictorBubbleChart factors={result.factors} />
       </div>
 

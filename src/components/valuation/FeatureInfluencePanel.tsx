@@ -293,8 +293,9 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
         <div className="mt-6 pt-4 border-t border-border">
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <p className="text-xs text-muted-foreground">Base Price</p>
-              <p className="font-mono font-semibold">€{basePrice.toLocaleString()}</p>
+              <p className="text-xs text-muted-foreground">Reserve Price</p>
+              <p className="font-mono font-semibold text-primary">€{basePrice.toLocaleString()}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">Final calculated value</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Total Adjustments</p>
@@ -305,10 +306,12 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
                 {factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 ? '+' : ''}
                 €{factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0).toLocaleString()}
               </p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">From all factors</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Predictors Used</p>
               <p className="font-mono font-semibold">{factors.length}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">ML features</p>
             </div>
           </div>
         </div>
