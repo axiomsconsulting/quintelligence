@@ -297,6 +297,7 @@ Deno.serve(async (req) => {
     }
 
     // Use Firecrawl to crawl the site
+    // Note: maxDepth increased to 10 to handle deep URL paths like auction category pages
     const crawlResponse = await fetch('https://api.firecrawl.dev/v1/crawl', {
       method: 'POST',
       headers: {
@@ -306,7 +307,7 @@ Deno.serve(async (req) => {
       body: JSON.stringify({
         url: targetUrl,
         limit: Math.min(maxPages, 100), // Hard limit of 100 pages
-        maxDepth: 2,
+        maxDepth: 10, // Increased from 2 to handle deep URL paths
         scrapeOptions: {
           formats: ['markdown'],
           onlyMainContent: true,
