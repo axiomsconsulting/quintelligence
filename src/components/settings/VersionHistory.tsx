@@ -28,6 +28,20 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.6.2',
+    date: '2026-01-26',
+    type: 'minor',
+    title: 'Enhanced Asset Inventory Filters',
+    changes: [
+      'Added Make, Model, Year, Mileage, Euro Norm, and Condition filters',
+      'Collapsible advanced filter panel with responsive grid layout',
+      'Active filter count badge on toggle button',
+      'Dynamic filter options derived from loaded data',
+      'Model dropdown filters based on selected Make',
+      'Condition rating slider with range selection'
+    ]
+  },
+  {
     version: '2.6.1',
     date: '2026-01-26',
     type: 'patch',
@@ -282,7 +296,7 @@ interface VersionHistoryProps {
 }
 
 export function VersionHistory({ onRefresh, isRefreshing }: VersionHistoryProps) {
-  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.1', '2.6.0', '2.5.0']));
+  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.2', '2.6.1', '2.6.0']));
 
   const toggleVersion = (version: string) => {
     setExpandedVersions(prev => {

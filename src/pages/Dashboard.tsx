@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
@@ -15,7 +15,9 @@ import {
   X,
   ChevronRight,
   FileText,
-  Eye
+  Eye,
+  SlidersHorizontal,
+  ChevronDown
 } from "lucide-react";
 import { format } from "date-fns";
 import { Input } from "@/components/ui/input";
@@ -36,12 +38,26 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Label } from "@/components/ui/label";
+import { Slider } from "@/components/ui/slider";
 
 type StatusFilter = 'all' | 'pending' | 'valued' | 'sold';
 
 export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [makeFilter, setMakeFilter] = useState<string>('all');
+  const [modelFilter, setModelFilter] = useState<string>('all');
+  const [yearRange, setYearRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+  const [mileageRange, setMileageRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+  const [euroFilter, setEuroFilter] = useState<string>('all');
+  const [conditionRange, setConditionRange] = useState<[number, number]>([0, 10]);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const assetInventoryRef = useRef<HTMLDivElement>(null);
 
   const { data: buses } = useQuery({
@@ -87,6 +103,23 @@ export default function Dashboard() {
     allValuations?.filter(v => v.bus_id).map(v => [v.bus_id, v.id]) || []
   );
 
+  // Derived filter options
+  const uniqueMakes = useMemo(() => 
+    [...new Set(buses?.map(b => b.make).filter(Boolean))].sort() as string[], 
+    [buses]
+  );
+
+  const uniqueModels = useMemo(() => 
+    [...new Set(buses?.filter(b => makeFilter === 'all' || b.make === makeFilter)
+      .map(b => b.model).filter(Boolean))].sort() as string[], 
+    [buses, makeFilter]
+  );
+
+  const uniqueEuroNorms = useMemo(() => 
+    [...new Set(buses?.map(b => b.euro_norm).filter(Boolean))].sort() as string[], 
+    [buses]
+  );
+
   const totalBuses = buses?.length || 0;
   const pendingBuses = buses?.filter(b => b.status === "pending").length || 0;
   const valuedBuses = buses?.filter(b => b.status === "valued").length || 0;
@@ -97,13 +130,71 @@ export default function Dashboard() {
     assetInventoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // Enhanced filter logic
   const filteredBuses = buses?.filter(bus => {
-    const matchesStatus = statusFilter === 'all' || bus.status === statusFilter;
-    const matchesSearch = searchQuery === '' || 
-      `${bus.make} ${bus.model} ${bus.year}`.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      bus.vin?.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesStatus && matchesSearch;
+    // Status filter
+    if (statusFilter !== 'all' && bus.status !== statusFilter) return false;
+    
+    // Search filter
+    if (searchQuery && !`${bus.make} ${bus.model} ${bus.year} ${bus.vin}`.toLowerCase()
+      .includes(searchQuery.toLowerCase())) return false;
+    
+    // Make filter
+    if (makeFilter !== 'all' && bus.make !== makeFilter) return false;
+    
+    // Model filter
+    if (modelFilter !== 'all' && bus.model !== modelFilter) return false;
+    
+    // Year range
+    if (yearRange.min && bus.year < parseInt(yearRange.min)) return false;
+    if (yearRange.max && bus.year > parseInt(yearRange.max)) return false;
+    
+    // Mileage range
+    if (mileageRange.min && bus.mileage < parseInt(mileageRange.min)) return false;
+    if (mileageRange.max && bus.mileage > parseInt(mileageRange.max)) return false;
+    
+    // Euro norm filter
+    if (euroFilter !== 'all' && bus.euro_norm !== euroFilter) return false;
+    
+    // Condition range
+    if (bus.condition_rating != null) {
+      if (bus.condition_rating < conditionRange[0]) return false;
+      if (bus.condition_rating > conditionRange[1]) return false;
+    }
+    
+    return true;
   }) || [];
+
+  // Active filter count
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (statusFilter !== 'all') count++;
+    if (makeFilter !== 'all') count++;
+    if (modelFilter !== 'all') count++;
+    if (euroFilter !== 'all') count++;
+    if (yearRange.min || yearRange.max) count++;
+    if (mileageRange.min || mileageRange.max) count++;
+    if (conditionRange[0] > 0 || conditionRange[1] < 10) count++;
+    return count;
+  }, [statusFilter, makeFilter, modelFilter, euroFilter, yearRange, mileageRange, conditionRange]);
+
+  // Clear all filters
+  const clearAllFilters = () => {
+    setStatusFilter('all');
+    setSearchQuery('');
+    setMakeFilter('all');
+    setModelFilter('all');
+    setYearRange({ min: '', max: '' });
+    setMileageRange({ min: '', max: '' });
+    setEuroFilter('all');
+    setConditionRange([0, 10]);
+  };
+
+  // Reset model when make changes
+  const handleMakeChange = (value: string) => {
+    setMakeFilter(value);
+    setModelFilter('all');
+  };
 
   const stats = [
     {
@@ -229,21 +320,168 @@ export default function Dashboard() {
               </SelectContent>
             </Select>
 
-            {(statusFilter !== 'all' || searchQuery) && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+              className="gap-2"
+            >
+              <SlidersHorizontal className="w-4 h-4" />
+              Filters
+              {activeFilterCount > 0 && (
+                <Badge variant="secondary" className="ml-1 h-5 w-5 p-0 flex items-center justify-center text-xs">
+                  {activeFilterCount}
+                </Badge>
+              )}
+              <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
+            </Button>
+
+            {(activeFilterCount > 0 || searchQuery) && (
               <Button 
                 variant="ghost" 
                 size="sm"
-                onClick={() => {
-                  setStatusFilter('all');
-                  setSearchQuery('');
-                }}
+                onClick={clearAllFilters}
               >
                 <X className="w-4 h-4 mr-1" />
-                Clear filters
+                Clear all
               </Button>
             )}
           </div>
         </div>
+
+        {/* Advanced Filters Panel */}
+        <Collapsible open={showAdvancedFilters} onOpenChange={setShowAdvancedFilters}>
+          <CollapsibleContent className="pt-4">
+            <div className="p-4 rounded-lg border bg-muted/30 space-y-4">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {/* Make Filter */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Make</Label>
+                  <Select value={makeFilter} onValueChange={handleMakeChange}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="All Makes" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Makes</SelectItem>
+                      {uniqueMakes.map(make => (
+                        <SelectItem key={make} value={make}>{make}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Model Filter */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Model</Label>
+                  <Select value={modelFilter} onValueChange={setModelFilter}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="All Models" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Models</SelectItem>
+                      {uniqueModels.map(model => (
+                        <SelectItem key={model} value={model}>{model}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Euro Norm Filter */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Euro Norm</Label>
+                  <Select value={euroFilter} onValueChange={setEuroFilter}>
+                    <SelectTrigger className="h-9">
+                      <SelectValue placeholder="All Norms" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Norms</SelectItem>
+                      {uniqueEuroNorms.map(norm => (
+                        <SelectItem key={norm} value={norm}>{norm}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* Condition Slider */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">
+                    Condition: {conditionRange[0]} - {conditionRange[1]}
+                  </Label>
+                  <Slider
+                    value={conditionRange}
+                    onValueChange={(v) => setConditionRange(v as [number, number])}
+                    min={0}
+                    max={10}
+                    step={1}
+                    className="mt-2"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                {/* Year From */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Year From</Label>
+                  <Input
+                    type="number"
+                    placeholder="Min year"
+                    value={yearRange.min}
+                    onChange={(e) => setYearRange(prev => ({ ...prev, min: e.target.value }))}
+                    className="h-9"
+                  />
+                </div>
+
+                {/* Year To */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Year To</Label>
+                  <Input
+                    type="number"
+                    placeholder="Max year"
+                    value={yearRange.max}
+                    onChange={(e) => setYearRange(prev => ({ ...prev, max: e.target.value }))}
+                    className="h-9"
+                  />
+                </div>
+
+                {/* Mileage Min */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Mileage Min</Label>
+                  <Input
+                    type="number"
+                    placeholder="0"
+                    value={mileageRange.min}
+                    onChange={(e) => setMileageRange(prev => ({ ...prev, min: e.target.value }))}
+                    className="h-9"
+                  />
+                </div>
+
+                {/* Mileage Max */}
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">Mileage Max</Label>
+                  <Input
+                    type="number"
+                    placeholder="∞"
+                    value={mileageRange.max}
+                    onChange={(e) => setMileageRange(prev => ({ ...prev, max: e.target.value }))}
+                    className="h-9"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-2 border-t">
+                <span className="text-sm text-muted-foreground">
+                  Showing {filteredBuses.length} of {totalBuses} assets
+                </span>
+                {activeFilterCount > 0 && (
+                  <Button variant="ghost" size="sm" onClick={clearAllFilters}>
+                    <X className="w-4 h-4 mr-1" />
+                    Clear all filters
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CollapsibleContent>
+        </Collapsible>
 
         {filteredBuses.length > 0 ? (
           <div className="rounded-lg border overflow-hidden">
