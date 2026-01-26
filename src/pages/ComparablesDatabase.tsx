@@ -423,62 +423,62 @@ export default function ComparablesDatabase() {
           {/* Browse Tab */}
           <TabsContent value="browse" className="space-y-4">
             <Card>
-              <CardHeader>
+              <CardHeader className="space-y-4">
                 <div className="flex items-center justify-between">
                   <div>
                     <CardTitle>Scraped Comparables</CardTitle>
                     <CardDescription>Bus listings scraped from EU auction and marketplace sites</CardDescription>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="relative">
-                      <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        placeholder="Search..."
-                        className="pl-8 w-[200px]"
-                        value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
-                      />
-                    </div>
-                    <Select value={filterMake} onValueChange={setFilterMake}>
-                      <SelectTrigger className="w-[150px]">
-                        <SelectValue placeholder="Filter by make" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">All Makes</SelectItem>
-                        {uniqueMakes.map(make => (
-                          <SelectItem key={make} value={make!}>{make}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {isAdmin && (
-                      <>
-                        <Button 
-                          onClick={() => setShowExportDialog(true)}
-                          variant="outline"
-                          className="gap-2"
-                          disabled={eligibleForExport === 0}
-                        >
-                          <Brain className="h-4 w-4" />
-                          Export to Training
-                          {eligibleForExport > 0 && (
-                            <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
-                          )}
-                        </Button>
-                        <Button
-                          onClick={() => setShowResetDialog(true)}
-                          variant="ghost"
-                          className="gap-2"
-                          disabled={processedCount === 0}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                          Reset Processed
-                          {processedCount > 0 && (
-                            <Badge variant="outline" className="ml-1">{processedCount}</Badge>
-                          )}
-                        </Button>
-                      </>
-                    )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="relative">
+                    <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Input
+                      placeholder="Search..."
+                      className="pl-8 w-[200px]"
+                      value={searchTerm}
+                      onChange={(e) => setSearchTerm(e.target.value)}
+                    />
                   </div>
+                  <Select value={filterMake} onValueChange={setFilterMake}>
+                    <SelectTrigger className="w-[150px]">
+                      <SelectValue placeholder="Filter by make" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Makes</SelectItem>
+                      {uniqueMakes.map(make => (
+                        <SelectItem key={make} value={make!}>{make}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {isAdmin && (
+                    <>
+                      <Button 
+                        onClick={() => setShowExportDialog(true)}
+                        variant="outline"
+                        className="gap-2"
+                        disabled={eligibleForExport === 0}
+                      >
+                        <Brain className="h-4 w-4" />
+                        Export to Training
+                        {eligibleForExport > 0 && (
+                          <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
+                        )}
+                      </Button>
+                      <Button
+                        onClick={() => setShowResetDialog(true)}
+                        variant="ghost"
+                        className="gap-2"
+                        disabled={processedCount === 0}
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        Reset Processed
+                        {processedCount > 0 && (
+                          <Badge variant="outline" className="ml-1">{processedCount}</Badge>
+                        )}
+                      </Button>
+                    </>
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
