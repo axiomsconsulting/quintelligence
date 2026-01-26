@@ -31,6 +31,7 @@ import { PredictorBubbleChart } from "./PredictorBubbleChart";
 import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
 import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
 import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
+import { MarketPositionChart } from "./MarketPositionChart";
 
 interface ValuationResultViewProps {
   result: ValuationResult;
@@ -354,13 +355,28 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         );
       })()}
 
-      {/* Integrated Reserve Strategy & Trade-off Matrix */}
-      <ReserveStrategyMatrix
-        recommendedReservePrice={result.recommendedReservePrice}
-        strategyValue={strategyValue}
-        onStrategyChange={setStrategyValue}
-        comparablesCount={realComparables.length}
-      />
+      {/* Market Position & Reserve Strategy Row */}
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
+        {/* Market Position Chart - Shows where valuation fits in distribution */}
+        <MarketPositionChart 
+          currentPrice={adjustedReservePrice}
+          make={busData?.make}
+          model={busData?.model}
+          year={busData?.year}
+        />
+        
+        {/* Integrated Reserve Strategy & Trade-off Matrix - spans 2 columns on xl */}
+        <div className="xl:col-span-2">
+          <ReserveStrategyMatrix
+            recommendedReservePrice={result.recommendedReservePrice}
+            strategyValue={strategyValue}
+            onStrategyChange={setStrategyValue}
+            comparablesCount={realComparables.length}
+            make={busData?.make}
+            year={busData?.year}
+          />
+        </div>
+      </div>
 
       {/* What-If Scenario Panel */}
       {busData && (
