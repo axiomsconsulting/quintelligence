@@ -554,7 +554,12 @@ function ThemeCard({
       </div>
 
       <div className="flex gap-2 mt-3">
-        {!theme.is_active && (
+        {theme.is_active ? (
+          <Button size="sm" variant="secondary" className="h-7 text-xs" disabled>
+            <Check className="h-3 w-3 mr-1" />
+            Activated
+          </Button>
+        ) : (
           <Button size="sm" variant="default" className="h-7 text-xs" onClick={() => onActivate(theme.id)}>
             <Check className="h-3 w-3 mr-1" />
             Activate
