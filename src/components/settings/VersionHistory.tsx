@@ -28,6 +28,21 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.6.0',
+    date: '2026-01-26',
+    type: 'minor',
+    title: 'Reports Center',
+    changes: [
+      'Added dedicated Reports section in navigation',
+      'Valuation Reports tab with search, filtering, and PDF export',
+      'Analytics Reports tab with fleet overview and daily activity',
+      'ML Performance Reports tab with model metrics and training stats',
+      'Scheduled Reports tab with email delivery configuration',
+      'Support for daily, weekly, and monthly report scheduling',
+      'Bulk export of valuation summaries'
+    ]
+  },
+  {
     version: '2.5.0',
     date: '2026-01-26',
     type: 'minor',

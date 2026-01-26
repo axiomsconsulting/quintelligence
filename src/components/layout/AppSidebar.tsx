@@ -40,6 +40,9 @@ const navItems: NavItem[] = [
   // Documentation
   { titleKey: "nav.docs", fallback: "Documentation", url: "/documentation", icon: FileText, separator: true },
   
+  // Reports
+  { titleKey: "nav.reports", fallback: "Reports", url: "/reports", icon: Layers },
+  
   // Model Hub (Admin)
   { titleKey: "nav.model", fallback: "Model Hub", url: "/model-hub", icon: Brain, adminOnly: true, separator: true },
   
