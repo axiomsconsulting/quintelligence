@@ -638,14 +638,29 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Vehicle</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Year</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Mileage</th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Sold Price</th>
-                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Date</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Price</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Match</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Source</th>
                   </tr>
                 </thead>
                 <tbody>
                   {displayComparables.map((comp, index) => {
                     const isAIComp = aiEnhancement?.aiComparables?.includes(comp);
+                    const similarityScore = comp.similarityScore || 0;
+                    const matchDetails = comp.matchDetails;
+                    
+                    // Determine match quality badge
+                    let matchBadge: { label: string; className: string };
+                    if (similarityScore >= 80) {
+                      matchBadge = { label: 'Excellent', className: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300' };
+                    } else if (similarityScore >= 60) {
+                      matchBadge = { label: 'Good', className: 'bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300' };
+                    } else if (similarityScore >= 40) {
+                      matchBadge = { label: 'Fair', className: 'bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300' };
+                    } else {
+                      matchBadge = { label: 'Weak', className: 'bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300' };
+                    }
+                    
                     return (
                       <tr 
                         key={index} 
@@ -659,23 +674,63 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
                             {isAIComp && <PolarisIcon className="w-4 h-4" />}
                           </div>
                         </td>
-                        <td className="py-4 px-4 font-mono text-sm">{comp.year}</td>
-                        <td className="py-4 px-4 font-mono text-sm">{comp.mileage.toLocaleString()} km</td>
+                        <td className="py-4 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm">{comp.year}</span>
+                            {matchDetails && matchDetails.yearDiff > 0 && (
+                              <span className={`text-xs ${matchDetails.yearDiff <= 2 ? 'text-muted-foreground' : 'text-amber-500'}`}>
+                                (±{matchDetails.yearDiff}y)
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-4 px-4">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono text-sm">{comp.mileage.toLocaleString()} km</span>
+                            {matchDetails && matchDetails.mileageDiffPercent > 10 && (
+                              <span className={`text-xs ${matchDetails.mileageDiffPercent <= 30 ? 'text-muted-foreground' : 'text-amber-500'}`}>
+                                (±{matchDetails.mileageDiffPercent}%)
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td className="py-4 px-4">
                           <span className="font-mono font-semibold text-primary">
                             €{comp.soldPrice.toLocaleString()}
                           </span>
                         </td>
-                        <td className="py-4 px-4 text-sm text-muted-foreground">
-                          {new Date(comp.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        <td className="py-4 px-4">
+                          <div className="flex flex-col gap-1">
+                            <Badge variant="secondary" className={`text-xs ${matchBadge.className}`}>
+                              {matchBadge.label} ({similarityScore}%)
+                            </Badge>
+                            {matchDetails && (
+                              <div className="flex gap-1">
+                                {matchDetails.makeMatch && (
+                                  <span className="text-[10px] px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-600">Make ✓</span>
+                                )}
+                                {matchDetails.modelMatch && (
+                                  <span className="text-[10px] px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-600">Model ✓</span>
+                                )}
+                                {matchDetails.euroNormMatch && (
+                                  <span className="text-[10px] px-1 py-0.5 rounded bg-emerald-500/10 text-emerald-600">Euro ✓</span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </td>
                         <td className="py-4 px-4">
                           {isAIComp ? (
                             <AIEnhancedBadge />
                           ) : (
-                            <Badge variant="outline" className="text-xs">
-                              {comp.source}
-                            </Badge>
+                            <div className="flex flex-col gap-1">
+                              <Badge variant="outline" className="text-xs">
+                                {comp.source}
+                              </Badge>
+                              <span className="text-xs text-muted-foreground">
+                                {new Date(comp.date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })}
+                              </span>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -686,17 +741,24 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             </div>
             
             <div className="mt-4 pt-4 border-t border-border">
-              <p className="text-xs text-muted-foreground">
-                Average comp price: <span className="font-mono font-medium text-foreground">
-                  €{Math.round(displayComparables.reduce((sum, c) => sum + c.soldPrice, 0) / displayComparables.length).toLocaleString()}
+              <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
+                <span>
+                  Average comp price: <span className="font-mono font-medium text-foreground">
+                    €{Math.round(displayComparables.reduce((sum, c) => sum + c.soldPrice, 0) / displayComparables.length).toLocaleString()}
+                  </span>
                 </span>
-                {' '}• {displayComparables.length} comparable sales found
+                <span>• {displayComparables.length} comparable sales found</span>
+                {displayComparables.filter(c => (c.similarityScore || 0) >= 60).length > 0 && (
+                  <span className="text-emerald-600">
+                    • {displayComparables.filter(c => (c.similarityScore || 0) >= 60).length} good+ matches
+                  </span>
+                )}
                 {aiEnhancement && (
                   <span className="ml-2">
                     (includes <PolarisIcon className="inline w-3 h-3 mx-1" /> AI-sourced data)
                   </span>
                 )}
-              </p>
+              </div>
             </div>
           </>
         ) : (

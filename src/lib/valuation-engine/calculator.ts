@@ -101,7 +101,16 @@ export interface ComparableSale {
   mileage: number;
   soldPrice: number;
   date: string;
-  source: 'Historical Auction' | 'Truckscout24 Listing' | 'Agorastore' | 'Mobile.de' | 'AutoScout24';
+  source: 'Historical Auction' | 'Truckscout24 Listing' | 'Agorastore' | 'Mobile.de' | 'AutoScout24' | 'Fleequid' | 'Scraped Listing';
+  // Similarity scoring
+  similarityScore?: number; // 0-100, higher = closer match
+  matchDetails?: {
+    makeMatch: boolean;
+    modelMatch: boolean;
+    yearDiff: number;
+    mileageDiffPercent: number;
+    euroNormMatch?: boolean;
+  };
 }
 
 export interface ValuationFactor {
