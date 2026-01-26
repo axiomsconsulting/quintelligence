@@ -20,9 +20,32 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Users, Shield, Activity, RefreshCw, UserPlus, Mail, Send } from 'lucide-react';
+import { Loader2, Users, Shield, Activity, RefreshCw, UserPlus, Mail, Send, Trash2, RotateCcw, Clock, CheckCircle } from 'lucide-react';
 import { format } from 'date-fns';
+
+interface ManagedUser {
+  id: string;
+  email: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  role: 'admin' | 'user';
+  status: 'active' | 'pending';
+  created_at: string;
+  last_sign_in_at: string | null;
+  email_confirmed_at: string | null;
+  invited_at: string | null;
+}
 
 export function UserManagementPanel() {
   const { user: currentUser, session } = useAuth();
@@ -33,30 +56,20 @@ export function UserManagementPanel() {
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteRole, setInviteRole] = useState<'admin' | 'user'>('user');
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [userToDelete, setUserToDelete] = useState<ManagedUser | null>(null);
 
-  // Fetch all profiles with their roles
-  const { data: users, isLoading: usersLoading } = useQuery({
-    queryKey: ['admin-users'],
+  // Fetch all users via edge function
+  const { data: users, isLoading: usersLoading, refetch: refetchUsers } = useQuery({
+    queryKey: ['managed-users'],
     queryFn: async () => {
-      const { data: profiles, error: profilesError } = await supabase
-        .from('profiles')
-        .select('*')
-        .order('created_at', { ascending: false });
+      const { data, error } = await supabase.functions.invoke('manage-users', {
+        body: { action: 'list' },
+      });
 
-      if (profilesError) throw profilesError;
-
-      // Fetch roles for each user
-      const { data: roles, error: rolesError } = await supabase
-        .from('user_roles')
-        .select('*');
-
-      if (rolesError) throw rolesError;
-
-      // Combine profiles with roles
-      return profiles.map(profile => ({
-        ...profile,
-        role: roles.find(r => r.user_id === profile.user_id)?.role || 'user'
-      }));
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data.users as ManagedUser[];
     },
   });
 
@@ -78,7 +91,6 @@ export function UserManagementPanel() {
   // Change user role mutation
   const changeRoleMutation = useMutation({
     mutationFn: async ({ userId, newRole }: { userId: string; newRole: 'admin' | 'user' }) => {
-      // Check if role exists
       const { data: existingRole } = await supabase
         .from('user_roles')
         .select('*')
@@ -86,21 +98,18 @@ export function UserManagementPanel() {
         .single();
 
       if (existingRole) {
-        // Update existing role
         const { error } = await supabase
           .from('user_roles')
           .update({ role: newRole })
           .eq('user_id', userId);
         if (error) throw error;
       } else {
-        // Insert new role
         const { error } = await supabase
           .from('user_roles')
           .insert({ user_id: userId, role: newRole });
         if (error) throw error;
       }
 
-      // Log the action
       await logEvent({
         action: 'user_role_changed',
         resourceType: 'user',
@@ -109,16 +118,72 @@ export function UserManagementPanel() {
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['managed-users'] });
       toast({
         title: 'Role updated',
         description: 'User role has been changed successfully.',
       });
     },
-    onError: (error) => {
+    onError: () => {
       toast({
         title: 'Error',
         description: 'Failed to update user role.',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Delete user mutation
+  const deleteUserMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const { data, error } = await supabase.functions.invoke('manage-users', {
+        body: { action: 'delete', userId },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['managed-users'] });
+      setDeleteDialogOpen(false);
+      setUserToDelete(null);
+      toast({
+        title: 'User deleted',
+        description: 'The user has been removed from the system.',
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to delete user.',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Resend invitation mutation
+  const resendInviteMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const { data, error } = await supabase.functions.invoke('manage-users', {
+        body: { action: 'resend_invite', userId },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['managed-users'] });
+      toast({
+        title: 'Invitation resent',
+        description: data?.message || 'A new invitation email has been sent.',
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: 'Error',
+        description: error.message || 'Failed to resend invitation.',
         variant: 'destructive',
       });
     },
@@ -131,14 +196,11 @@ export function UserManagementPanel() {
         body: { email, role },
       });
 
-      // Handle edge function errors (including non-2xx responses)
       if (response.error) {
-        // Try to parse the error message from the response
         const errorMessage = response.error.message || 'Failed to send invitation';
         throw new Error(errorMessage);
       }
       
-      // Check for error in data (e.g., 409 conflict returns error in body)
       if (response.data?.error) {
         throw new Error(response.data.error);
       }
@@ -146,7 +208,7 @@ export function UserManagementPanel() {
       return response.data;
     },
     onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      queryClient.invalidateQueries({ queryKey: ['managed-users'] });
       setInviteDialogOpen(false);
       setInviteEmail('');
       setInviteRole('user');
@@ -170,9 +232,23 @@ export function UserManagementPanel() {
     inviteUserMutation.mutate({ email: inviteEmail.trim(), role: inviteRole });
   };
 
+  const handleDeleteClick = (user: ManagedUser) => {
+    setUserToDelete(user);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (userToDelete) {
+      deleteUserMutation.mutate(userToDelete.id);
+    }
+  };
+
   const formatAction = (action: string) => {
     return action.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
+
+  const activeUsers = users?.filter(u => u.status === 'active') || [];
+  const pendingUsers = users?.filter(u => u.status === 'pending') || [];
 
   return (
     <div className="space-y-6">
@@ -180,7 +256,11 @@ export function UserManagementPanel() {
         <TabsList>
           <TabsTrigger value="users" className="gap-2">
             <Users className="h-4 w-4" />
-            Users
+            Active Users ({activeUsers.length})
+          </TabsTrigger>
+          <TabsTrigger value="pending" className="gap-2">
+            <Clock className="h-4 w-4" />
+            Pending ({pendingUsers.length})
           </TabsTrigger>
           <TabsTrigger value="audit" className="gap-2">
             <Activity className="h-4 w-4" />
@@ -197,89 +277,99 @@ export function UserManagementPanel() {
                     <Users className="h-5 w-5 text-primary" />
                   </div>
                   <div>
-                    <CardTitle>User Management</CardTitle>
-                    <CardDescription>Manage user accounts and roles</CardDescription>
+                    <CardTitle>Active Users</CardTitle>
+                    <CardDescription>Users who have accepted their invitation</CardDescription>
                   </div>
                 </div>
                 
-                <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
-                  <DialogTrigger asChild>
-                    <Button className="gap-2">
-                      <UserPlus className="h-4 w-4" />
-                      Invite User
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent>
-                    <DialogHeader>
-                      <DialogTitle className="flex items-center gap-2">
-                        <Mail className="h-5 w-5 text-primary" />
-                        Invite New User
-                      </DialogTitle>
-                      <DialogDescription>
-                        Send an invitation email to a new user. They will be able to set their own password.
-                      </DialogDescription>
-                    </DialogHeader>
-                    <form onSubmit={handleInviteSubmit}>
-                      <div className="space-y-4 py-4">
-                        <div className="space-y-2">
-                          <Label htmlFor="invite-email">Email Address</Label>
-                          <Input
-                            id="invite-email"
-                            type="email"
-                            placeholder="user@example.com"
-                            value={inviteEmail}
-                            onChange={(e) => setInviteEmail(e.target.value)}
-                            required
-                          />
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => refetchUsers()} className="gap-2">
+                    <RefreshCw className="h-4 w-4" />
+                    Refresh
+                  </Button>
+                  <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+                    <DialogTrigger asChild>
+                      <Button className="gap-2">
+                        <UserPlus className="h-4 w-4" />
+                        Invite User
+                      </Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                          <Mail className="h-5 w-5 text-primary" />
+                          Invite New User
+                        </DialogTitle>
+                        <DialogDescription>
+                          Send an invitation email to a new user. They will be able to set their own password.
+                        </DialogDescription>
+                      </DialogHeader>
+                      <form onSubmit={handleInviteSubmit}>
+                        <div className="space-y-4 py-4">
+                          <div className="space-y-2">
+                            <Label htmlFor="invite-email">Email Address</Label>
+                            <Input
+                              id="invite-email"
+                              type="email"
+                              placeholder="user@example.com"
+                              value={inviteEmail}
+                              onChange={(e) => setInviteEmail(e.target.value)}
+                              required
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor="invite-role">Role</Label>
+                            <Select value={inviteRole} onValueChange={(v: 'admin' | 'user') => setInviteRole(v)}>
+                              <SelectTrigger id="invite-role">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="user">User</SelectItem>
+                                <SelectItem value="admin">Admin</SelectItem>
+                              </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">
+                              {inviteRole === 'admin' 
+                                ? 'Admins can manage users, train models, and configure settings.' 
+                                : 'Users can create valuations and view reports.'}
+                            </p>
+                          </div>
                         </div>
-                        <div className="space-y-2">
-                          <Label htmlFor="invite-role">Role</Label>
-                          <Select value={inviteRole} onValueChange={(v: 'admin' | 'user') => setInviteRole(v)}>
-                            <SelectTrigger id="invite-role">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="user">User</SelectItem>
-                              <SelectItem value="admin">Admin</SelectItem>
-                            </SelectContent>
-                          </Select>
-                          <p className="text-xs text-muted-foreground">
-                            {inviteRole === 'admin' 
-                              ? 'Admins can manage users, train models, and configure settings.' 
-                              : 'Users can create valuations and view reports.'}
-                          </p>
-                        </div>
-                      </div>
-                      <DialogFooter>
-                        <Button 
-                          type="button" 
-                          variant="outline" 
-                          onClick={() => setInviteDialogOpen(false)}
-                        >
-                          Cancel
-                        </Button>
-                        <Button 
-                          type="submit" 
-                          disabled={inviteUserMutation.isPending || !inviteEmail.trim()}
-                          className="gap-2"
-                        >
-                          {inviteUserMutation.isPending ? (
-                            <Loader2 className="h-4 w-4 animate-spin" />
-                          ) : (
-                            <Send className="h-4 w-4" />
-                          )}
-                          Send Invitation
-                        </Button>
-                      </DialogFooter>
-                    </form>
-                  </DialogContent>
-                </Dialog>
+                        <DialogFooter>
+                          <Button 
+                            type="button" 
+                            variant="outline" 
+                            onClick={() => setInviteDialogOpen(false)}
+                          >
+                            Cancel
+                          </Button>
+                          <Button 
+                            type="submit" 
+                            disabled={inviteUserMutation.isPending || !inviteEmail.trim()}
+                            className="gap-2"
+                          >
+                            {inviteUserMutation.isPending ? (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            ) : (
+                              <Send className="h-4 w-4" />
+                            )}
+                            Send Invitation
+                          </Button>
+                        </DialogFooter>
+                      </form>
+                    </DialogContent>
+                  </Dialog>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
               {usersLoading ? (
                 <div className="flex items-center justify-center py-8">
                   <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                </div>
+              ) : activeUsers.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No active users yet.
                 </div>
               ) : (
                 <div className="rounded-lg border">
@@ -289,12 +379,12 @@ export function UserManagementPanel() {
                         <TableHead>User</TableHead>
                         <TableHead>Email</TableHead>
                         <TableHead>Role</TableHead>
-                        <TableHead>Joined</TableHead>
+                        <TableHead>Last Sign In</TableHead>
                         <TableHead className="text-right">Actions</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {users?.map((user) => (
+                      {activeUsers.map((user) => (
                         <TableRow key={user.id}>
                           <TableCell>
                             <div className="flex items-center gap-3">
@@ -304,7 +394,7 @@ export function UserManagementPanel() {
                                 </span>
                               </div>
                               <span className="font-medium">
-                                {user.display_name || user.first_name || 'Unknown'}
+                                {user.display_name || 'Unknown'}
                               </span>
                             </div>
                           </TableCell>
@@ -317,25 +407,131 @@ export function UserManagementPanel() {
                             </Badge>
                           </TableCell>
                           <TableCell className="text-muted-foreground">
-                            {format(new Date(user.created_at), 'MMM d, yyyy')}
+                            {user.last_sign_in_at 
+                              ? format(new Date(user.last_sign_in_at), 'MMM d, yyyy HH:mm')
+                              : 'Never'}
                           </TableCell>
                           <TableCell className="text-right">
-                            {user.user_id !== currentUser?.id && (
-                              <Select
-                                value={user.role}
-                                onValueChange={(value: 'admin' | 'user') => 
-                                  changeRoleMutation.mutate({ userId: user.user_id, newRole: value })
-                                }
+                            <div className="flex items-center justify-end gap-2">
+                              {user.id !== currentUser?.id && (
+                                <>
+                                  <Select
+                                    value={user.role}
+                                    onValueChange={(value: 'admin' | 'user') => 
+                                      changeRoleMutation.mutate({ userId: user.id, newRole: value })
+                                    }
+                                  >
+                                    <SelectTrigger className="w-24">
+                                      <SelectValue />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="user">User</SelectItem>
+                                      <SelectItem value="admin">Admin</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                    onClick={() => handleDeleteClick(user)}
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </>
+                              )}
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="pending" className="mt-6">
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-lg bg-warning/10">
+                  <Clock className="h-5 w-5 text-warning" />
+                </div>
+                <div>
+                  <CardTitle>Pending Invitations</CardTitle>
+                  <CardDescription>Users who haven't accepted their invitation yet</CardDescription>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {usersLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                </div>
+              ) : pendingUsers.length === 0 ? (
+                <div className="text-center py-8 text-muted-foreground">
+                  No pending invitations.
+                </div>
+              ) : (
+                <div className="rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="bg-muted/50">
+                        <TableHead>Email</TableHead>
+                        <TableHead>Role</TableHead>
+                        <TableHead>Invited</TableHead>
+                        <TableHead className="text-right">Actions</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {pendingUsers.map((user) => (
+                        <TableRow key={user.id}>
+                          <TableCell>
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-muted flex items-center justify-center">
+                                <Mail className="h-4 w-4 text-muted-foreground" />
+                              </div>
+                              <span className="font-medium">{user.email}</span>
+                            </div>
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>
+                              {user.role}
+                            </Badge>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {user.invited_at 
+                              ? format(new Date(user.invited_at), 'MMM d, yyyy')
+                              : user.created_at 
+                                ? format(new Date(user.created_at), 'MMM d, yyyy')
+                                : '-'}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="gap-2"
+                                onClick={() => resendInviteMutation.mutate(user.id)}
+                                disabled={resendInviteMutation.isPending}
                               >
-                                <SelectTrigger className="w-24">
-                                  <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="user">User</SelectItem>
-                                  <SelectItem value="admin">Admin</SelectItem>
-                                </SelectContent>
-                              </Select>
-                            )}
+                                {resendInviteMutation.isPending ? (
+                                  <Loader2 className="h-4 w-4 animate-spin" />
+                                ) : (
+                                  <RotateCcw className="h-4 w-4" />
+                                )}
+                                Resend
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => handleDeleteClick(user)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
@@ -412,6 +608,33 @@ export function UserManagementPanel() {
           </Card>
         </TabsContent>
       </Tabs>
+
+      {/* Delete Confirmation Dialog */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete User</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete <strong>{userToDelete?.email}</strong>? 
+              This action cannot be undone and will remove all their data from the system.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deleteUserMutation.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Trash2 className="h-4 w-4 mr-2" />
+              )}
+              Delete User
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
