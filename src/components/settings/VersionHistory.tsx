@@ -28,6 +28,19 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.6.4',
+    date: '2026-01-26',
+    type: 'patch',
+    title: 'Predictor Matrix Data Fix',
+    changes: [
+      'Fixed Predictor Performance Matrix not displaying for historical valuations',
+      'Added currencyContribution to fallback factors in ValuationDetail',
+      'Fixed scrap asset factor to include currency contribution tracking',
+      'Made PredictorBubbleChart resilient with weight-based fallback influence',
+      'Historical valuations now show synthetic predictor bubbles based on weights'
+    ]
+  },
+  {
     version: '2.6.3',
     date: '2026-01-26',
     type: 'patch',
@@ -311,7 +324,7 @@ interface VersionHistoryProps {
 }
 
 export function VersionHistory({ onRefresh, isRefreshing }: VersionHistoryProps) {
-  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.3', '2.6.2', '2.6.1']));
+  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.4', '2.6.3', '2.6.2']));
 
   const toggleVersion = (version: string) => {
     setExpandedVersions(prev => {

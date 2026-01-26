@@ -76,13 +76,23 @@ export function PredictorBubbleChart({ factors }: PredictorBubbleChartProps) {
   const [influenceFilter, setInfluenceFilter] = useState<InfluenceLevel>('all');
 
   const predictorData = useMemo(() => {
-    // Calculate max contribution first for deterministic performance scoring
-    const maxContribution = Math.max(...factors.map(f => Math.abs(f.currencyContribution || 0)), 1);
+    // For legacy data without currencyContribution, estimate influence from weight
+    const estimatedInfluences = factors.map(f => {
+      const contribution = f.currencyContribution ?? 0;
+      const absContribution = Math.abs(contribution);
+      // Fallback: use weight * base influence (€50k) for missing data
+      return absContribution > 0 ? absContribution : f.weight * 50000;
+    });
+    
+    const maxInfluence = Math.max(...estimatedInfluences, 1);
     
     // Transform factors into predictor data with deterministic metrics
     return factors.map((factor, index) => {
-      const contribution = factor.currencyContribution || 0;
+      const contribution = factor.currencyContribution ?? 0;
       const absContribution = Math.abs(contribution);
+      
+      // Use actual contribution if available, otherwise estimate from weight
+      const influence = absContribution > 0 ? absContribution : factor.weight * 50000;
       
       // Calculate success rate deterministically based on impact and weight
       // Higher weight + positive impact = higher success rate
@@ -92,21 +102,21 @@ export function PredictorBubbleChart({ factors }: PredictorBubbleChartProps) {
       const indexOffset = (index % 5) * 2 - 4; // -4 to +4 based on position
       const successRate = Math.min(95, Math.max(5, baseSuccessRate + weightBonus + indexOffset));
       
-      // Calculate performance deterministically based on contribution relative to max
-      const performance = maxContribution > 0 
-        ? 50 + (absContribution / maxContribution) * 45
+      // Calculate performance deterministically based on influence relative to max
+      const performance = maxInfluence > 0 
+        ? 50 + (influence / maxInfluence) * 45
         : 50;
       
       return {
         name: factor.name,
         successRate: Math.round(successRate),
         performance: Math.round(Math.min(100, Math.max(0, performance))),
-        influence: absContribution,
+        influence: influence,
         category: categorizePredictor(factor.name),
         impact: factor.impact,
         currencyContribution: contribution,
       };
-    }).filter(p => p.influence > 0); // Only include factors with actual contribution
+    }).filter(p => p.influence > 0); // Include all factors with estimated or actual influence
   }, [factors]);
 
   const filteredData = useMemo(() => {
