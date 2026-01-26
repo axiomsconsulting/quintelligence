@@ -14,15 +14,14 @@ import {
   Code,
   BookOpen,
   LineChart,
-  Database,
-  Globe
+  Database
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
 import { useTranslation } from "@/contexts/TranslationContext";
 import { useToast } from "@/hooks/use-toast";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
 
 interface NavItem {
   titleKey: string;
@@ -56,7 +55,7 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
   const navigate = useNavigate();
   const { signOut, isAdmin, user } = useAuth();
   const { branding } = useBranding();
-  const { t, language, setLanguage, availableLanguages } = useTranslation();
+  const { t } = useTranslation();
   const { toast } = useToast();
 
   const handleSignOut = async () => {
@@ -127,24 +126,6 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
         })}
       </nav>
 
-      {/* Language Switcher */}
-      {!collapsed && availableLanguages.length > 1 && (
-        <div className="px-3 pb-2">
-          <Select value={language} onValueChange={setLanguage}>
-            <SelectTrigger className="w-full h-8 text-xs bg-sidebar-accent border-sidebar-border">
-              <Globe className="h-3 w-3 mr-2" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {availableLanguages.map(lang => (
-                <SelectItem key={lang.code} value={lang.code} className="text-xs">
-                  {lang.nativeName}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      )}
 
       {/* User & Logout */}
       <div className="p-3 border-t border-sidebar-border space-y-1">
