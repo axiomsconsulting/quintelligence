@@ -26,7 +26,8 @@ import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
-const App = () => (
+function App() {
+  return (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
       <BrandingProvider>
@@ -73,6 +74,7 @@ const App = () => (
       </BrandingProvider>
     </AuthProvider>
   </QueryClientProvider>
-);
+  );
+}
 
 export default App;
