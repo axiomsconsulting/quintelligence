@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { 
   Bus, 
   TrendingUp, 
@@ -49,6 +49,7 @@ import { Slider } from "@/components/ui/slider";
 type StatusFilter = 'all' | 'pending' | 'valued' | 'sold';
 
 export default function Dashboard() {
+  const navigate = useNavigate();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [makeFilter, setMakeFilter] = useState<string>('all');
@@ -85,22 +86,30 @@ export default function Dashboard() {
     },
   });
 
-  // Fetch all valuations to map bus_id → valuation_id
+  // Fetch all valuations to map bus_id → valuation data (id, prices)
   const { data: allValuations } = useQuery({
     queryKey: ["all-valuation-bus-map"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("valuation_logs")
-        .select("id, bus_id")
+        .select("id, bus_id, recommended_price, output_data")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
     },
   });
 
-  // Create lookup map for bus_id → valuation_id (most recent valuation)
+  // Create lookup maps for bus_id → valuation data
   const busValuationMap = new Map(
     allValuations?.filter(v => v.bus_id).map(v => [v.bus_id, v.id]) || []
+  );
+  
+  const busValuationDataMap = new Map(
+    allValuations?.filter(v => v.bus_id).map(v => [v.bus_id, {
+      id: v.id,
+      reservePrice: v.recommended_price,
+      startingPrice: Math.round((v.recommended_price || 0) * ((v.output_data as any)?.startingPricePercent || 0.8))
+    }]) || []
   );
 
   // Derived filter options
@@ -493,77 +502,85 @@ export default function Dashboard() {
                   <TableHead>Mileage</TableHead>
                   <TableHead>Condition</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead>Added</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="text-right">Reserve Price</TableHead>
+                  <TableHead className="text-right">Starting Price</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredBuses.slice(0, 10).map((bus) => (
-                  <TableRow key={bus.id} className="group">
-                    <TableCell>
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
-                          <Bus className="w-5 h-5 text-muted-foreground" />
-                        </div>
-                        <div>
-                          <p className="font-medium">{bus.make} {bus.model}</p>
-                          {bus.vin && (
-                            <p className="text-xs text-muted-foreground font-mono">
-                              VIN: {bus.vin.slice(0, 11)}...
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{bus.year}</TableCell>
-                    <TableCell className="font-mono">
-                      {bus.mileage?.toLocaleString()} km
-                    </TableCell>
-                    <TableCell>
-                      {bus.condition_rating ? (
-                        <div className="flex items-center gap-2">
-                          <div className="w-16 h-2 bg-muted rounded-full overflow-hidden">
-                            <div 
-                              className="h-full bg-primary rounded-full"
-                              style={{ width: `${bus.condition_rating * 10}%` }}
-                            />
+                {filteredBuses.slice(0, 10).map((bus) => {
+                  const valuationData = busValuationDataMap.get(bus.id);
+                  const hasValuation = (bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id);
+                  const linkTo = hasValuation ? `/valuation/${busValuationMap.get(bus.id)}` : '/valuation';
+                  
+                  return (
+                    <TableRow 
+                      key={bus.id} 
+                      className="group cursor-pointer hover:bg-muted/50 transition-colors"
+                      onClick={() => navigate(linkTo)}
+                    >
+                      <TableCell>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
+                            <Bus className="w-5 h-5 text-muted-foreground" />
                           </div>
-                          <span className="text-sm font-mono">{bus.condition_rating}/10</span>
+                          <div>
+                            <p className="font-medium">{bus.make} {bus.model}</p>
+                            {bus.vin && (
+                              <p className="text-xs text-muted-foreground font-mono">
+                                VIN: {bus.vin.slice(0, 11)}...
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      ) : (
-                        <span className="text-muted-foreground">-</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={
-                        bus.status === 'pending' ? 'outline' :
-                        bus.status === 'valued' ? 'secondary' : 'default'
-                      }>
-                        {bus.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {format(new Date(bus.created_at), "MMM d, yyyy")}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {(bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id) ? (
-                        <Link to={`/valuation/${busValuationMap.get(bus.id)}`}>
-                          <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                            <Eye className="w-4 h-4 mr-1" />
-                            View Report
-                          </Button>
-                        </Link>
-                      ) : (
-                        <Link to="/valuation">
-                          <Button variant="ghost" size="sm" className="opacity-0 group-hover:opacity-100 transition-opacity">
-                            <FileText className="w-4 h-4 mr-1" />
-                            Value
-                          </Button>
-                        </Link>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                      </TableCell>
+                      <TableCell>{bus.year}</TableCell>
+                      <TableCell className="font-mono">
+                        {bus.mileage?.toLocaleString()} km
+                      </TableCell>
+                      <TableCell>
+                        {bus.condition_rating ? (
+                          <div className="flex items-center gap-2">
+                            <div className="w-16 h-2 bg-muted rounded-full overflow-hidden">
+                              <div 
+                                className="h-full bg-primary rounded-full"
+                                style={{ width: `${bus.condition_rating * 10}%` }}
+                              />
+                            </div>
+                            <span className="text-sm font-mono">{bus.condition_rating}/10</span>
+                          </div>
+                        ) : (
+                          <span className="text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={
+                          bus.status === 'pending' ? 'outline' :
+                          bus.status === 'valued' ? 'secondary' : 'default'
+                        }>
+                          {bus.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        {valuationData?.reservePrice ? (
+                          <span className="font-semibold text-primary">
+                            €{valuationData.reservePrice.toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right font-mono">
+                        {valuationData?.startingPrice ? (
+                          <span className="text-muted-foreground">
+                            €{valuationData.startingPrice.toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
               </TableBody>
             </Table>
           </div>

@@ -903,24 +903,26 @@ export function calculateReservePrice(
     }
   }
   
-  // 16. SELLER URGENCY
-  const urgencyDiscount = 1 - (sellerPersona.urgencyScore / 100);
-  priceBeforeFactor = currentPrice;
-  currentPrice *= urgencyDiscount;
-  const urgencyContribution = currentPrice - priceBeforeFactor;
-  
-  factors.push({
-    name: 'Seller Urgency',
-    impact: sellerPersona.urgencyScore <= 3 ? 'positive' : sellerPersona.urgencyScore <= 6 ? 'neutral' : 'negative',
-    weight: 0.05,
-    description: `Urgency score: ${sellerPersona.urgencyScore}/10`,
-    currencyContribution: urgencyContribution,
-    priceBeforeFactor,
-    priceAfterFactor: currentPrice,
-  });
+  // 16. SELLER URGENCY (only if seller persona provided)
+  if (sellerPersona && sellerPersona.urgencyScore != null) {
+    const urgencyDiscount = 1 - (sellerPersona.urgencyScore / 100);
+    priceBeforeFactor = currentPrice;
+    currentPrice *= urgencyDiscount;
+    const urgencyContribution = currentPrice - priceBeforeFactor;
+    
+    factors.push({
+      name: 'Seller Urgency',
+      impact: sellerPersona.urgencyScore <= 3 ? 'positive' : sellerPersona.urgencyScore <= 6 ? 'neutral' : 'negative',
+      weight: 0.05,
+      description: `Urgency score: ${sellerPersona.urgencyScore}/10`,
+      currencyContribution: urgencyContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
+    });
+  }
   
   // Cap at buyer's budget if provided
-  if (buyerPersona.maxBudget && currentPrice > buyerPersona.maxBudget) {
+  if (buyerPersona && buyerPersona.maxBudget && currentPrice > buyerPersona.maxBudget) {
     currentPrice = buyerPersona.maxBudget * 0.95;
   }
   
@@ -932,8 +934,9 @@ export function calculateReservePrice(
   // Round to nearest 500
   const reservePrice = Math.round(currentPrice / 500) * 500;
   
-  // Calculate starting price (80% of reserve, adjusted by urgency)
-  const startingPricePercent = 0.80 - (sellerPersona.urgencyScore / 100) * 0.10;
+  // Calculate starting price (80% of reserve, adjusted by urgency if available)
+  const urgencyAdjustment = sellerPersona?.urgencyScore != null ? (sellerPersona.urgencyScore / 100) * 0.10 : 0;
+  const startingPricePercent = 0.80 - urgencyAdjustment;
   const startingPrice = Math.round((reservePrice * startingPricePercent) / 500) * 500;
   
   // Calculate Buy It Now price (110% of reserve)
