@@ -18,6 +18,7 @@ import ValuationDetail from "./pages/ValuationDetail";
 import Documentation from "./pages/Documentation";
 import ModelHub from "./pages/ModelHub";
 import ComparablesDatabase from "./pages/ComparablesDatabase";
+import Reports from "./pages/Reports";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 
@@ -52,6 +53,9 @@ function App() {
                     <Route path="/documentation" element={<Documentation />} />
                     <Route path="/reason-codes" element={<Documentation />} />
                     <Route path="/api-docs" element={<Documentation />} />
+                    
+                    {/* Reports */}
+                    <Route path="/reports" element={<Reports />} />
                     
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/profile" element={<ProfileSettings />} />

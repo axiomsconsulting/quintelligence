@@ -7,6 +7,7 @@ import {
   ListPlus,
   Database,
   FileText,
+  Layers,
   Menu,
   X
 } from "lucide-react";
@@ -30,6 +31,7 @@ const navItems: NavItem[] = [
   { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
   { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
   { titleKey: "nav.docs", fallback: "Docs", url: "/documentation", icon: FileText },
+  { titleKey: "nav.reports", fallback: "Reports", url: "/reports", icon: Layers },
   { titleKey: "nav.model", fallback: "Model Hub", url: "/model-hub", icon: Brain, adminOnly: true },
   { titleKey: "nav.settings", fallback: "Settings", url: "/settings", icon: Settings },
 ];

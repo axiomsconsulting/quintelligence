@@ -75,6 +75,21 @@ const FEATURES: Feature[] = [
     ]
   },
   {
+    id: 'reports',
+    name: 'Reports Center',
+    description: 'Consolidated reporting hub with export and email scheduling',
+    category: 'core',
+    status: 'new',
+    icon: <Layers className="h-5 w-5" />,
+    subFeatures: [
+      'Valuation reports with search and filters',
+      'Dashboard analytics export',
+      'ML performance reports',
+      'Scheduled email delivery',
+      'Bulk PDF export'
+    ]
+  },
+  {
     id: 'documentation',
     name: 'Documentation',
     description: 'Consolidated reference for reason codes and API integration',
