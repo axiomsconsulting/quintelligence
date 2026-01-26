@@ -204,15 +204,21 @@ const handler = async (req: Request): Promise<Response> => {
 </html>
     `;
 
-    // Send the branded email via Resend
-    const emailResponse = await sendEmail(
-      email,
-      `You're Invited to ${appName}`,
-      emailHtml,
-      appName
-    );
-
-    console.log("Invitation email sent successfully:", emailResponse);
+    // Send the branded email via Resend (non-blocking - Supabase already sent the auth invite)
+    let brandedEmailSent = false;
+    try {
+      const emailResponse = await sendEmail(
+        email,
+        `You're Invited to ${appName}`,
+        emailHtml,
+        appName
+      );
+      console.log("Branded invitation email sent successfully:", emailResponse);
+      brandedEmailSent = true;
+    } catch (emailError: any) {
+      // Log but don't fail - Supabase auth invite was already sent
+      console.warn("Branded email failed (auth invite still sent):", emailError.message);
+    }
 
     // Log the audit event
     await supabase
@@ -228,8 +234,9 @@ const handler = async (req: Request): Promise<Response> => {
     return new Response(
       JSON.stringify({ 
         success: true, 
-        message: `Invitation sent to ${email}`,
-        userId: newUser?.user?.id 
+        message: `Invitation sent to ${email}${brandedEmailSent ? '' : ' (branded email pending domain verification)'}`,
+        userId: newUser?.user?.id,
+        brandedEmailSent
       }),
       {
         status: 200,
