@@ -57,7 +57,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
-import { BulkTrainingUpload } from "@/components/training/BulkTrainingUpload";
+// BulkTrainingUpload removed - use Import Data tab in Model Hub instead
 import { DataQualityFilter } from "@/components/training/DataQualityFilter";
 import { BulkApplyCorrectionsDialog } from "@/components/training/BulkApplyCorrectionsDialog";
 import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } from "@/lib/data-quality/validator";
@@ -427,10 +427,6 @@ export default function ModelTraining() {
             <Filter className="w-4 h-4" />
             Data Quality
           </TabsTrigger>
-          <TabsTrigger value="bulk-upload" className="gap-2">
-            <Upload className="w-4 h-4" />
-            Bulk Upload
-          </TabsTrigger>
           <TabsTrigger value="history">Training History</TabsTrigger>
         </TabsList>
 
@@ -671,11 +667,6 @@ export default function ModelTraining() {
               </div>
             )}
           </div>
-        </TabsContent>
-
-        {/* Bulk Upload Tab */}
-        <TabsContent value="bulk-upload">
-          <BulkTrainingUpload />
         </TabsContent>
 
         {/* Training History Tab */}

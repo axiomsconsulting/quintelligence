@@ -6,12 +6,8 @@ import {
   LayoutDashboard,
   Calculator,
   Database,
-  Upload,
   BookOpen,
-  Code,
   Brain,
-  BarChart3,
-  Users,
   Settings,
   Sparkles,
   RefreshCw,
@@ -79,108 +75,56 @@ const FEATURES: Feature[] = [
     ]
   },
   {
-    id: 'import',
-    name: 'Data Import',
-    description: 'Unified import system for CSV, JSON, and bulk uploads',
-    category: 'core',
-    status: 'stable',
-    icon: <Upload className="h-5 w-5" />,
-    subFeatures: [
-      'CSV/JSON file support',
-      'Batch progress tracking',
-      'Validation preview',
-      'Import history with revert',
-      'ML-relevant rows preview'
-    ]
-  },
-  {
-    id: 'reason-codes',
-    name: 'Reason Codes Wiki',
-    description: 'Reference documentation for valuation adjustment factors',
+    id: 'documentation',
+    name: 'Documentation',
+    description: 'Consolidated reference for reason codes and API integration',
     category: 'core',
     status: 'stable',
     icon: <BookOpen className="h-5 w-5" />,
     subFeatures: [
-      'Categorized reason codes',
+      'Reason codes wiki',
       'Price impact ranges',
       'ML weight indicators',
-      'Searchable documentation'
-    ]
-  },
-  {
-    id: 'api-docs',
-    name: 'API Documentation',
-    description: 'Developer reference for REST API endpoints',
-    category: 'integration',
-    status: 'stable',
-    icon: <Code className="h-5 w-5" />,
-    subFeatures: [
-      'Endpoint documentation',
+      'API endpoint documentation',
       'Request/response examples',
       'Authentication guide'
     ]
   },
   {
-    id: 'model-training',
-    name: 'Model Training',
-    description: 'Train and manage ML model versions with quality checks',
+    id: 'model-hub',
+    name: 'Model Hub',
+    description: 'Unified training, analytics, and import for ML model management',
     category: 'analytics',
     status: 'stable',
     icon: <Brain className="h-5 w-5" />,
     subFeatures: [
+      'Model training with quality checks',
       'Actual sale outcomes input',
-      'New comparable sales',
-      'Manual adjustments',
-      'AI-powered bias checks',
-      'Bulk training upload',
-      'Data quality filters'
-    ]
-  },
-  {
-    id: 'ml-dashboard',
-    name: 'ML Dashboard',
-    description: 'Comprehensive analytics for model performance and data quality',
-    category: 'analytics',
-    status: 'stable',
-    icon: <BarChart3 className="h-5 w-5" />,
-    subFeatures: [
+      'ML Dashboard analytics',
       'Data quality scoring',
       'Import quality metrics',
-      'VIN auction quality',
-      'Manufacturer distribution',
-      'Temporal bias analysis',
-      'Model performance charts',
-      'Accuracy tracker (MAE, R²)'
-    ]
-  },
-  {
-    id: 'user-management',
-    name: 'User Management',
-    description: 'Role-based access control and user administration',
-    category: 'admin',
-    status: 'stable',
-    icon: <Users className="h-5 w-5" />,
-    subFeatures: [
-      'Admin/User roles',
-      'Profile management',
-      'Audit logging',
-      'Protected routes'
+      'Accuracy tracker (MAE, R²)',
+      'Data import system',
+      'Batch progress tracking'
     ]
   },
   {
     id: 'settings',
     name: 'Settings',
-    description: 'Application configuration and customization',
+    description: 'Application configuration, user management, and customization',
     category: 'admin',
     status: 'stable',
     icon: <Settings className="h-5 w-5" />,
     subFeatures: [
       'Branding customization',
       'Theme management',
+      'User management (admin)',
+      'Role-based access control',
+      'Audit logging',
       'Multi-language support',
       'Notification preferences',
       'Data export',
-      'Version history'
+      'Version history & features'
     ]
   }
 ];
