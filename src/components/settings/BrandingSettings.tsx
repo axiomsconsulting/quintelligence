@@ -8,10 +8,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useBranding } from '@/contexts/BrandingContext';
 import { useTranslation, defaultTranslations } from '@/contexts/TranslationContext';
+import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { ThemeManager } from './ThemeManager';
 import { 
   Palette,
@@ -24,7 +26,9 @@ import {
   Building2,
   Type,
   FileText,
-  Languages
+  Languages,
+  Shield,
+  Lock
 } from 'lucide-react';
 
 // Italian translations for default text
@@ -109,6 +113,7 @@ export function BrandingSettings() {
   const queryClient = useQueryClient();
   const { branding, refetch } = useBranding();
   const { availableLanguages } = useTranslation();
+  const { canManageBranding, isSuperuser } = useRolePermissions();
   
   const logoInputRef = useRef<HTMLInputElement>(null);
   const faviconInputRef = useRef<HTMLInputElement>(null);
@@ -123,6 +128,9 @@ export function BrandingSettings() {
 
   const [uploadingLogo, setUploadingLogo] = useState(false);
   const [uploadingFavicon, setUploadingFavicon] = useState(false);
+
+  // Disabled state for superusers
+  const isDisabled = !canManageBranding;
 
   // Update branding settings
   const updateBrandingMutation = useMutation({
@@ -241,6 +249,17 @@ export function BrandingSettings() {
 
   return (
     <div className="space-y-6">
+      {/* Superuser notice */}
+      {isSuperuser && (
+        <Alert>
+          <Shield className="h-4 w-4" />
+          <AlertDescription className="flex items-center gap-2">
+            <Lock className="h-3 w-3" />
+            View-Only Mode: As a Superuser, you can view branding settings but cannot make changes.
+          </AlertDescription>
+        </Alert>
+      )}
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -264,6 +283,7 @@ export function BrandingSettings() {
                 value={formData.app_name}
                 onChange={(e) => setFormData(prev => ({ ...prev, app_name: e.target.value }))}
                 placeholder="Bus Valuation Engine"
+                disabled={isDisabled}
               />
               <p className="text-xs text-muted-foreground">
                 Displayed in the browser tab and throughout the app

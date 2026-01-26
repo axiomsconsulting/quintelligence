@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/contexts/AuthContext';
+import { useAuth, AppRole } from '@/contexts/AuthContext';
 import { useAuditLog } from '@/hooks/useAuditLog';
+import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -31,7 +32,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Users, Shield, Activity, RefreshCw, UserPlus, Mail, Send, Trash2, RotateCcw, Clock, CheckCircle } from 'lucide-react';
+import { Loader2, Users, Shield, Activity, RefreshCw, UserPlus, Mail, Send, Trash2, RotateCcw, Clock } from 'lucide-react';
 import { format } from 'date-fns';
 
 interface ManagedUser {
@@ -39,7 +40,7 @@ interface ManagedUser {
   email: string;
   display_name: string | null;
   avatar_url: string | null;
-  role: 'admin' | 'user';
+  role: AppRole;
   status: 'active' | 'pending';
   created_at: string;
   last_sign_in_at: string | null;
@@ -47,15 +48,28 @@ interface ManagedUser {
   invited_at: string | null;
 }
 
+const roleDescriptions: Record<AppRole, string> = {
+  admin: 'Full access to all features including user management, model training, and system configuration.',
+  superuser: 'Can view all admin features but cannot perform destructive operations like deleting users or training models.',
+  user: 'Standard access to create valuations and view reports.',
+};
+
+const roleBadgeVariants: Record<AppRole, 'default' | 'secondary' | 'outline'> = {
+  admin: 'default',
+  superuser: 'secondary',
+  user: 'outline',
+};
+
 export function UserManagementPanel() {
-  const { user: currentUser, session } = useAuth();
+  const { user: currentUser } = useAuth();
   const { logEvent } = useAuditLog();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const permissions = useRolePermissions();
   
   const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'admin' | 'user'>('user');
+  const [inviteRole, setInviteRole] = useState<AppRole>('user');
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [userToDelete, setUserToDelete] = useState<ManagedUser | null>(null);
 
@@ -90,7 +104,7 @@ export function UserManagementPanel() {
 
   // Change user role mutation
   const changeRoleMutation = useMutation({
-    mutationFn: async ({ userId, newRole }: { userId: string; newRole: 'admin' | 'user' }) => {
+    mutationFn: async ({ userId, newRole }: { userId: string; newRole: AppRole }) => {
       const { data: existingRole } = await supabase
         .from('user_roles')
         .select('*')
@@ -191,7 +205,7 @@ export function UserManagementPanel() {
 
   // Invite user mutation
   const inviteUserMutation = useMutation({
-    mutationFn: async ({ email, role }: { email: string; role: 'admin' | 'user' }) => {
+    mutationFn: async ({ email, role }: { email: string; role: AppRole }) => {
       const response = await supabase.functions.invoke('send-invitation', {
         body: { email, role },
       });
@@ -233,6 +247,7 @@ export function UserManagementPanel() {
   };
 
   const handleDeleteClick = (user: ManagedUser) => {
+    if (!permissions.canDeleteUsers) return;
     setUserToDelete(user);
     setDeleteDialogOpen(true);
   };
@@ -252,6 +267,19 @@ export function UserManagementPanel() {
 
   return (
     <div className="space-y-6">
+      {/* Superuser notice */}
+      {permissions.isSuperuser && (
+        <div className="bg-muted/50 border rounded-lg p-4 flex items-center gap-3">
+          <Shield className="h-5 w-5 text-muted-foreground" />
+          <div>
+            <p className="text-sm font-medium">View-Only Mode</p>
+            <p className="text-xs text-muted-foreground">
+              As a Superuser, you can view all user management features but cannot make changes.
+            </p>
+          </div>
+        </div>
+      )}
+
       <Tabs defaultValue="users">
         <TabsList>
           <TabsTrigger value="users" className="gap-2">
@@ -287,9 +315,13 @@ export function UserManagementPanel() {
                     <RefreshCw className="h-4 w-4" />
                     Refresh
                   </Button>
-                  <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+                  <Dialog open={inviteDialogOpen} onOpenChange={permissions.canInviteUsers ? setInviteDialogOpen : undefined}>
                     <DialogTrigger asChild>
-                      <Button className="gap-2">
+                      <Button 
+                        className="gap-2" 
+                        disabled={!permissions.canInviteUsers}
+                        title={!permissions.canInviteUsers ? 'Only admins can invite users' : undefined}
+                      >
                         <UserPlus className="h-4 w-4" />
                         Invite User
                       </Button>
@@ -319,19 +351,18 @@ export function UserManagementPanel() {
                           </div>
                           <div className="space-y-2">
                             <Label htmlFor="invite-role">Role</Label>
-                            <Select value={inviteRole} onValueChange={(v: 'admin' | 'user') => setInviteRole(v)}>
+                            <Select value={inviteRole} onValueChange={(v: AppRole) => setInviteRole(v)}>
                               <SelectTrigger id="invite-role">
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="user">User</SelectItem>
+                                <SelectItem value="superuser">Superuser</SelectItem>
                                 <SelectItem value="admin">Admin</SelectItem>
                               </SelectContent>
                             </Select>
                             <p className="text-xs text-muted-foreground">
-                              {inviteRole === 'admin' 
-                                ? 'Admins can manage users, train models, and configure settings.' 
-                                : 'Users can create valuations and view reports.'}
+                              {roleDescriptions[inviteRole]}
                             </p>
                           </div>
                         </div>
@@ -402,7 +433,7 @@ export function UserManagementPanel() {
                             {user.email || '-'}
                           </TableCell>
                           <TableCell>
-                            <Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>
+                            <Badge variant={roleBadgeVariants[user.role] || 'outline'}>
                               {user.role}
                             </Badge>
                           </TableCell>
@@ -417,23 +448,30 @@ export function UserManagementPanel() {
                                 <>
                                   <Select
                                     value={user.role}
-                                    onValueChange={(value: 'admin' | 'user') => 
-                                      changeRoleMutation.mutate({ userId: user.id, newRole: value })
+                                    onValueChange={(value: AppRole) => 
+                                      permissions.canChangeRoles && changeRoleMutation.mutate({ userId: user.id, newRole: value })
                                     }
+                                    disabled={!permissions.canChangeRoles}
                                   >
-                                    <SelectTrigger className="w-24">
+                                    <SelectTrigger 
+                                      className={`w-28 ${!permissions.canChangeRoles ? 'opacity-50' : ''}`}
+                                      title={!permissions.canChangeRoles ? 'Only admins can change roles' : undefined}
+                                    >
                                       <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
                                       <SelectItem value="user">User</SelectItem>
+                                      <SelectItem value="superuser">Superuser</SelectItem>
                                       <SelectItem value="admin">Admin</SelectItem>
                                     </SelectContent>
                                   </Select>
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                    className={`text-destructive hover:text-destructive hover:bg-destructive/10 ${!permissions.canDeleteUsers ? 'opacity-50 cursor-not-allowed' : ''}`}
                                     onClick={() => handleDeleteClick(user)}
+                                    disabled={!permissions.canDeleteUsers}
+                                    title={!permissions.canDeleteUsers ? 'Only admins can delete users' : undefined}
                                   >
                                     <Trash2 className="h-4 w-4" />
                                   </Button>
@@ -496,7 +534,7 @@ export function UserManagementPanel() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            <Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>
+                            <Badge variant={roleBadgeVariants[user.role] || 'outline'}>
                               {user.role}
                             </Badge>
                           </TableCell>
@@ -512,9 +550,10 @@ export function UserManagementPanel() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                className="gap-2"
-                                onClick={() => resendInviteMutation.mutate(user.id)}
-                                disabled={resendInviteMutation.isPending}
+                                className={`gap-2 ${!permissions.canInviteUsers ? 'opacity-50' : ''}`}
+                                onClick={() => permissions.canInviteUsers && resendInviteMutation.mutate(user.id)}
+                                disabled={!permissions.canInviteUsers || resendInviteMutation.isPending}
+                                title={!permissions.canInviteUsers ? 'Only admins can resend invitations' : undefined}
                               >
                                 {resendInviteMutation.isPending ? (
                                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -526,8 +565,10 @@ export function UserManagementPanel() {
                               <Button
                                 variant="ghost"
                                 size="icon"
-                                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                                className={`text-destructive hover:text-destructive hover:bg-destructive/10 ${!permissions.canDeleteUsers ? 'opacity-50 cursor-not-allowed' : ''}`}
                                 onClick={() => handleDeleteClick(user)}
+                                disabled={!permissions.canDeleteUsers}
+                                title={!permissions.canDeleteUsers ? 'Only admins can delete users' : undefined}
                               >
                                 <Trash2 className="h-4 w-4" />
                               </Button>

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
 import { useTranslation } from "@/contexts/TranslationContext";
+import { useRolePermissions } from "@/hooks/useRolePermissions";
 
 
 interface NavItem {
@@ -43,7 +44,7 @@ const navItems: NavItem[] = [
   // Reports
   { titleKey: "nav.reports", fallback: "Reports", url: "/reports", icon: Layers },
   
-  // Model Hub (Admin)
+  // Model Hub (Admin + Superuser)
   { titleKey: "nav.model", fallback: "Model Hub", url: "/model-hub", icon: Brain, adminOnly: true, separator: true },
   
   // Settings
@@ -60,8 +61,10 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
   const { isAdmin } = useAuth();
   const { branding } = useBranding();
   const { t } = useTranslation();
+  const { canViewAdminFeatures } = useRolePermissions();
 
-  const visibleNavItems = navItems.filter(item => !item.adminOnly || isAdmin);
+  // Show admin items for both admins and superusers
+  const visibleNavItems = navItems.filter(item => !item.adminOnly || canViewAdminFeatures);
 
   return (
     <aside 

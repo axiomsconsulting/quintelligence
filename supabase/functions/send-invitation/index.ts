@@ -42,7 +42,7 @@ async function sendEmail(to: string, subject: string, html: string, fromName: st
 
 interface InvitationRequest {
   email: string;
-  role: 'admin' | 'user';
+  role: 'admin' | 'superuser' | 'user';
 }
 
 const handler = async (req: Request): Promise<Response> => {
