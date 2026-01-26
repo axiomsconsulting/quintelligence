@@ -32,6 +32,7 @@ import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
 import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
 import { MarketPositionChart } from "./MarketPositionChart";
 import { PriceAdjustmentControls } from "./PriceAdjustmentControls";
+import { AcademicReservePricingPanel } from "./AcademicReservePricingPanel";
 
 interface ValuationResultViewProps {
   result: ValuationResult;
@@ -408,6 +409,15 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
           baseResult={result}
         />
       )}
+
+      {/* Academic Reserve Pricing Panel - Based on Han et al. 2021 */}
+      <AcademicReservePricingPanel
+        mlValuation={result.recommendedReservePrice}
+        reservePriceRatio={reservePriceRatio}
+        onReservePriceRatioChange={setReservePriceRatio}
+        startingPriceRatio={startingPriceRatio}
+        onStartingPriceRatioChange={setStartingPriceRatio}
+      />
 
       {/* Price Adjustment Controls */}
       <PriceAdjustmentControls
