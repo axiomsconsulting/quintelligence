@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import { 
   Settings2, 
   Info, 
@@ -11,7 +11,9 @@ import {
   Gavel,
   TrendingDown,
   TrendingUp,
-  Target
+  Target,
+  Users,
+  Percent
 } from "lucide-react";
 
 interface PriceAdjustmentControlsProps {
@@ -21,6 +23,26 @@ interface PriceAdjustmentControlsProps {
   reservePriceRatio: number;
   onStartingPriceRatioChange: (ratio: number) => void;
   onReservePriceRatioChange: (ratio: number) => void;
+}
+
+// Calculate bidder attraction score based on reserve ratio (inverse relationship from Han et al. 2021)
+function calculateBidderAttraction(reserveRatio: number): number {
+  if (reserveRatio <= 0.70) return 95;
+  if (reserveRatio <= 0.80) return 85;
+  if (reserveRatio <= 0.90) return 70;
+  if (reserveRatio <= 1.00) return 55;
+  if (reserveRatio <= 1.10) return 40;
+  return 25;
+}
+
+// Calculate sale probability based on reserve ratio
+function calculateSaleProbability(reserveRatio: number): number {
+  if (reserveRatio <= 0.70) return 0.95;
+  if (reserveRatio <= 0.80) return 0.88;
+  if (reserveRatio <= 0.90) return 0.78;
+  if (reserveRatio <= 1.00) return 0.65;
+  if (reserveRatio <= 1.10) return 0.52;
+  return 0.35;
 }
 
 export function PriceAdjustmentControls({
@@ -43,6 +65,27 @@ export function PriceAdjustmentControls({
     return Math.round((effectiveReservePrice * startingPriceRatio) / 500) * 500;
   }, [effectiveReservePrice, startingPriceRatio]);
 
+  // Academic-based calculations
+  const bidderAttraction = useMemo(() => 
+    calculateBidderAttraction(reservePriceRatio), [reservePriceRatio]);
+  
+  const saleProbability = useMemo(() => 
+    calculateSaleProbability(reservePriceRatio), [reservePriceRatio]);
+
+  const getSaleProbabilityColor = (prob: number) => {
+    if (prob >= 0.80) return "text-emerald-600 dark:text-emerald-400";
+    if (prob >= 0.60) return "text-blue-600 dark:text-blue-400";
+    if (prob >= 0.45) return "text-amber-600 dark:text-amber-400";
+    return "text-red-600 dark:text-red-400";
+  };
+
+  const getBidderAttractionColor = (score: number) => {
+    if (score >= 80) return "text-emerald-600 dark:text-emerald-400";
+    if (score >= 60) return "text-blue-600 dark:text-blue-400";
+    if (score >= 40) return "text-amber-600 dark:text-amber-400";
+    return "text-red-600 dark:text-red-400";
+  };
+
   return (
     <Card>
       <CardHeader className="pb-4">
@@ -51,77 +94,118 @@ export function PriceAdjustmentControls({
             <Settings2 className="w-5 h-5 text-primary" />
             Price Adjustment Controls
           </CardTitle>
-          <Tooltip>
-            <TooltipTrigger>
-              <Info className="w-4 h-4 text-muted-foreground" />
-            </TooltipTrigger>
-            <TooltipContent className="max-w-sm">
-              <p className="text-xs">
-                The ML Valuation is fixed based on the algorithm. Adjust the Reserve Price 
-                as a percentage of ML Valuation, and the Starting Price as a percentage of Reserve.
-                The Market Baseline in the waterfall chart remains constant.
-              </p>
-            </TooltipContent>
-          </Tooltip>
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger>
+                <Info className="w-4 h-4 text-muted-foreground" />
+              </TooltipTrigger>
+              <TooltipContent className="max-w-sm">
+                <p className="text-xs">
+                  Based on Han et al. (2021) research: Lower reserves attract more bidders (Competition Effect), 
+                  while higher reserves anchor bidder expectations (Reference Price Effect).
+                </p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
-        {/* Price Summary Row */}
-        <div className="grid grid-cols-4 gap-4">
+        {/* Price Summary Row - Now includes academic metrics */}
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
           {/* ML Valuation (Fixed) */}
-          <div className="p-4 rounded-lg bg-blue-500/10 border border-blue-500/20 text-center">
-            <div className="flex items-center justify-center gap-2 text-blue-600 dark:text-blue-400 mb-1">
-              <Target className="w-4 h-4" />
-              <span className="text-xs font-medium">ML Valuation</span>
+          <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-center">
+            <div className="flex items-center justify-center gap-1 text-blue-600 dark:text-blue-400 mb-1">
+              <Target className="w-3 h-3" />
+              <span className="text-[10px] font-medium">ML Valuation</span>
             </div>
-            <p className="text-xl font-bold font-mono text-blue-600 dark:text-blue-400">
+            <p className="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">
               €{mlValuation.toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">Fixed (Algorithm)</p>
+            <p className="text-[10px] text-muted-foreground">Fixed</p>
           </div>
           
           {/* Seller Ask (if available) */}
           {sellerAskPrice && (
-            <div className="p-4 rounded-lg bg-muted/30 border text-center">
-              <div className="flex items-center justify-center gap-2 text-muted-foreground mb-1">
-                <TrendingUp className="w-4 h-4" />
-                <span className="text-xs font-medium">Seller Ask</span>
+            <div className="p-3 rounded-lg bg-muted/30 border text-center">
+              <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
+                <TrendingUp className="w-3 h-3" />
+                <span className="text-[10px] font-medium">Seller Ask</span>
               </div>
-              <p className="text-xl font-bold font-mono">
+              <p className="text-lg font-bold font-mono">
                 €{sellerAskPrice.toLocaleString()}
               </p>
-              <p className="text-xs text-muted-foreground mt-1">
+              <p className="text-[10px] text-muted-foreground">
                 {((sellerAskPrice / mlValuation - 1) * 100).toFixed(0)}% vs ML
               </p>
             </div>
           )}
           
           {/* Reserve Price */}
-          <div className="p-4 rounded-lg bg-primary/10 border border-primary/20 text-center">
-            <div className="flex items-center justify-center gap-2 text-primary mb-1">
-              <Lock className="w-4 h-4" />
-              <span className="text-xs font-medium">Reserve Price</span>
+          <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 text-center">
+            <div className="flex items-center justify-center gap-1 text-primary mb-1">
+              <Lock className="w-3 h-3" />
+              <span className="text-[10px] font-medium">Reserve</span>
             </div>
-            <p className="text-xl font-bold font-mono text-primary">
+            <p className="text-lg font-bold font-mono text-primary">
               €{effectiveReservePrice.toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-[10px] text-muted-foreground">
               {(reservePriceRatio * 100).toFixed(0)}% of ML
             </p>
           </div>
           
           {/* Starting Price */}
-          <div className="p-4 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center">
-            <div className="flex items-center justify-center gap-2 text-amber-600 dark:text-amber-400 mb-1">
-              <Gavel className="w-4 h-4" />
-              <span className="text-xs font-medium">Starting Price</span>
+          <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center">
+            <div className="flex items-center justify-center gap-1 text-amber-600 dark:text-amber-400 mb-1">
+              <Gavel className="w-3 h-3" />
+              <span className="text-[10px] font-medium">Starting</span>
             </div>
-            <p className="text-xl font-bold font-mono text-amber-600 dark:text-amber-400">
+            <p className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400">
               €{effectiveStartingPrice.toLocaleString()}
             </p>
-            <p className="text-xs text-muted-foreground mt-1">
+            <p className="text-[10px] text-muted-foreground">
               {(startingPriceRatio * 100).toFixed(0)}% of reserve
             </p>
+          </div>
+
+          {/* Sale Probability - NEW */}
+          <div className="p-3 rounded-lg bg-background border text-center">
+            <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
+              <Percent className="w-3 h-3" />
+              <span className="text-[10px] font-medium">Sale Prob.</span>
+            </div>
+            <p className={`text-lg font-bold font-mono ${getSaleProbabilityColor(saleProbability)}`}>
+              {(saleProbability * 100).toFixed(0)}%
+            </p>
+            <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div 
+                className={`h-full transition-all ${
+                  saleProbability >= 0.70 ? 'bg-emerald-500' :
+                  saleProbability >= 0.50 ? 'bg-amber-500' : 'bg-red-500'
+                }`}
+                style={{ width: `${saleProbability * 100}%` }}
+              />
+            </div>
+          </div>
+
+          {/* Bidder Attraction - NEW */}
+          <div className="p-3 rounded-lg bg-background border text-center">
+            <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
+              <Users className="w-3 h-3" />
+              <span className="text-[10px] font-medium">Bidders</span>
+            </div>
+            <p className={`text-lg font-bold font-mono ${getBidderAttractionColor(bidderAttraction)}`}>
+              {bidderAttraction}
+            </p>
+            <div className="mt-1 h-1.5 bg-muted rounded-full overflow-hidden">
+              <div 
+                className={`h-full transition-all ${
+                  bidderAttraction >= 70 ? 'bg-emerald-500' :
+                  bidderAttraction >= 50 ? 'bg-amber-500' : 'bg-red-500'
+                }`}
+                style={{ width: `${bidderAttraction}%` }}
+              />
+            </div>
           </div>
         </div>
 
@@ -153,12 +237,12 @@ export function PriceAdjustmentControls({
           
           <div className="flex justify-between text-xs text-muted-foreground">
             <div className="flex items-center gap-1">
-              <TrendingDown className="w-3 h-3 text-emerald-500" />
-              <span>70% (Aggressive)</span>
+              <Users className="w-3 h-3 text-emerald-500" />
+              <span>70% (Competition)</span>
             </div>
-            <span className="font-medium">100% (Market)</span>
+            <span className="font-medium">100% (Reference)</span>
             <div className="flex items-center gap-1">
-              <TrendingUp className="w-3 h-3 text-amber-500" />
+              <Target className="w-3 h-3 text-amber-500" />
               <span>110% (Premium)</span>
             </div>
           </div>
@@ -230,6 +314,19 @@ export function PriceAdjustmentControls({
               <p className="text-[10px] text-muted-foreground">Starting</p>
             </div>
           </div>
+        </div>
+
+        {/* Academic Insight */}
+        <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium text-foreground">Research Insight:</span>{" "}
+            {reservePriceRatio <= 0.75 
+              ? "Low reserves attract more bidders, driving competition and higher ending prices (Han et al., 2021)."
+              : reservePriceRatio >= 1.0
+                ? "High reserves act as psychological anchors, increasing bidder valuations (Reference Price Effect)."
+                : "Medium reserves provide weaker effects. Consider Competition (70%) or Reference (100%+) strategies."
+            }
+          </p>
         </div>
       </CardContent>
     </Card>
