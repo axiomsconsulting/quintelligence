@@ -17,7 +17,9 @@ import {
   Info,
   Zap,
   Scale,
-  ArrowRight
+  ArrowRight,
+  ExternalLink,
+  FileText
 } from "lucide-react";
 
 interface AcademicReservePricingPanelProps {
@@ -34,6 +36,7 @@ const ACADEMIC_REFERENCE = {
   year: 2021,
   journal: "Journal of Interactive Marketing",
   doi: "10.1016/j.intmar.2020.08.003",
+  pdfUrl: "/papers/han-et-al-2021-reserve-pricing.pdf",
   finding: "U-shaped relationship between reserve prices and ending prices"
 };
 
@@ -207,6 +210,16 @@ export function AcademicReservePricingPanel({
                 <p className="text-xs text-primary mt-2">
                   DOI: {ACADEMIC_REFERENCE.doi}
                 </p>
+                <a 
+                  href={ACADEMIC_REFERENCE.pdfUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3 flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  <FileText className="w-3 h-3" />
+                  View Full Paper (PDF)
+                  <ExternalLink className="w-3 h-3" />
+                </a>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
