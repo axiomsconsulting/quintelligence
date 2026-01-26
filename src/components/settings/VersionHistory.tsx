@@ -28,6 +28,18 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.6.1',
+    date: '2026-01-26',
+    type: 'patch',
+    title: 'Dashboard UX Simplification',
+    changes: [
+      'Stat cards now filter Asset Inventory directly instead of opening popup',
+      'Removed redundant drill-down dialog',
+      'Added smooth scroll to filtered results',
+      'Streamlined drill-down interaction'
+    ]
+  },
+  {
     version: '2.6.0',
     date: '2026-01-26',
     type: 'minor',
@@ -270,7 +282,7 @@ interface VersionHistoryProps {
 }
 
 export function VersionHistory({ onRefresh, isRefreshing }: VersionHistoryProps) {
-  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.5.0', '2.4.0', '2.3.0']));
+  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.6.1', '2.6.0', '2.5.0']));
 
   const toggleVersion = (version: string) => {
     setExpandedVersions(prev => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { Link } from "react-router-dom";
@@ -36,20 +36,13 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 
 type StatusFilter = 'all' | 'pending' | 'valued' | 'sold';
 
 export default function Dashboard() {
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [showAssetList, setShowAssetList] = useState(false);
-  const [drillDownTitle, setDrillDownTitle] = useState('All Assets');
+  const assetInventoryRef = useRef<HTMLDivElement>(null);
 
   const { data: buses } = useQuery({
     queryKey: ["buses"],
@@ -99,10 +92,9 @@ export default function Dashboard() {
   const valuedBuses = buses?.filter(b => b.status === "valued").length || 0;
   const soldBuses = buses?.filter(b => b.status === "sold").length || 0;
 
-  const handleDrillDown = (status: StatusFilter, title: string) => {
+  const handleDrillDown = (status: StatusFilter) => {
     setStatusFilter(status);
-    setDrillDownTitle(title);
-    setShowAssetList(true);
+    assetInventoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const filteredBuses = buses?.filter(bus => {
@@ -166,7 +158,7 @@ export default function Dashboard() {
         {stats.map((stat, index) => (
           <button 
             key={stat.label} 
-            onClick={() => handleDrillDown(stat.status, stat.label)}
+            onClick={() => handleDrillDown(stat.status)}
             className="stat-card animate-slide-up text-left hover:ring-2 hover:ring-primary/20 transition-all cursor-pointer group"
             style={{ animationDelay: `${index * 50}ms` }}
           >
@@ -189,14 +181,14 @@ export default function Dashboard() {
             <div className="stat-value">{stat.value}</div>
             <div className="stat-label mt-1">{stat.label}</div>
             <p className="text-xs text-muted-foreground mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              Click to view assets
+              Click to filter
             </p>
           </button>
         ))}
       </div>
 
       {/* Asset List Section */}
-      <div className="stat-card mb-8">
+      <div ref={assetInventoryRef} className="stat-card mb-8 scroll-mt-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
             <h2 className="text-lg font-semibold">Asset Inventory</h2>
@@ -349,13 +341,6 @@ export default function Dashboard() {
           </div>
         )}
 
-        {filteredBuses.length > 10 && (
-          <div className="mt-4 text-center">
-            <Button variant="outline" onClick={() => setShowAssetList(true)}>
-              View all {filteredBuses.length} assets
-            </Button>
-          </div>
-        )}
       </div>
 
       {/* Recent Activity */}
@@ -367,7 +352,7 @@ export default function Dashboard() {
             <Button 
               variant="ghost" 
               size="sm"
-              onClick={() => handleDrillDown('all', 'All Assets')}
+              onClick={() => handleDrillDown('all')}
             >
               View all
               <ChevronRight className="w-4 h-4 ml-1" />
@@ -413,7 +398,7 @@ export default function Dashboard() {
             <Button 
               variant="ghost" 
               size="sm"
-              onClick={() => handleDrillDown('valued', 'Valued Assets')}
+              onClick={() => handleDrillDown('valued')}
             >
               View all
               <ChevronRight className="w-4 h-4 ml-1" />
@@ -453,106 +438,6 @@ export default function Dashboard() {
           )}
         </div>
       </div>
-
-      {/* Full Asset List Dialog */}
-      <Dialog open={showAssetList} onOpenChange={setShowAssetList}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle>{drillDownTitle}</DialogTitle>
-          </DialogHeader>
-          
-          <div className="flex items-center gap-3 mb-4">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by make, model, VIN..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-            <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
-              <SelectTrigger className="w-40">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="valued">Valued</SelectItem>
-                <SelectItem value="sold">Sold</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex-1 overflow-auto rounded-lg border">
-            <Table>
-              <TableHeader>
-                <TableRow className="bg-muted/50">
-                  <TableHead>Vehicle</TableHead>
-                  <TableHead>Year</TableHead>
-                  <TableHead>Mileage</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Added</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredBuses.map((bus) => (
-                  <TableRow key={bus.id}>
-                    <TableCell>
-                      <p className="font-medium">{bus.make} {bus.model}</p>
-                      {bus.vin && (
-                        <p className="text-xs text-muted-foreground font-mono">
-                          {bus.vin}
-                        </p>
-                      )}
-                    </TableCell>
-                    <TableCell>{bus.year}</TableCell>
-                    <TableCell className="font-mono">
-                      {bus.mileage?.toLocaleString()} km
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={
-                        bus.status === 'pending' ? 'outline' :
-                        bus.status === 'valued' ? 'secondary' : 'default'
-                      }>
-                        {bus.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground">
-                      {format(new Date(bus.created_at), "MMM d, yyyy")}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {(bus.status === 'valued' || bus.status === 'sold') && busValuationMap.has(bus.id) ? (
-                        <Link to={`/valuation/${busValuationMap.get(bus.id)}`} onClick={() => setShowAssetList(false)}>
-                          <Button variant="outline" size="sm">
-                            <Eye className="w-4 h-4 mr-1" />
-                            View Report
-                          </Button>
-                        </Link>
-                      ) : (
-                        <Link to="/valuation" onClick={() => setShowAssetList(false)}>
-                          <Button variant="outline" size="sm">
-                            <FileText className="w-4 h-4 mr-1" />
-                            Value
-                          </Button>
-                        </Link>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {filteredBuses.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      No assets found matching filters
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
