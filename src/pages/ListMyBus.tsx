@@ -22,7 +22,7 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon } from "lucide-react";
+import { Bus, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { toast } from "sonner";
@@ -52,8 +52,96 @@ const formSchema = z.object({
 
 type FormValues = z.infer<typeof formSchema>;
 
+type ExtractionSource = 'regex' | 'ai' | 'manual';
+
+interface ExtractionSources {
+  make?: ExtractionSource;
+  model?: ExtractionSource;
+  year?: ExtractionSource;
+  mileage?: ExtractionSource;
+  price?: ExtractionSource;
+  vin?: ExtractionSource;
+  euro_norm?: ExtractionSource;
+  kw?: ExtractionSource;
+  height?: ExtractionSource;
+  condition_rating?: ExtractionSource;
+  service_history_type?: ExtractionSource;
+}
+
 const EURO_NORMS = ["Euro 6", "Euro 5", "Euro 4", "Euro 3", "Euro 2", "Euro 1"];
-const BRANDS = ["Mercedes-Benz", "MAN", "Volvo", "Scania", "Setra", "Van Hool", "Neoplan", "Irizar", "Iveco", "VDL", "Other"];
+const BRANDS = ["Mercedes-Benz", "MAN", "Volvo", "Scania", "Setra", "Van Hool", "Neoplan", "Irizar", "Iveco", "VDL", "Temsa", "Otokar", "Yutong", "King Long", "BYD", "Solaris"];
+
+// Smart brand matching - finds the best matching brand from known brands
+function smartMatchBrand(input: string): string {
+  if (!input) return "";
+  const normalizedInput = input.toLowerCase().replace(/[-\s]/g, '');
+  
+  for (const brand of BRANDS) {
+    const normalizedBrand = brand.toLowerCase().replace(/[-\s]/g, '');
+    if (normalizedBrand === normalizedInput || normalizedBrand.includes(normalizedInput) || normalizedInput.includes(normalizedBrand)) {
+      return brand;
+    }
+  }
+  
+  // Check for partial matches (e.g., "NEOPLAN" should match "Neoplan")
+  for (const brand of BRANDS) {
+    if (brand.toUpperCase() === input.toUpperCase()) {
+      return brand;
+    }
+  }
+  
+  // No match found, return the original input (user's value)
+  return input;
+}
+
+// Get matching brands for suggestions
+function getBrandSuggestions(input: string): string[] {
+  if (!input || input.length < 2) return [];
+  const normalizedInput = input.toLowerCase();
+  return BRANDS.filter(brand => 
+    brand.toLowerCase().includes(normalizedInput) ||
+    normalizedInput.includes(brand.toLowerCase().replace(/[-\s]/g, ''))
+  );
+}
+
+// Extraction source indicator component
+function ExtractionSourceBadge({ source, fieldName }: { source?: ExtractionSource; fieldName: string }) {
+  if (!source) return null;
+  
+  if (source === 'ai') {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="secondary" className="ml-2 text-xs gap-1 bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300">
+            <Sparkles className="h-3 w-3" />
+            AI
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>{fieldName} was extracted using AI</p>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  
+  if (source === 'regex') {
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="secondary" className="ml-2 text-xs gap-1 bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300">
+            <Code className="h-3 w-3" />
+            Pattern
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>{fieldName} was extracted using pattern matching</p>
+        </TooltipContent>
+      </Tooltip>
+    );
+  }
+  
+  return null;
+}
 
 export default function ListMyBus() {
   const navigate = useNavigate();
@@ -64,7 +152,9 @@ export default function ListMyBus() {
   const [fetchDialogOpen, setFetchDialogOpen] = useState(false);
   const [fetchUrl, setFetchUrl] = useState("");
   const [isFetching, setIsFetching] = useState(false);
-
+  const [extractionSources, setExtractionSources] = useState<ExtractionSources>({});
+  const [brandSuggestions, setBrandSuggestions] = useState<string[]>([]);
+  const [showBrandSuggestions, setShowBrandSuggestions] = useState(false);
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -296,8 +386,16 @@ export default function ListMyBus() {
 
       const data = response.data;
       
-      // Auto-fill the form with scraped data
-      if (data.make) form.setValue("brand", data.make);
+      // Store extraction sources from the response
+      if (data.extraction_sources) {
+        setExtractionSources(data.extraction_sources);
+      }
+      
+      // Smart brand matching - try to match to known brands
+      if (data.make) {
+        const matchedBrand = smartMatchBrand(data.make);
+        form.setValue("brand", matchedBrand);
+      }
       if (data.model) form.setValue("model", data.model);
       if (data.year) form.setValue("year", data.year);
       if (data.mileage) form.setValue("mileage", data.mileage);
@@ -324,8 +422,17 @@ export default function ListMyBus() {
       setFetchDialogOpen(false);
       setFetchUrl("");
       
+      // Count AI vs regex fields
+      const sources = data.extraction_sources || {};
+      const aiFields = Object.values(sources).filter(s => s === 'ai').length;
+      const regexFields = Object.values(sources).filter(s => s === 'regex').length;
+      
       const fieldsFound = [data.make, data.model, data.year, data.mileage, data.vin, data.euro_norm, data.height, data.kw].filter(Boolean).length;
-      toast.success(`Fetched ${fieldsFound} fields from ${data.source || 'listing'}. Please review and complete the form.`);
+      let sourceInfo = '';
+      if (aiFields > 0 || regexFields > 0) {
+        sourceInfo = ` (${regexFields} pattern, ${aiFields} AI)`;
+      }
+      toast.success(`Fetched ${fieldsFound} fields from ${data.source || 'listing'}${sourceInfo}. Please review and complete the form.`);
       
     } catch (error) {
       console.error('Error fetching bus data:', error);
@@ -414,7 +521,10 @@ export default function ListMyBus() {
                   name="vin"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>VIN (Vehicle Identification Number)</FormLabel>
+                      <FormLabel className="flex items-center">
+                        VIN (Vehicle Identification Number)
+                        <ExtractionSourceBadge source={extractionSources.vin} fieldName="VIN" />
+                      </FormLabel>
                       <FormControl>
                         <Input placeholder="e.g., WDB9066331S123456" {...field} />
                       </FormControl>
@@ -431,22 +541,55 @@ export default function ListMyBus() {
                       control={form.control}
                       name="brand"
                       render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Brand</FormLabel>
-                          <Select onValueChange={field.onChange} defaultValue={field.value}>
-                            <FormControl>
-                              <SelectTrigger>
-                                <SelectValue placeholder="Select brand" />
-                              </SelectTrigger>
-                            </FormControl>
-                            <SelectContent>
-                              {BRANDS.map((brand) => (
-                                <SelectItem key={brand} value={brand}>
-                                  {brand}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                        <FormItem className="relative">
+                          <FormLabel className="flex items-center">
+                            Brand
+                            <ExtractionSourceBadge source={extractionSources.make} fieldName="Brand" />
+                          </FormLabel>
+                          <FormControl>
+                            <div className="relative">
+                              <Input 
+                                placeholder="e.g., Mercedes-Benz, Neoplan" 
+                                {...field}
+                                onChange={(e) => {
+                                  field.onChange(e);
+                                  const suggestions = getBrandSuggestions(e.target.value);
+                                  setBrandSuggestions(suggestions);
+                                  setShowBrandSuggestions(suggestions.length > 0 && e.target.value.length >= 2);
+                                }}
+                                onFocus={() => {
+                                  if (field.value) {
+                                    const suggestions = getBrandSuggestions(field.value);
+                                    setBrandSuggestions(suggestions);
+                                    setShowBrandSuggestions(suggestions.length > 0);
+                                  }
+                                }}
+                                onBlur={() => {
+                                  // Delay hiding to allow click on suggestion
+                                  setTimeout(() => setShowBrandSuggestions(false), 150);
+                                }}
+                              />
+                              {showBrandSuggestions && brandSuggestions.length > 0 && (
+                                <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
+                                  {brandSuggestions.map((brand) => (
+                                    <div
+                                      key={brand}
+                                      className="px-3 py-2 cursor-pointer hover:bg-accent hover:text-accent-foreground text-sm"
+                                      onClick={() => {
+                                        field.onChange(brand);
+                                        setShowBrandSuggestions(false);
+                                      }}
+                                    >
+                                      {brand}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          </FormControl>
+                          <FormDescription className="text-xs">
+                            Type to search or enter custom brand
+                          </FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
@@ -457,7 +600,10 @@ export default function ListMyBus() {
                       name="model"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Model</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Model
+                            <ExtractionSourceBadge source={extractionSources.model} fieldName="Model" />
+                          </FormLabel>
                           <FormControl>
                             <Input placeholder="e.g., Tourismo" {...field} />
                           </FormControl>
@@ -473,7 +619,10 @@ export default function ListMyBus() {
                       name="year"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Year</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Year
+                            <ExtractionSourceBadge source={extractionSources.year} fieldName="Year" />
+                          </FormLabel>
                           <FormControl>
                             <Input type="number" {...field} />
                           </FormControl>
@@ -487,7 +636,10 @@ export default function ListMyBus() {
                       name="mileage"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Mileage (km)</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Mileage (km)
+                            <ExtractionSourceBadge source={extractionSources.mileage} fieldName="Mileage" />
+                          </FormLabel>
                           <FormControl>
                             <Input type="number" placeholder="e.g., 350000" {...field} />
                           </FormControl>
@@ -503,7 +655,10 @@ export default function ListMyBus() {
                       name="euroNorm"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Euro Standard</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Euro Standard
+                            <ExtractionSourceBadge source={extractionSources.euro_norm} fieldName="Euro Standard" />
+                          </FormLabel>
                           <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
                               <SelectTrigger>
@@ -528,7 +683,10 @@ export default function ListMyBus() {
                       name="height"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Height (m)</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Height (m)
+                            <ExtractionSourceBadge source={extractionSources.height} fieldName="Height" />
+                          </FormLabel>
                           <FormControl>
                             <Input type="number" step="0.1" placeholder="e.g., 3.5" {...field} />
                           </FormControl>
@@ -545,7 +703,10 @@ export default function ListMyBus() {
                       name="conditionRating"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Condition Rating (1-10)</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Condition Rating (1-10)
+                            <ExtractionSourceBadge source={extractionSources.condition_rating} fieldName="Condition Rating" />
+                          </FormLabel>
                           <FormControl>
                             <Input type="number" min={1} max={10} {...field} />
                           </FormControl>
@@ -559,7 +720,10 @@ export default function ListMyBus() {
                       name="serviceHistoryType"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Service History</FormLabel>
+                          <FormLabel className="flex items-center">
+                            Service History
+                            <ExtractionSourceBadge source={extractionSources.service_history_type} fieldName="Service History" />
+                          </FormLabel>
                           <Select onValueChange={field.onChange} defaultValue={field.value}>
                             <FormControl>
                               <SelectTrigger>
