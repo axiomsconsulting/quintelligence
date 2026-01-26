@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
@@ -34,6 +34,7 @@ import {
   ValuationResult,
   categorizeAsset
 } from "@/lib/valuation-engine/calculator";
+import { FetchProgressTracker, FetchStage } from "@/components/import/FetchProgressTracker";
 
 const formSchema = z.object({
   vin: z.string().min(1, "VIN is required"),
@@ -71,6 +72,26 @@ interface ExtractionSources {
 const EURO_NORMS = ["Euro 6", "Euro 5", "Euro 4", "Euro 3", "Euro 2", "Euro 1"];
 const BRANDS = ["Mercedes-Benz", "MAN", "Volvo", "Scania", "Setra", "Van Hool", "Neoplan", "Irizar", "Iveco", "VDL", "Temsa", "Otokar", "Yutong", "King Long", "BYD", "Solaris"];
 
+// Brand to models mapping for smart suggestions
+const BRAND_MODELS: Record<string, string[]> = {
+  "Mercedes-Benz": ["Tourismo", "Travego", "Intouro", "Integro", "Citaro", "Sprinter", "Conecto", "O530", "O580"],
+  "MAN": ["Lion's Coach", "Lion's City", "Lion's Intercity", "Lion's Regio", "Neoplan Skyliner", "Neoplan Cityliner", "TGE"],
+  "Volvo": ["9700", "9900", "B8R", "B11R", "7900", "8900", "9500"],
+  "Scania": ["Touring", "Interlink", "Citywide", "Irizar i6", "Irizar i8"],
+  "Setra": ["S 515 HD", "S 516 HD", "S 517 HD", "S 531 DT", "ComfortClass", "TopClass", "MultiClass"],
+  "Van Hool": ["EX", "TX", "TDX", "Astron", "Acron", "Altano"],
+  "Neoplan": ["Skyliner", "Cityliner", "Tourliner", "Jetliner", "Starliner"],
+  "Irizar": ["i6", "i6S", "i8", "ie bus", "ie tram"],
+  "Iveco": ["Crossway", "Evadys", "Magelys", "Daily"],
+  "VDL": ["Futura", "Citea", "Jonckheere"],
+  "Temsa": ["HD", "LD", "MD9", "Safari", "Maraton"],
+  "Otokar": ["Navigo", "Vectio", "Territo", "Kent"],
+  "Yutong": ["ZK6122", "ZK6127", "ZK6129", "E12", "T12E"],
+  "King Long": ["XMQ6127", "XMQ6129", "XMQ6900"],
+  "BYD": ["K9", "C9", "K12A", "eBus"],
+  "Solaris": ["Urbino", "InterUrbino", "Vacanza", "Alpino"],
+};
+
 // Smart brand matching - finds the best matching brand from known brands
 function smartMatchBrand(input: string): string {
   if (!input) return "";
@@ -102,6 +123,64 @@ function getBrandSuggestions(input: string): string[] {
     brand.toLowerCase().includes(normalizedInput) ||
     normalizedInput.includes(brand.toLowerCase().replace(/[-\s]/g, ''))
   );
+}
+
+// Smart model matching based on selected brand
+function smartMatchModel(input: string, brand: string): string {
+  if (!input) return "";
+  const brandModels = BRAND_MODELS[brand] || [];
+  const normalizedInput = input.toLowerCase().replace(/[-\s]/g, '');
+  
+  for (const model of brandModels) {
+    const normalizedModel = model.toLowerCase().replace(/[-\s]/g, '');
+    if (normalizedModel === normalizedInput || normalizedModel.includes(normalizedInput) || normalizedInput.includes(normalizedModel)) {
+      return model;
+    }
+  }
+  
+  // Check all brands' models as fallback
+  for (const models of Object.values(BRAND_MODELS)) {
+    for (const model of models) {
+      if (model.toUpperCase() === input.toUpperCase()) {
+        return model;
+      }
+    }
+  }
+  
+  // No match found, return original input
+  return input;
+}
+
+// Get matching models for suggestions based on brand
+function getModelSuggestions(input: string, brand: string): string[] {
+  const brandModels = BRAND_MODELS[brand] || [];
+  
+  // If no input, show all models for the brand
+  if (!input || input.length < 1) {
+    return brandModels.slice(0, 8);
+  }
+  
+  const normalizedInput = input.toLowerCase();
+  const matches = brandModels.filter(model => 
+    model.toLowerCase().includes(normalizedInput) ||
+    normalizedInput.includes(model.toLowerCase().replace(/[-\s]/g, ''))
+  );
+  
+  // Also search other brands' models
+  if (matches.length < 5) {
+    for (const [b, models] of Object.entries(BRAND_MODELS)) {
+      if (b === brand) continue;
+      for (const model of models) {
+        if (model.toLowerCase().includes(normalizedInput) && !matches.includes(model)) {
+          matches.push(model);
+          if (matches.length >= 8) break;
+        }
+      }
+      if (matches.length >= 8) break;
+    }
+  }
+  
+  return matches.slice(0, 8);
 }
 
 // Extraction source indicator component
@@ -155,6 +234,11 @@ export default function ListMyBus() {
   const [extractionSources, setExtractionSources] = useState<ExtractionSources>({});
   const [brandSuggestions, setBrandSuggestions] = useState<string[]>([]);
   const [showBrandSuggestions, setShowBrandSuggestions] = useState(false);
+  const [modelSuggestions, setModelSuggestions] = useState<string[]>([]);
+  const [showModelSuggestions, setShowModelSuggestions] = useState(false);
+  const [fetchStage, setFetchStage] = useState<FetchStage>('idle');
+  const [fetchStartTime, setFetchStartTime] = useState<Date | undefined>();
+  const [fetchError, setFetchError] = useState<string | undefined>();
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -364,27 +448,52 @@ export default function ListMyBus() {
     }
     
     setIsFetching(true);
+    setFetchStage('connecting');
+    setFetchStartTime(new Date());
+    setFetchError(undefined);
     
     try {
+      // Simulate stage progression for better UX
+      setTimeout(() => {
+        if (fetchStage !== 'error' && fetchStage !== 'complete') {
+          setFetchStage('downloading');
+        }
+      }, 1500);
+      
       const { data: response, error } = await supabase.functions.invoke('fetch-bus-data', {
         body: { url: fetchUrl.trim() }
       });
 
       if (error) {
+        setFetchStage('error');
+        setFetchError(error.message);
         throw new Error(error.message);
       }
 
       if (!response.success) {
+        setFetchStage('error');
         if (response.anti_bot_detected) {
+          setFetchError("Anti-bot protection detected");
           toast.error("Anti-bot protection detected. Please enter data manually.");
         } else {
+          setFetchError(response.error || "Failed to fetch data");
           toast.error(response.error || "Failed to fetch data from URL");
         }
         setIsFetching(false);
         return;
       }
 
+      // Check if AI was used
       const data = response.data;
+      const usedAI = data.extraction_sources && Object.values(data.extraction_sources).includes('ai');
+      
+      if (usedAI) {
+        setFetchStage('ai_enhancing');
+        await new Promise(r => setTimeout(r, 800)); // Brief pause to show AI stage
+      } else {
+        setFetchStage('parsing');
+        await new Promise(r => setTimeout(r, 500));
+      }
       
       // Store extraction sources from the response
       if (data.extraction_sources) {
@@ -396,7 +505,12 @@ export default function ListMyBus() {
         const matchedBrand = smartMatchBrand(data.make);
         form.setValue("brand", matchedBrand);
       }
-      if (data.model) form.setValue("model", data.model);
+      if (data.model) {
+        // Smart model matching based on the brand
+        const currentBrand = form.getValues("brand");
+        const matchedModel = smartMatchModel(data.model, currentBrand);
+        form.setValue("model", matchedModel);
+      }
       if (data.year) form.setValue("year", data.year);
       if (data.mileage) form.setValue("mileage", data.mileage);
       if (data.vin) form.setValue("vin", data.vin);
@@ -419,8 +533,14 @@ export default function ListMyBus() {
         form.setValue("conditionRating", data.condition_rating);
       }
       
-      setFetchDialogOpen(false);
-      setFetchUrl("");
+      setFetchStage('complete');
+      
+      // Close dialog after brief success display
+      setTimeout(() => {
+        setFetchDialogOpen(false);
+        setFetchUrl("");
+        setFetchStage('idle');
+      }, 1000);
       
       // Count AI vs regex fields
       const sources = data.extraction_sources || {};
@@ -436,6 +556,8 @@ export default function ListMyBus() {
       
     } catch (error) {
       console.error('Error fetching bus data:', error);
+      setFetchStage('error');
+      setFetchError(error instanceof Error ? error.message : "Failed to fetch data");
       toast.error(error instanceof Error ? error.message : "Failed to fetch data");
     } finally {
       setIsFetching(false);
@@ -478,22 +600,43 @@ export default function ListMyBus() {
                     placeholder="https://fleequid.com/en/buy-now/dp/..."
                     value={fetchUrl}
                     onChange={(e) => setFetchUrl(e.target.value)}
+                    disabled={isFetching}
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
                   Supported: Fleequid, Mobile.de, AutoScout24, TruckScout24, Autoline
                 </p>
+                
+                {/* Progress Tracker */}
+                <FetchProgressTracker 
+                  stage={fetchStage} 
+                  startTime={fetchStartTime}
+                  error={fetchError}
+                />
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => setFetchDialogOpen(false)}>
-                  Cancel
+                <Button 
+                  variant="outline" 
+                  onClick={() => {
+                    setFetchDialogOpen(false);
+                    setFetchStage('idle');
+                    setFetchError(undefined);
+                  }}
+                  disabled={isFetching && fetchStage !== 'error'}
+                >
+                  {fetchStage === 'error' ? 'Close' : 'Cancel'}
                 </Button>
-                <Button onClick={handleFetchFromUrl} disabled={isFetching}>
+                <Button 
+                  onClick={handleFetchFromUrl} 
+                  disabled={isFetching || !fetchUrl.trim() || fetchStage === 'complete'}
+                >
                   {isFetching ? (
                     <>
                       <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                       Fetching...
                     </>
+                  ) : fetchStage === 'error' ? (
+                    "Retry"
                   ) : (
                     "Fetch Data"
                   )}
@@ -599,14 +742,55 @@ export default function ListMyBus() {
                       control={form.control}
                       name="model"
                       render={({ field }) => (
-                        <FormItem>
+                        <FormItem className="relative">
                           <FormLabel className="flex items-center">
                             Model
                             <ExtractionSourceBadge source={extractionSources.model} fieldName="Model" />
                           </FormLabel>
                           <FormControl>
-                            <Input placeholder="e.g., Tourismo" {...field} />
+                            <div className="relative">
+                              <Input 
+                                placeholder="e.g., Tourismo, Skyliner" 
+                                {...field}
+                                onChange={(e) => {
+                                  field.onChange(e);
+                                  const currentBrand = form.getValues("brand");
+                                  const suggestions = getModelSuggestions(e.target.value, currentBrand);
+                                  setModelSuggestions(suggestions);
+                                  setShowModelSuggestions(suggestions.length > 0);
+                                }}
+                                onFocus={() => {
+                                  const currentBrand = form.getValues("brand");
+                                  const suggestions = getModelSuggestions(field.value, currentBrand);
+                                  setModelSuggestions(suggestions);
+                                  setShowModelSuggestions(suggestions.length > 0);
+                                }}
+                                onBlur={() => {
+                                  // Delay hiding to allow click on suggestion
+                                  setTimeout(() => setShowModelSuggestions(false), 150);
+                                }}
+                              />
+                              {showModelSuggestions && modelSuggestions.length > 0 && (
+                                <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
+                                  {modelSuggestions.map((model) => (
+                                    <div
+                                      key={model}
+                                      className="px-3 py-2 cursor-pointer hover:bg-accent hover:text-accent-foreground text-sm"
+                                      onClick={() => {
+                                        field.onChange(model);
+                                        setShowModelSuggestions(false);
+                                      }}
+                                    >
+                                      {model}
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
                           </FormControl>
+                          <FormDescription className="text-xs">
+                            Type to search or enter custom model
+                          </FormDescription>
                           <FormMessage />
                         </FormItem>
                       )}
