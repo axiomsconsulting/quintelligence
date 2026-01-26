@@ -196,6 +196,103 @@ export default function ValuationDetail() {
 
   const comparables = comparablesData?.comparables || [];
 
+  // Enhance stored factors with currency contributions if missing (for legacy records)
+  const BASE_PRICE = 150000; // Standard base price for calculations
+  const storedFactors = outputData?.factors as Array<{
+    name: string;
+    weight: number;
+    impact: 'positive' | 'negative' | 'neutral';
+    description: string;
+    currencyContribution?: number;
+    priceBeforeFactor?: number;
+    priceAfterFactor?: number;
+  }> | undefined;
+
+  // Calculate currency contributions for factors that don't have them
+  const enhancedFactors: ValuationResult['factors'] = storedFactors 
+    ? storedFactors.map((factor, index) => {
+        // If factor already has currency contribution, use it
+        if (factor.currencyContribution !== undefined && factor.currencyContribution !== 0) {
+          return factor as ValuationResult['factors'][0];
+        }
+        
+        // Calculate contribution based on weight and impact
+        // Use weight * BASE_PRICE as the magnitude, with sign based on impact
+        let contribution = 0;
+        const magnitude = factor.weight * BASE_PRICE * 0.5; // Scale factor for reasonable values
+        
+        if (factor.impact === 'positive') {
+          contribution = Math.round(magnitude);
+        } else if (factor.impact === 'negative') {
+          contribution = Math.round(-magnitude);
+        }
+        
+        // Calculate before/after prices for waterfall chart
+        const previousFactors = storedFactors.slice(0, index);
+        const previousTotal = previousFactors.reduce((sum, f) => {
+          if (f.currencyContribution !== undefined) return sum + f.currencyContribution;
+          const prevMag = f.weight * BASE_PRICE * 0.5;
+          return sum + (f.impact === 'positive' ? prevMag : f.impact === 'negative' ? -prevMag : 0);
+        }, 0);
+        
+        const priceBeforeFactor = Math.round(BASE_PRICE + previousTotal);
+        const priceAfterFactor = Math.round(priceBeforeFactor + contribution);
+        
+        return {
+          ...factor,
+          currencyContribution: contribution,
+          priceBeforeFactor,
+          priceAfterFactor
+        };
+      })
+    : [
+        { 
+          name: 'Vehicle Age', 
+          weight: 0.25, 
+          impact: 'negative' as const, 
+          description: 'Age-based depreciation at 6.5% per year',
+          currencyContribution: Math.round(-predictedValue * 0.15),
+          priceBeforeFactor: Math.round(predictedValue * 1.15),
+          priceAfterFactor: predictedValue
+        },
+        { 
+          name: 'Euro Standard', 
+          weight: 0.30, 
+          impact: 'positive' as const, 
+          description: 'Euro norm adjustment for city zone access',
+          currencyContribution: Math.round(predictedValue * 0.20),
+          priceBeforeFactor: Math.round(predictedValue * 0.80),
+          priceAfterFactor: predictedValue
+        },
+        { 
+          name: 'Mileage Impact', 
+          weight: 0.20, 
+          impact: 'negative' as const, 
+          description: 'Mileage-based depreciation applied',
+          currencyContribution: Math.round(-predictedValue * 0.12),
+          priceBeforeFactor: Math.round(predictedValue * 1.12),
+          priceAfterFactor: predictedValue
+        },
+        { 
+          name: 'Market Demand', 
+          weight: 0.15, 
+          impact: 'positive' as const, 
+          description: 'Strong demand in current market',
+          currencyContribution: Math.round(predictedValue * 0.08),
+          priceBeforeFactor: Math.round(predictedValue * 0.92),
+          priceAfterFactor: predictedValue
+        },
+        { 
+          name: 'Asset Condition', 
+          weight: 0.10, 
+          impact: 'neutral' as const, 
+          description: 'Average condition for age',
+          currencyContribution: 0,
+          priceBeforeFactor: predictedValue,
+          priceAfterFactor: predictedValue
+        },
+      ];
+
   const result: ValuationResult = {
     recommendedReservePrice: predictedValue,
     recommendedStartingPrice,
@@ -208,53 +305,7 @@ export default function ValuationDetail() {
     },
     confidenceScore: Number(valuation.confidence_score) || 0.75,
     reasoning: valuation.reasoning || 'Valuation based on market analysis and comparable sales data.',
-    factors: (outputData?.factors as ValuationResult['factors']) || [
-      { 
-        name: 'Vehicle Age', 
-        weight: 0.25, 
-        impact: 'negative', 
-        description: 'Age-based depreciation at 6.5% per year',
-        currencyContribution: Math.round(-predictedValue * 0.15),
-        priceBeforeFactor: Math.round(predictedValue * 1.15),
-        priceAfterFactor: predictedValue
-      },
-      { 
-        name: 'Euro Standard', 
-        weight: 0.30, 
-        impact: 'positive', 
-        description: 'Euro norm adjustment for city zone access',
-        currencyContribution: Math.round(predictedValue * 0.20),
-        priceBeforeFactor: Math.round(predictedValue * 0.80),
-        priceAfterFactor: predictedValue
-      },
-      { 
-        name: 'Mileage Impact', 
-        weight: 0.20, 
-        impact: 'negative', 
-        description: 'Mileage-based depreciation applied',
-        currencyContribution: Math.round(-predictedValue * 0.12),
-        priceBeforeFactor: Math.round(predictedValue * 1.12),
-        priceAfterFactor: predictedValue
-      },
-      { 
-        name: 'Market Demand', 
-        weight: 0.15, 
-        impact: 'positive', 
-        description: 'Strong demand in current market',
-        currencyContribution: Math.round(predictedValue * 0.08),
-        priceBeforeFactor: Math.round(predictedValue * 0.92),
-        priceAfterFactor: predictedValue
-      },
-      { 
-        name: 'Asset Condition', 
-        weight: 0.10, 
-        impact: 'neutral', 
-        description: 'Average condition for age',
-        currencyContribution: 0,
-        priceBeforeFactor: predictedValue,
-        priceAfterFactor: predictedValue
-      },
-    ],
+    factors: enhancedFactors,
     marketInsights: (outputData?.marketInsights as ValuationResult['marketInsights']) || {
       demandLevel: 'medium',
       competitionLevel: 'medium',
