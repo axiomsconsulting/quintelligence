@@ -99,14 +99,21 @@ const handler = async (req: Request): Promise<Response> => {
     const logoUrl = branding?.logo_url || '';
     const tagline = branding?.tagline || 'Secure Access Portal';
 
-    // Create user with Supabase Auth (they will need to set their password)
-    const { data: newUser, error: createError } = await supabase.auth.admin.inviteUserByEmail(email, {
-      redirectTo: `${supabaseUrl.replace('.supabase.co', '.lovable.app')}/auth`,
+    // Get the app URL for the invite link
+    const appUrl = supabaseUrl.replace('.supabase.co', '.lovable.app');
+
+    // Generate the invite link ourselves so we can include it in our branded email
+    const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
+      type: 'invite',
+      email: email,
+      options: {
+        redirectTo: `${appUrl}/auth`,
+      }
     });
 
-    if (createError) {
+    if (linkError) {
       // If user already exists, return a friendly error (not 500)
-      if (createError.message.includes('already been registered') || createError.message.includes('already exists')) {
+      if (linkError.message.includes('already been registered') || linkError.message.includes('already exists')) {
         return new Response(
           JSON.stringify({ error: "A user with this email already exists. They may already have access to the platform." }),
           {
@@ -115,15 +122,22 @@ const handler = async (req: Request): Promise<Response> => {
           }
         );
       }
-      throw createError;
+      throw linkError;
+    }
+
+    const newUser = linkData?.user;
+    const inviteLink = linkData?.properties?.action_link;
+
+    if (!inviteLink) {
+      throw new Error("Failed to generate invitation link");
     }
 
     // Assign role to the new user
-    if (newUser?.user) {
+    if (newUser) {
       await supabase
         .from('user_roles')
         .upsert({ 
-          user_id: newUser.user.id, 
+          user_id: newUser.id, 
           role: role 
         }, { 
           onConflict: 'user_id' 
@@ -181,8 +195,17 @@ const handler = async (req: Request): Promise<Response> => {
                 Click the button below to set up your password and access the platform. This link will expire in 24 hours.
               </p>
               
-              <p style="margin: 0; font-size: 14px; color: #71717a;">
-                Check your email for the official Supabase invitation link to complete your registration.
+              <!-- CTA Button -->
+              <div style="text-align: center; margin: 32px 0;">
+                <a href="${inviteLink}" 
+                   style="display: inline-block; background-color: #2563eb; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 600; font-size: 16px;">
+                  Set Up Your Password
+                </a>
+              </div>
+              
+              <p style="margin: 0; font-size: 12px; color: #a1a1aa; text-align: center;">
+                Or copy and paste this link into your browser:<br>
+                <span style="word-break: break-all; color: #71717a;">${inviteLink}</span>
               </p>
             </td>
           </tr>
@@ -227,7 +250,7 @@ const handler = async (req: Request): Promise<Response> => {
         user_id: requestingUser.id,
         action: 'user_invited',
         resource_type: 'user',
-        resource_id: newUser?.user?.id,
+        resource_id: newUser?.id,
         details: { invited_email: email, role },
       });
 
@@ -235,7 +258,7 @@ const handler = async (req: Request): Promise<Response> => {
       JSON.stringify({ 
         success: true, 
         message: `Invitation sent to ${email}${brandedEmailSent ? '' : ' (branded email pending domain verification)'}`,
-        userId: newUser?.user?.id,
+        userId: newUser?.id,
         brandedEmailSent
       }),
       {
