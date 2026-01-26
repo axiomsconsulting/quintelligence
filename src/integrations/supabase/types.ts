@@ -469,6 +469,48 @@ export type Database = {
         }
         Relationships: []
       }
+      scheduled_reports: {
+        Row: {
+          created_at: string
+          frequency: string
+          id: string
+          is_active: boolean
+          last_sent_at: string | null
+          next_run_at: string | null
+          recipients: string[]
+          report_name: string
+          report_type: string
+          updated_at: string
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          frequency: string
+          id?: string
+          is_active?: boolean
+          last_sent_at?: string | null
+          next_run_at?: string | null
+          recipients?: string[]
+          report_name: string
+          report_type: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          frequency?: string
+          id?: string
+          is_active?: boolean
+          last_sent_at?: string | null
+          next_run_at?: string | null
+          recipients?: string[]
+          report_name?: string
+          report_type?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       scrape_jobs: {
         Row: {
           completed_at: string | null
@@ -942,6 +984,36 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      version_history: {
+        Row: {
+          changes: string[]
+          created_at: string
+          id: string
+          is_current: boolean
+          release_date: string
+          title: string
+          version: string
+        }
+        Insert: {
+          changes?: string[]
+          created_at?: string
+          id?: string
+          is_current?: boolean
+          release_date?: string
+          title: string
+          version: string
+        }
+        Update: {
+          changes?: string[]
+          created_at?: string
+          id?: string
+          is_current?: boolean
+          release_date?: string
+          title?: string
+          version?: string
+        }
+        Relationships: []
       }
     }
     Views: {
