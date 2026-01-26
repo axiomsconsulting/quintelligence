@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useBranding } from '@/contexts/BrandingContext';
 import { useTranslation, defaultTranslations } from '@/contexts/TranslationContext';
+import { ThemeManager } from './ThemeManager';
 import { 
   Palette,
   Upload,
@@ -541,6 +542,9 @@ export function BrandingSettings() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Theme Manager */}
+      <ThemeManager />
     </div>
   );
 }

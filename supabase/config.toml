@@ -5,3 +5,6 @@ verify_jwt = false
 
 [functions.scrape-bus-listings]
 verify_jwt = false
+
+[functions.parse-website-theme]
+verify_jwt = false
