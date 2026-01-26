@@ -114,9 +114,51 @@ export default function ValuationDetail() {
     confidenceScore: Number(valuation.confidence_score) || 0.75,
     reasoning: valuation.reasoning || 'Valuation based on market analysis and comparable sales data.',
     factors: (outputData?.factors as ValuationResult['factors']) || [
-      { name: 'Market Demand', weight: 0.25, impact: 'positive', description: 'Strong demand in current market' },
-      { name: 'Asset Condition', weight: 0.2, impact: 'neutral', description: 'Average condition for age' },
-      { name: 'Mileage', weight: 0.2, impact: 'neutral', description: 'Within expected range' },
+      { 
+        name: 'Vehicle Age', 
+        weight: 0.25, 
+        impact: 'negative', 
+        description: 'Age-based depreciation at 6.5% per year',
+        currencyContribution: Math.round(-predictedValue * 0.15),
+        priceBeforeFactor: Math.round(predictedValue * 1.15),
+        priceAfterFactor: predictedValue
+      },
+      { 
+        name: 'Euro Standard', 
+        weight: 0.30, 
+        impact: 'positive', 
+        description: 'Euro norm adjustment for city zone access',
+        currencyContribution: Math.round(predictedValue * 0.20),
+        priceBeforeFactor: Math.round(predictedValue * 0.80),
+        priceAfterFactor: predictedValue
+      },
+      { 
+        name: 'Mileage Impact', 
+        weight: 0.20, 
+        impact: 'negative', 
+        description: 'Mileage-based depreciation applied',
+        currencyContribution: Math.round(-predictedValue * 0.12),
+        priceBeforeFactor: Math.round(predictedValue * 1.12),
+        priceAfterFactor: predictedValue
+      },
+      { 
+        name: 'Market Demand', 
+        weight: 0.15, 
+        impact: 'positive', 
+        description: 'Strong demand in current market',
+        currencyContribution: Math.round(predictedValue * 0.08),
+        priceBeforeFactor: Math.round(predictedValue * 0.92),
+        priceAfterFactor: predictedValue
+      },
+      { 
+        name: 'Asset Condition', 
+        weight: 0.10, 
+        impact: 'neutral', 
+        description: 'Average condition for age',
+        currencyContribution: 0,
+        priceBeforeFactor: predictedValue,
+        priceAfterFactor: predictedValue
+      },
     ],
     marketInsights: (outputData?.marketInsights as ValuationResult['marketInsights']) || {
       demandLevel: 'medium',

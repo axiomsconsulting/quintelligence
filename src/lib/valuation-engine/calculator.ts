@@ -541,15 +541,20 @@ export function calculateReservePrice(
   // ============= SCRAP ASSET PRICING (SEPARATE REGIME) =============
   if (assetCategory === 'scrap') {
     // Use average scrap price with small variance
+    const basePrice = 150000; // Reference base for contribution tracking
     const variance = (Math.random() - 0.5) * (SCRAP_PRICE_MAX - SCRAP_PRICE_MIN);
     const scrapPrice = SCRAP_PRICE_AVG + variance;
     const reservePrice = Math.round(scrapPrice / 100) * 100;
+    const scrapContribution = reservePrice - basePrice; // Large negative value showing price drop
     
     factors.push({
       name: 'Scrap Status',
       impact: 'negative',
       weight: 1.0,
-      description: `Asset flagged as scrap/blocked - flat rate liquidation value (avg €${SCRAP_PRICE_AVG})`
+      description: `Asset flagged as scrap/blocked - flat rate liquidation value (avg €${SCRAP_PRICE_AVG})`,
+      currencyContribution: scrapContribution,
+      priceBeforeFactor: basePrice,
+      priceAfterFactor: reservePrice,
     });
     
     return {
