@@ -45,10 +45,10 @@ function App() {
                 <Route element={<ProtectedRoute />}>
                   <Route element={<MainLayout />}>
                     <Route path="/" element={<Dashboard />} />
-                    <Route path="/list-my-bus" element={<ListMyBus />} />
+                    <Route path="/valuation" element={<ListMyBus />} />
+                    <Route path="/list-my-bus" element={<Navigate to="/valuation" replace />} />
                     <Route path="/scenario-analysis" element={<ScenarioAnalysis />} />
                     <Route path="/comparables" element={<ComparablesDatabase />} />
-                    <Route path="/valuation" element={<Navigate to="/list-my-bus" replace />} />
                     <Route path="/valuation/:id" element={<ValuationDetail />} />
                     <Route path="/bulk-upload" element={<BulkUpload />} />
                     <Route path="/import" element={<UnifiedImport />} />

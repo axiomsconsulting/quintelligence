@@ -53,6 +53,7 @@ import {
 import { DataQualityChart } from "@/components/dashboard/DataQualityChart";
 import { DashboardExport } from "@/components/dashboard/DashboardExport";
 import { VINAuctionQualityAnalytics } from "@/components/analytics/VINAuctionQualityAnalytics";
+import { ModelAccuracyTracker } from "@/components/dashboard/ModelAccuracyTracker";
 
 // Types
 interface TrainingDataRow {
@@ -482,6 +483,10 @@ export default function MLDashboard() {
             <Brain className="w-4 h-4" />
             Model Performance
           </TabsTrigger>
+          <TabsTrigger value="accuracy-tracker" className="gap-2">
+            <Target className="w-4 h-4" />
+            Accuracy Tracker
+          </TabsTrigger>
         </TabsList>
 
         {/* Import Quality Tab */}
@@ -883,6 +888,11 @@ export default function MLDashboard() {
               </div>
             )}
           </div>
+        </TabsContent>
+
+        {/* Accuracy Tracker Tab */}
+        <TabsContent value="accuracy-tracker">
+          <ModelAccuracyTracker />
         </TabsContent>
       </Tabs>
       </div>

@@ -22,9 +22,10 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { ValuationExport } from "@/components/valuation/ValuationExport";
 import { toast } from "sonner";
 import { 
   calculateReservePrice, 
@@ -564,21 +565,36 @@ export default function ListMyBus() {
     }
   };
 
+  const valuationRef = useRef<HTMLDivElement>(null);
+
   return (
     <div className="container mx-auto py-8">
       <div className="mb-8">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold flex items-center gap-3">
-              <Bus className="h-8 w-8 text-primary" />
-              List My Bus
+              <Calculator className="h-8 w-8 text-primary" />
+              Valuation
             </h1>
             <p className="text-muted-foreground mt-2">
-              Enter your bus details to get an instant valuation and listing recommendation
+              Enter your bus details to get an instant ML-powered valuation
             </p>
           </div>
+          <div className="flex items-center gap-3">
+            {valuation && (
+              <ValuationExport 
+                targetRef={valuationRef}
+                valuation={valuation}
+                busDetails={{
+                  brand: watchedValues.brand,
+                  model: watchedValues.model,
+                  year: watchedValues.year,
+                  vin: watchedValues.vin,
+                }}
+              />
+            )}
           
-          <Dialog open={fetchDialogOpen} onOpenChange={setFetchDialogOpen}>
+            <Dialog open={fetchDialogOpen} onOpenChange={setFetchDialogOpen}>
             <DialogTrigger asChild>
               <Button variant="outline" className="gap-2">
                 <LinkIcon className="w-4 h-4" />
@@ -644,6 +660,7 @@ export default function ListMyBus() {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          </div>
         </div>
       </div>
 
@@ -971,7 +988,7 @@ export default function ListMyBus() {
           </Card>
 
           {/* Right: Valuation Card */}
-          <div className="space-y-6">
+          <div className="space-y-6" ref={valuationRef}>
             <Card className={`border-2 ${valuation ? 'border-primary' : 'border-dashed'}`}>
               <CardHeader>
                 <div className="flex items-center justify-between">

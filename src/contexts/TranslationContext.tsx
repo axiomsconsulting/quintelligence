@@ -28,6 +28,7 @@ const defaultTranslations: Record<string, string> = {
   // Navigation
   'nav.dashboard': 'Dashboard',
   'nav.valuation': 'Valuation',
+  'nav.listBus': 'Valuation',
   'nav.comparables': 'Comparables',
   'nav.training': 'Model Training',
   'nav.ml': 'ML Dashboard',
