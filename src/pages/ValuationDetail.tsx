@@ -5,10 +5,12 @@ import { supabase } from "@/integrations/supabase/client";
 import { ValuationResultView } from "@/components/valuation/ValuationResult";
 import { type ValuationResult, type BusData, calculateReservePrice } from "@/lib/valuation-engine";
 import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
-import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
+import { enhanceFactorsWithCurrency } from "@/lib/valuation-engine/batch-recalculate";
+import { ArrowLeft, Loader2, RefreshCw, Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import type { Json } from "@/integrations/supabase/types";
 
 export default function ValuationDetail() {
   const { id } = useParams<{ id: string }>();
@@ -127,6 +129,60 @@ export default function ValuationDetail() {
     },
   });
 
+  // Recalculate factors mutation - updates currency contributions
+  const recalculateFactorsMutation = useMutation({
+    mutationFn: async () => {
+      if (!valuation) throw new Error('No valuation data');
+      
+      const outputData = valuation.output_data as Record<string, unknown>;
+      const existingFactors = outputData?.factors as Array<{
+        name: string;
+        weight: number;
+        impact: 'positive' | 'negative' | 'neutral';
+        description: string;
+      }> | undefined;
+
+      if (!existingFactors || existingFactors.length === 0) {
+        throw new Error('No factors to recalculate');
+      }
+
+      // Enhance factors with proper currency contributions
+      const enhancedFactors = enhanceFactorsWithCurrency(
+        existingFactors,
+        Number(valuation.recommended_price)
+      );
+
+      // Update the record - cast as Json for Supabase compatibility
+      const updatedOutputData = {
+        ...outputData,
+        factors: enhancedFactors.map(f => ({
+          name: f.name,
+          weight: f.weight,
+          impact: f.impact,
+          description: f.description,
+          currencyContribution: f.currencyContribution,
+          priceBeforeFactor: f.priceBeforeFactor,
+          priceAfterFactor: f.priceAfterFactor,
+        })),
+      } as Json;
+
+      const { error: updateError } = await supabase
+        .from('valuation_logs')
+        .update({ output_data: updatedOutputData })
+        .eq('id', valuation.id);
+
+      if (updateError) throw updateError;
+      return enhancedFactors;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['valuation-detail', id] });
+      toast.success('Factor contributions recalculated and saved');
+    },
+    onError: (error) => {
+      toast.error('Failed to recalculate: ' + error.message);
+    },
+  });
+
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
@@ -136,6 +192,11 @@ export default function ValuationDetail() {
     } finally {
       setIsRefreshing(false);
     }
+  };
+
+  const handleRecalculateFactors = async () => {
+    await recalculateFactorsMutation.mutateAsync();
+    await refetch();
   };
 
   // Early returns AFTER all hooks
@@ -341,15 +402,27 @@ export default function ValuationDetail() {
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back to Dashboard
           </Button>
-          <Button 
-            variant="outline" 
-            onClick={handleRefresh}
-            disabled={isRefreshing}
-            className="gap-2"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh Valuation
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={handleRecalculateFactors}
+              disabled={recalculateFactorsMutation.isPending}
+              className="gap-2"
+            >
+              <Calculator className={`w-4 h-4 ${recalculateFactorsMutation.isPending ? 'animate-pulse' : ''}`} />
+              Recalculate Factors
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+              className="gap-2"
+            >
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+              Refresh Valuation
+            </Button>
+          </div>
         </div>
         <h1 className="page-title">
           {valuation.buses?.year} {valuation.buses?.make} {valuation.buses?.model}
