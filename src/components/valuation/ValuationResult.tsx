@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { type ValuationResult, type ReasonablenessScore, type ComparableSale, type BusData, calculateReservePrice, type SellerPersona, type BuyerPersona } from "@/lib/valuation-engine";
-import { Slider } from "@/components/ui/slider";
+// Slider is now used by ReserveStrategyMatrix
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import html2canvas from "html2canvas";
@@ -8,13 +8,9 @@ import jsPDF from "jspdf";
 import { 
   TrendingUp, 
   TrendingDown, 
-  Minus, 
-  Clock, 
-  Users, 
-  Award,
+  Minus,
   Lightbulb,
   BarChart3,
-  Target,
   Gauge,
   Database,
   AlertTriangle,
@@ -34,6 +30,7 @@ import { PriceWaterfallChart } from "./PriceWaterfallChart";
 import { PredictorBubbleChart } from "./PredictorBubbleChart";
 import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
 import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
+import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
 
 interface ValuationResultViewProps {
   result: ValuationResult;
@@ -53,53 +50,14 @@ interface ValuationResultViewProps {
   };
 }
 
-// Strategy slider affects these metrics
-const calculateStrategyMetrics = (sliderValue: number) => {
-  // 0 = Liquidity Focus, 100 = Value Focus
-  const daysToSell = Math.round(7 + (sliderValue / 100) * 83); // 7-90 days
-  const buyerPoolSize = Math.round(250 - (sliderValue / 100) * 200); // 250-50 buyers
-  const buyerQuality = Math.round(40 + (sliderValue / 100) * 55); // 40-95%
-  
-  return { daysToSell, buyerPoolSize, buyerQuality };
-};
-
-// Generate 5 price points for trade-off matrix
-const generatePriceMatrix = (recommendedPrice: number, strategyValue: number) => {
-  const baseMultipliers = [0.85, 0.92, 1.0, 1.08, 1.15];
-  const strategyAdjustment = (strategyValue - 50) / 500; // -0.1 to +0.1
-  
-  return baseMultipliers.map((mult, index) => {
-    const adjustedMult = mult + strategyAdjustment;
-    const price = Math.round((recommendedPrice * adjustedMult) / 500) * 500;
-    
-    let buyerType = "";
-    let probability = 0;
-    let reach = "";
-    
-    if (index === 0) {
-      buyerType = "Quick Flip Trader";
-      probability = 95;
-      reach = "Local Only";
-    } else if (index === 1) {
-      buyerType = "Value Operator";
-      probability = 80;
-      reach = "Regional";
-    } else if (index === 2) {
-      buyerType = "Standard Fleet Buyer";
-      probability = 65;
-      reach = "National";
-    } else if (index === 3) {
-      buyerType = "Premium Fleet";
-      probability = 45;
-      reach = "EU Wide";
-    } else {
-      buyerType = "Strategic Acquirer";
-      probability = 25;
-      reach = "International";
-    }
-    
-    return { price, buyerType, probability, reach, isRecommended: index === 2 };
-  });
+// Strategy multipliers for price adjustment based on slider position
+const getStrategyMultiplier = (strategyValue: number): number => {
+  // Maps 0-100 to price multipliers: 0.85 (aggressive liquidity) to 1.15 (max value)
+  if (strategyValue <= 20) return 0.85;
+  if (strategyValue <= 40) return 0.92;
+  if (strategyValue <= 60) return 1.0;
+  if (strategyValue <= 80) return 1.08;
+  return 1.15;
 };
 
 export function ValuationResultView({ result, onReset, busData }: ValuationResultViewProps) {
@@ -158,20 +116,10 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
     return result.confidenceScore;
   }, [realComparables, dataPointsCount, result.confidenceScore]);
   
-  const strategyMetrics = useMemo(() => 
-    calculateStrategyMetrics(strategyValue[0]), 
-    [strategyValue]
-  );
-  
-  const priceMatrix = useMemo(() => 
-    generatePriceMatrix(result.recommendedReservePrice, strategyValue[0]), 
-    [result.recommendedReservePrice, strategyValue]
-  );
-  
   const adjustedReservePrice = useMemo(() => {
     const basePrice = aiEnhancement?.refinedPrice || result.recommendedReservePrice;
-    const adjustment = (strategyValue[0] - 50) / 50 * 0.15;
-    return Math.round((basePrice * (1 + adjustment)) / 500) * 500;
+    const multiplier = getStrategyMultiplier(strategyValue[0]);
+    return Math.round((basePrice * multiplier) / 500) * 500;
   }, [result.recommendedReservePrice, strategyValue, aiEnhancement]);
 
   const adjustedStartingPrice = useMemo(() => {
@@ -406,145 +354,13 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         );
       })()}
 
-      {/* Strategy Slider Section */}
-      <div className="bg-card rounded-2xl border border-border p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 rounded-lg bg-primary/10">
-            <Target className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold">Reserve Strategy</h2>
-            <p className="text-sm text-muted-foreground">Adjust your pricing strategy based on priorities</p>
-          </div>
-        </div>
-        
-        {/* The Slider */}
-        <div className="mb-8 px-2">
-          <div className="flex justify-between text-sm mb-4">
-            <div className="text-left">
-              <p className="font-medium text-primary">Liquidity Focus</p>
-              <p className="text-xs text-muted-foreground">Lower Price, High Speed</p>
-            </div>
-            <div className="text-right">
-              <p className="font-medium text-primary">Value Focus</p>
-              <p className="text-xs text-muted-foreground">Higher Price, Low Speed</p>
-            </div>
-          </div>
-          
-          <Slider
-            value={strategyValue}
-            onValueChange={setStrategyValue}
-            max={100}
-            step={1}
-            className="w-full"
-          />
-          
-          <div className="flex justify-center mt-3">
-            <Badge variant="outline" className="font-mono">
-              Strategy: {strategyValue[0]}%
-            </Badge>
-          </div>
-        </div>
-        
-        {/* Dynamic Metric Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="relative overflow-hidden bg-gradient-to-br from-blue-500/10 to-blue-600/5 rounded-xl p-5 border border-blue-500/20">
-            <Clock className="absolute top-4 right-4 w-8 h-8 text-blue-500/20" />
-            <p className="text-sm text-muted-foreground mb-1">Est. Days to Sell</p>
-            <p className="text-3xl font-bold font-mono text-blue-600 dark:text-blue-400">
-              {strategyMetrics.daysToSell}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">days average</p>
-          </div>
-          
-          <div className="relative overflow-hidden bg-gradient-to-br from-emerald-500/10 to-emerald-600/5 rounded-xl p-5 border border-emerald-500/20">
-            <Users className="absolute top-4 right-4 w-8 h-8 text-emerald-500/20" />
-            <p className="text-sm text-muted-foreground mb-1">Buyer Pool Size</p>
-            <p className="text-3xl font-bold font-mono text-emerald-600 dark:text-emerald-400">
-              {strategyMetrics.buyerPoolSize}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">potential buyers</p>
-          </div>
-          
-          <div className="relative overflow-hidden bg-gradient-to-br from-amber-500/10 to-amber-600/5 rounded-xl p-5 border border-amber-500/20">
-            <Award className="absolute top-4 right-4 w-8 h-8 text-amber-500/20" />
-            <p className="text-sm text-muted-foreground mb-1">Buyer Quality</p>
-            <p className="text-3xl font-bold font-mono text-amber-600 dark:text-amber-400">
-              {strategyMetrics.buyerQuality}%
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">verified fleet operators</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Trade-off Matrix */}
-      <div className="bg-card rounded-2xl border border-border p-8">
-        <div className="flex items-center gap-3 mb-6">
-          <div className="p-2 rounded-lg bg-primary/10">
-            <BarChart3 className="w-5 h-5 text-primary" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold">Trade-off Matrix</h2>
-            <p className="text-sm text-muted-foreground">Compare price points and their expected outcomes</p>
-          </div>
-        </div>
-        
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border">
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Reserve Price</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Likely Buyer Type</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Sale Probability</th>
-                <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Reach Impact</th>
-              </tr>
-            </thead>
-            <tbody>
-              {priceMatrix.map((row, index) => (
-                <tr 
-                  key={index} 
-                  className={`border-b border-border/50 transition-colors ${
-                    row.isRecommended 
-                      ? 'bg-primary/5 border-l-2 border-l-primary' 
-                      : 'hover:bg-muted/30'
-                  }`}
-                >
-                  <td className="py-4 px-4">
-                    <div className="flex items-center gap-2">
-                      <span className={`font-mono font-semibold ${row.isRecommended ? 'text-primary' : ''}`}>
-                        €{row.price.toLocaleString()}
-                      </span>
-                      {row.isRecommended && (
-                        <Badge variant="default" className="text-xs">Recommended</Badge>
-                      )}
-                    </div>
-                  </td>
-                  <td className="py-4 px-4 text-sm">{row.buyerType}</td>
-                  <td className="py-4 px-4">
-                    <div className="flex items-center gap-2">
-                      <div className="w-20 h-2 bg-muted rounded-full overflow-hidden">
-                        <div 
-                          className={`h-full rounded-full ${
-                            row.probability >= 70 ? 'bg-emerald-500' :
-                            row.probability >= 40 ? 'bg-amber-500' : 'bg-red-500'
-                          }`}
-                          style={{ width: `${row.probability}%` }}
-                        />
-                      </div>
-                      <span className="text-sm font-mono">{row.probability}%</span>
-                    </div>
-                  </td>
-                  <td className="py-4 px-4">
-                    <Badge variant="outline" className="text-xs">
-                      {row.reach}
-                    </Badge>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Integrated Reserve Strategy & Trade-off Matrix */}
+      <ReserveStrategyMatrix
+        recommendedReservePrice={result.recommendedReservePrice}
+        strategyValue={strategyValue}
+        onStrategyChange={setStrategyValue}
+        comparablesCount={realComparables.length}
+      />
 
       {/* What-If Scenario Panel */}
       {busData && (
