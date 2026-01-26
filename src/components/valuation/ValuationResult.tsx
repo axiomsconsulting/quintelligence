@@ -333,39 +333,6 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         </div>
       </div>
 
-      {/* Reasonableness Score Section */}
-      {result.reasonablenessScore && (() => {
-        const config = getReasonablenessConfig(result.reasonablenessScore.status);
-        const { Icon } = config;
-        return (
-          <div className={`rounded-2xl border p-6 ${config.bgClass}`}>
-            <div className="flex flex-col md:flex-row md:items-start gap-4">
-              <div className="flex items-center gap-3">
-                <Icon className={`w-8 h-8 ${config.textClass}`} />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="text-lg font-semibold">Seller Ask Reasonableness</h3>
-                    <Badge variant={config.variant}>{config.label}</Badge>
-                  </div>
-                  <p className="text-sm text-muted-foreground mt-1">
-                    Seller asking <span className="font-mono font-medium">€{result.reasonablenessScore.sellerAsk.toLocaleString()}</span>
-                    {' '}({result.reasonablenessScore.deviationPercent > 0 ? '+' : ''}{result.reasonablenessScore.deviationPercent.toFixed(1)}% vs market)
-                  </p>
-                </div>
-              </div>
-              
-              <div className="flex-1 md:text-right">
-                <div className="inline-flex items-start gap-2 bg-background/80 backdrop-blur rounded-xl p-4 max-w-lg">
-                  <Lightbulb className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
-                  <p className="text-sm text-foreground/90 text-left">
-                    {result.reasonablenessScore.negotiationTip}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
 
       {/* Market Position & Reserve Strategy Row */}
       <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
