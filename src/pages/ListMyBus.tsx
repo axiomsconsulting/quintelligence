@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
+import { useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -22,10 +23,11 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { ValuationExport } from "@/components/valuation/ValuationExport";
+import { ValuationHistory } from "@/components/valuation/ValuationHistory";
 import { toast } from "sonner";
 import { 
   calculateReservePrice, 
@@ -226,9 +228,11 @@ function ExtractionSourceBadge({ source, fieldName }: { source?: ExtractionSourc
 export default function ListMyBus() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const queryClient = useQueryClient();
   const [valuation, setValuation] = useState<ValuationResult | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSavingToHistory, setIsSavingToHistory] = useState(false);
   const [fetchDialogOpen, setFetchDialogOpen] = useState(false);
   const [fetchUrl, setFetchUrl] = useState("");
   const [isFetching, setIsFetching] = useState(false);
@@ -240,6 +244,7 @@ export default function ListMyBus() {
   const [fetchStage, setFetchStage] = useState<FetchStage>('idle');
   const [fetchStartTime, setFetchStartTime] = useState<Date | undefined>();
   const [fetchError, setFetchError] = useState<string | undefined>();
+  const [lastSavedValuationId, setLastSavedValuationId] = useState<string | null>(null);
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -335,6 +340,39 @@ export default function ListMyBus() {
     }
   };
 
+  // Save valuation to history only (without creating inventory record)
+  const saveToHistoryOnly = useCallback(async (values: FormValues) => {
+    if (!user || !valuation) {
+      toast.error("Please log in and ensure valuation is calculated");
+      return;
+    }
+
+    setIsSavingToHistory(true);
+
+    try {
+      const { data, error } = await supabase.from("valuation_logs").insert({
+        input_data: JSON.parse(JSON.stringify({ busData: values })),
+        output_data: JSON.parse(JSON.stringify(valuation)),
+        recommended_price: valuation.recommendedReservePrice,
+        confidence_score: valuation.confidenceScore,
+        reasoning: valuation.reasoning,
+        user_id: user.id,
+      }).select().single();
+
+      if (error) throw error;
+
+      setLastSavedValuationId(data.id);
+      queryClient.invalidateQueries({ queryKey: ["valuation-history", user.id] });
+      toast.success("Valuation saved to history");
+    } catch (error) {
+      console.error("Error saving valuation:", error);
+      toast.error("Failed to save valuation");
+    } finally {
+      setIsSavingToHistory(false);
+    }
+  }, [user, valuation, queryClient]);
+
+  // Save to inventory AND history
   const onSubmit = async (values: FormValues) => {
     if (!user) {
       toast.error("Please log in to list a bus");
@@ -361,7 +399,7 @@ export default function ListMyBus() {
           scrap_flg: values.scrapFlg,
           vehicle_condition: values.vehicleCondition,
           brand: values.brand,
-          status: "listed",
+          status: "valued",
           user_id: user.id,
         })
         .select()
@@ -369,36 +407,10 @@ export default function ListMyBus() {
 
       if (busError) throw busError;
 
-      // Create seller profile
-      const { data: seller } = await supabase
-        .from("seller_profiles")
-        .insert({ 
-          org_name: "Self-Listed", 
-          urgency_score: 5, 
-          storage_cost_per_day: 10,
-          user_id: user.id 
-        })
-        .select()
-        .single();
-
-      // Create buyer persona
-      const { data: buyer } = await supabase
-        .from("buyer_personas")
-        .insert({ 
-          region: "Local EU", 
-          max_budget: 200000, 
-          shipping_sensitivity: "medium",
-          user_id: user.id 
-        })
-        .select()
-        .single();
-
-      // Log valuation
+      // Log valuation with bus_id
       if (valuation) {
         await supabase.from("valuation_logs").insert({
           bus_id: bus.id,
-          seller_profile_id: seller?.id,
-          buyer_persona_id: buyer?.id,
           input_data: JSON.parse(JSON.stringify({ busData: values })),
           output_data: JSON.parse(JSON.stringify(valuation)),
           recommended_price: valuation.recommendedReservePrice,
@@ -408,7 +420,8 @@ export default function ListMyBus() {
         });
       }
 
-      toast.success("Bus listed successfully!");
+      queryClient.invalidateQueries({ queryKey: ["valuation-history", user.id] });
+      toast.success("Bus added to inventory with valuation!");
       navigate(`/valuation/${bus.id}`);
     } catch (error) {
       console.error("Error listing bus:", error);
@@ -417,6 +430,27 @@ export default function ListMyBus() {
       setIsSubmitting(false);
     }
   };
+
+  // Load valuation from history
+  const handleLoadFromHistory = useCallback((historyItem: any) => {
+    const busData = historyItem.input_data?.busData;
+    if (!busData) return;
+
+    // Populate form with historical values
+    if (busData.vin) form.setValue("vin", busData.vin);
+    if (busData.brand) form.setValue("brand", busData.brand);
+    if (busData.model) form.setValue("model", busData.model);
+    if (busData.year) form.setValue("year", busData.year);
+    if (busData.mileage !== undefined) form.setValue("mileage", busData.mileage);
+    if (busData.euroNorm) form.setValue("euroNorm", busData.euroNorm);
+    if (busData.height) form.setValue("height", busData.height);
+    if (busData.kw) form.setValue("kw", busData.kw);
+    if (busData.conditionRating) form.setValue("conditionRating", busData.conditionRating);
+    if (busData.serviceHistoryType) form.setValue("serviceHistoryType", busData.serviceHistoryType);
+    if (busData.scrapFlg !== undefined) form.setValue("scrapFlg", busData.scrapFlg);
+
+    toast.success("Loaded values from history");
+  }, [form]);
 
   const getImpactIcon = (impact: "positive" | "negative" | "neutral") => {
     switch (impact) {
@@ -964,24 +998,51 @@ export default function ListMyBus() {
                     )}
                   />
 
-                  <Button 
-                    type="submit" 
-                    className="w-full" 
-                    size="lg"
-                    disabled={isSubmitting || !valuation}
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Listing...
-                      </>
-                    ) : (
-                      <>
-                        List Bus
-                        <ArrowRight className="ml-2 h-4 w-4" />
-                      </>
-                    )}
-                  </Button>
+                  {/* Action Buttons */}
+                  <div className="space-y-3 pt-2">
+                    <div className="grid grid-cols-2 gap-3">
+                      <Button 
+                        type="button"
+                        variant="outline"
+                        size="lg"
+                        disabled={isSavingToHistory || !valuation || isSubmitting}
+                        onClick={() => saveToHistoryOnly(form.getValues())}
+                      >
+                        {isSavingToHistory ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Saving...
+                          </>
+                        ) : (
+                          <>
+                            <Save className="mr-2 h-4 w-4" />
+                            Save Valuation
+                          </>
+                        )}
+                      </Button>
+                      
+                      <Button 
+                        type="submit" 
+                        size="lg"
+                        disabled={isSubmitting || !valuation || isSavingToHistory}
+                      >
+                        {isSubmitting ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Adding...
+                          </>
+                        ) : (
+                          <>
+                            <Package className="mr-2 h-4 w-4" />
+                            Add to Inventory
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    <p className="text-xs text-muted-foreground text-center">
+                      "Save Valuation" stores to history only. "Add to Inventory" creates a bus record.
+                    </p>
+                  </div>
                 </form>
               </Form>
             </CardContent>
@@ -1196,6 +1257,12 @@ export default function ListMyBus() {
                 )}
               </CardContent>
             </Card>
+
+            {/* Valuation History */}
+            <ValuationHistory 
+              onLoadValuation={handleLoadFromHistory} 
+              compact={true}
+            />
 
             {/* Bulk Listing CTA */}
             <Card>

@@ -12,7 +12,6 @@ import {
   BarChart3,
   Code,
   BookOpen,
-  LineChart,
   Database
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -32,7 +31,6 @@ interface NavItem {
 const navItems: NavItem[] = [
   { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
   { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
-  { titleKey: "nav.scenarios", fallback: "Scenario Analysis", url: "/scenario-analysis", icon: LineChart },
   { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
   { titleKey: "nav.import", fallback: "Import Data", url: "/import", icon: Upload },
   { titleKey: "nav.reasonCodes", fallback: "Reason Codes", url: "/reason-codes", icon: BookOpen },

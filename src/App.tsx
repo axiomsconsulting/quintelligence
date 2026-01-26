@@ -9,7 +9,7 @@ import { TranslationProvider } from "@/contexts/TranslationContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
-import ScenarioAnalysis from "./pages/ScenarioAnalysis";
+// ScenarioAnalysis removed - functionality integrated into InlineWhatIfPanel
 import BulkUpload from "./pages/BulkUpload";
 import ListMyBus from "./pages/ListMyBus";
 import Settings from "./pages/Settings";
@@ -47,7 +47,7 @@ function App() {
                     <Route path="/" element={<Dashboard />} />
                     <Route path="/valuation" element={<ListMyBus />} />
                     <Route path="/list-my-bus" element={<Navigate to="/valuation" replace />} />
-                    <Route path="/scenario-analysis" element={<ScenarioAnalysis />} />
+                    {/* Scenario Analysis removed - use What-If panel in Valuation */}
                     <Route path="/comparables" element={<ComparablesDatabase />} />
                     <Route path="/valuation/:id" element={<ValuationDetail />} />
                     <Route path="/bulk-upload" element={<BulkUpload />} />
