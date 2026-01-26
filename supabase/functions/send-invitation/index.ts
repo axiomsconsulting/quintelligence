@@ -8,7 +8,10 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-async function sendEmail(to: string, subject: string, html: string, fromName: string) {
+async function sendEmail(to: string, subject: string, html: string, fromName: string, fromEmail?: string) {
+  // Use verified domain email or fallback to Resend's test domain
+  const fromAddress = fromEmail || `${fromName.replace(/\s+/g, '')} <onboarding@resend.dev>`;
+  
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -16,7 +19,7 @@ async function sendEmail(to: string, subject: string, html: string, fromName: st
       Authorization: `Bearer ${RESEND_API_KEY}`,
     },
     body: JSON.stringify({
-      from: `${fromName} <onboarding@resend.dev>`,
+      from: fromAddress,
       to: [to],
       subject,
       html,
@@ -25,7 +28,13 @@ async function sendEmail(to: string, subject: string, html: string, fromName: st
 
   if (!res.ok) {
     const error = await res.text();
-    throw new Error(`Resend API error: ${error}`);
+    console.error("Resend API error:", error);
+    
+    // Check for domain verification error
+    if (error.includes("verify a domain") || error.includes("testing emails")) {
+      throw new Error("Email domain not verified. Please verify your domain at resend.com/domains to send invitations to other users.");
+    }
+    throw new Error(`Failed to send email: ${error}`);
   }
 
   return res.json();
