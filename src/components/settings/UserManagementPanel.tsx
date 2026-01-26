@@ -9,15 +9,30 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '@/components/ui/dialog';
 import { useToast } from '@/hooks/use-toast';
-import { Loader2, Users, Shield, Activity, RefreshCw } from 'lucide-react';
+import { Loader2, Users, Shield, Activity, RefreshCw, UserPlus, Mail, Send } from 'lucide-react';
 import { format } from 'date-fns';
 
 export function UserManagementPanel() {
-  const { user: currentUser } = useAuth();
+  const { user: currentUser, session } = useAuth();
   const { logEvent } = useAuditLog();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<'admin' | 'user'>('user');
 
   // Fetch all profiles with their roles
   const { data: users, isLoading: usersLoading } = useQuery({
@@ -109,6 +124,42 @@ export function UserManagementPanel() {
     },
   });
 
+  // Invite user mutation
+  const inviteUserMutation = useMutation({
+    mutationFn: async ({ email, role }: { email: string; role: 'admin' | 'user' }) => {
+      const { data, error } = await supabase.functions.invoke('send-invitation', {
+        body: { email, role },
+      });
+
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      return data;
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+      setInviteDialogOpen(false);
+      setInviteEmail('');
+      setInviteRole('user');
+      toast({
+        title: 'Invitation sent',
+        description: data?.message || 'The user will receive an email to set up their account.',
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Failed to send invitation',
+        description: error.message || 'Could not send invitation email.',
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const handleInviteSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inviteEmail.trim()) return;
+    inviteUserMutation.mutate({ email: inviteEmail.trim(), role: inviteRole });
+  };
+
   const formatAction = (action: string) => {
     return action.split('_').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
   };
@@ -130,14 +181,89 @@ export function UserManagementPanel() {
         <TabsContent value="users" className="mt-6">
           <Card>
             <CardHeader>
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <Users className="h-5 w-5 text-primary" />
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-lg bg-primary/10">
+                    <Users className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <CardTitle>User Management</CardTitle>
+                    <CardDescription>Manage user accounts and roles</CardDescription>
+                  </div>
                 </div>
-                <div>
-                  <CardTitle>User Management</CardTitle>
-                  <CardDescription>Manage user accounts and roles</CardDescription>
-                </div>
+                
+                <Dialog open={inviteDialogOpen} onOpenChange={setInviteDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button className="gap-2">
+                      <UserPlus className="h-4 w-4" />
+                      Invite User
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent>
+                    <DialogHeader>
+                      <DialogTitle className="flex items-center gap-2">
+                        <Mail className="h-5 w-5 text-primary" />
+                        Invite New User
+                      </DialogTitle>
+                      <DialogDescription>
+                        Send an invitation email to a new user. They will be able to set their own password.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <form onSubmit={handleInviteSubmit}>
+                      <div className="space-y-4 py-4">
+                        <div className="space-y-2">
+                          <Label htmlFor="invite-email">Email Address</Label>
+                          <Input
+                            id="invite-email"
+                            type="email"
+                            placeholder="user@example.com"
+                            value={inviteEmail}
+                            onChange={(e) => setInviteEmail(e.target.value)}
+                            required
+                          />
+                        </div>
+                        <div className="space-y-2">
+                          <Label htmlFor="invite-role">Role</Label>
+                          <Select value={inviteRole} onValueChange={(v: 'admin' | 'user') => setInviteRole(v)}>
+                            <SelectTrigger id="invite-role">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="user">User</SelectItem>
+                              <SelectItem value="admin">Admin</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          <p className="text-xs text-muted-foreground">
+                            {inviteRole === 'admin' 
+                              ? 'Admins can manage users, train models, and configure settings.' 
+                              : 'Users can create valuations and view reports.'}
+                          </p>
+                        </div>
+                      </div>
+                      <DialogFooter>
+                        <Button 
+                          type="button" 
+                          variant="outline" 
+                          onClick={() => setInviteDialogOpen(false)}
+                        >
+                          Cancel
+                        </Button>
+                        <Button 
+                          type="submit" 
+                          disabled={inviteUserMutation.isPending || !inviteEmail.trim()}
+                          className="gap-2"
+                        >
+                          {inviteUserMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Send className="h-4 w-4" />
+                          )}
+                          Send Invitation
+                        </Button>
+                      </DialogFooter>
+                    </form>
+                  </DialogContent>
+                </Dialog>
               </div>
             </CardHeader>
             <CardContent>
