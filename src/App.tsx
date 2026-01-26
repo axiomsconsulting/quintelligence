@@ -13,6 +13,7 @@ import ScenarioAnalysis from "./pages/ScenarioAnalysis";
 import BulkUpload from "./pages/BulkUpload";
 import ListMyBus from "./pages/ListMyBus";
 import Settings from "./pages/Settings";
+import ProfileSettings from "./pages/ProfileSettings";
 import ValuationDetail from "./pages/ValuationDetail";
 import ModelTraining from "./pages/ModelTraining";
 import MLDashboard from "./pages/MLDashboard";
@@ -54,6 +55,7 @@ function App() {
                     <Route path="/reason-codes" element={<ReasonCodesWiki />} />
                     <Route path="/api-docs" element={<ApiDocumentation />} />
                     <Route path="/settings" element={<Settings />} />
+                    <Route path="/profile" element={<ProfileSettings />} />
                   </Route>
                 </Route>
                 
