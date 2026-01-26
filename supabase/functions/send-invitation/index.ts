@@ -8,9 +8,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-async function sendEmail(to: string, subject: string, html: string, fromName: string, fromEmail?: string) {
-  // Use verified domain email or fallback to Resend's test domain
-  const fromAddress = fromEmail || `${fromName.replace(/\s+/g, '')} <onboarding@resend.dev>`;
+async function sendEmail(to: string, subject: string, html: string, fromName: string) {
+  // Use verified domain email
+  const fromAddress = `${fromName} <swapnil@decisioning.uk>`;
   
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
