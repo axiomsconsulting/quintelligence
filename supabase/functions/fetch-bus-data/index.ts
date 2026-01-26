@@ -573,7 +573,7 @@ function parseAutolineMarkdown(markdown: string, url: string): ScrapedBusData {
   return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'autoline' };
 }
 
-function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
+function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & { euro_norm: string | null; kw: number | null; height: number | null } {
   console.log('Parsing Fleequid markdown content...');
   
   let make: string | null = null;
@@ -589,16 +589,22 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
   let kw: number | null = null;
   let height: number | null = null;
 
+  // UI text patterns to filter out from model names
+  const uiTextPatterns = /\b(share|reference|bookmark|save|print|contact|request|info|details|specifications|description|overview|gallery|photos|images|bid|buy|auction|lot)\b/i;
+
   // Extract make from URL - Fleequid URLs contain make in path: /neoplan-skyliner-...
   const urlData = extractMakeModelFromUrl(url);
   make = urlData.make;
   model = urlData.model;
 
   // Title is typically in H1 format on Fleequid: "# NEOPLAN Skyliner"
-  const titleMatch = markdown.match(/^#\s+([A-Z][A-Za-z\s-]+)/m);
+  const titleMatch = markdown.match(/^#\s+([A-Z][A-Za-z0-9\s-]+?)(?:\s*\n|$)/m);
   if (titleMatch && titleMatch[1]) {
-    const title = titleMatch[1].trim();
-    const knownMakes = ['NEOPLAN', 'MERCEDES-BENZ', 'MERCEDES', 'MAN', 'VOLVO', 'SCANIA', 'IVECO', 'SETRA', 'VDL', 'TEMSA', 'IRIZAR', 'VAN HOOL', 'SOLARIS', 'OTOKAR'];
+    let title = titleMatch[1].trim();
+    // Remove any UI text that might have been captured
+    title = title.split(/\s+/).filter(word => !uiTextPatterns.test(word)).join(' ');
+    
+    const knownMakes = ['NEOPLAN', 'MERCEDES-BENZ', 'MERCEDES', 'MAN', 'VOLVO', 'SCANIA', 'IVECO', 'SETRA', 'VDL', 'TEMSA', 'IRIZAR', 'VAN HOOL', 'SOLARIS', 'OTOKAR', 'KING LONG', 'YUTONG', 'BYD'];
     
     for (const knownMake of knownMakes) {
       if (title.toUpperCase().includes(knownMake)) {
@@ -606,7 +612,13 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
         const makeIdx = title.toUpperCase().indexOf(knownMake);
         const afterMake = title.substring(makeIdx + knownMake.length).trim();
         if (afterMake) {
-          model = afterMake.split(/\s+/).slice(0, 3).join(' ');
+          // Clean model: take only alphanumeric words, filter UI text
+          const modelWords = afterMake.split(/\s+/)
+            .filter(word => !uiTextPatterns.test(word) && /^[A-Za-z0-9-]+$/.test(word))
+            .slice(0, 2);
+          if (modelWords.length > 0) {
+            model = modelWords.join(' ');
+          }
         }
         break;
       }
@@ -615,14 +627,14 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
 
   // Extract year from "Year of manufacture" or similar patterns
   const yearPatterns = [
-    /(?:year\s*of\s*manufacture|year|baujahr|anno)[:\s]*(\d{4})/i,
+    /(?:year\s*of\s*manufacture|year|baujahr|anno|immatricolazione)[:\s]*(\d{4})/i,
     /(?:first\s*registration|erstzulassung)[:\s]*(?:\d{1,2}[\/-])?(\d{4})/i,
-    /\b(20[0-2]\d|199\d)\b/,
+    /\*\*Year[:\s]*\*\*\s*(\d{4})/i,
   ];
   for (const pattern of yearPatterns) {
     const match = markdown.match(pattern);
     if (match) {
-      const parsed = parseInt(match[1] || match[0]);
+      const parsed = parseInt(match[1]);
       if (parsed >= 1990 && parsed <= 2030) {
         year = parsed;
         break;
@@ -632,14 +644,14 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
 
   // Extract mileage - Fleequid uses "Mileage" or "km" patterns
   const mileagePatterns = [
-    /(?:mileage|km|kilometerstand|odometer)[:\s]*([\d.,]+)\s*(?:km)?/i,
-    /([\d]{1,3}[.,]?\d{3}[.,]?\d{3})\s*km/i,
-    /([\d.,]+)\s*km\b/i,
+    /(?:mileage|km|kilometerstand|odometer|chilometraggio)[:\s]*([\d.,\s]+)\s*(?:km)?/i,
+    /\*\*(?:Mileage|Km)[:\s]*\*\*\s*([\d.,\s]+)/i,
+    /([\d]{1,3}[.,\s]?\d{3}[.,\s]?\d{3})\s*km/i,
   ];
   for (const pattern of mileagePatterns) {
     const match = markdown.match(pattern);
     if (match && match[1]) {
-      const cleaned = match[1].replace(/[.,]/g, '');
+      const cleaned = match[1].replace(/[\s.,]/g, '');
       const parsed = parseInt(cleaned);
       if (parsed > 1000 && parsed < 3000000) {
         mileage = parsed;
@@ -648,18 +660,17 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
     }
   }
 
-  // Extract price - Fleequid shows prices in EUR format
+  // Extract price - Fleequid shows prices in EUR format, including "Current price" pattern
   const pricePatterns = [
-    /(?:price|current\s*price|preis|prezzo)[:\s]*([\d.,]+)\s*€/i,
-    /€\s*([\d.,]+)/,
+    /(?:current\s*price|price|preis|prezzo)[:\s]*([\d.,\s]+)\s*€/i,
+    /\*\*(?:Current\s*)?Price[:\s]*\*\*\s*([\d.,\s]+)\s*€?/i,
+    /€\s*([\d.,\s]+)/,
     /([\d.,]+)\s*€/,
-    /EUR\s*([\d.,]+)/i,
-    /([\d.,]+)\s*EUR/i,
   ];
   for (const pattern of pricePatterns) {
     const match = markdown.match(pattern);
     if (match && match[1]) {
-      const cleaned = match[1].replace(/\./g, '').replace(',', '.');
+      const cleaned = match[1].replace(/\s/g, '').replace(/\./g, '').replace(',', '.');
       const parsed = parseFloat(cleaned);
       if (parsed > 1000 && parsed < 2000000) {
         price = parsed;
@@ -670,7 +681,8 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
 
   // Extract Euro norm - Fleequid lists Euro standard
   const euroPatterns = [
-    /(?:euro\s*norm|euro\s*standard|emission\s*class|euro)[:\s]*(euro\s*\d+[a-d]?)/i,
+    /(?:euro\s*norm|euro\s*standard|emission\s*class|emissioni)[:\s]*(euro\s*\d+[a-d]?)/i,
+    /\*\*(?:Euro|Emission)[:\s]*\*\*\s*(Euro\s*\d+[a-d]?)/i,
     /\b(euro\s*[0-6][a-d]?)\b/i,
     /\b(EEV)\b/i,
   ];
@@ -684,14 +696,14 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
 
   // Extract kW/power - Fleequid shows engine power
   const kwPatterns = [
-    /(?:power|engine\s*power|leistung|kw)[:\s]*(\d+)\s*kw/i,
+    /(?:power|engine\s*power|leistung|potenza)[:\s]*(\d+)\s*kw/i,
+    /\*\*(?:Power|kW)[:\s]*\*\*\s*(\d+)/i,
     /(\d+)\s*kw\b/i,
-    /(\d+)\s*hp.*?(\d+)\s*kw/i,
   ];
   for (const pattern of kwPatterns) {
     const match = markdown.match(pattern);
     if (match) {
-      const kwValue = parseInt(match[2] || match[1]);
+      const kwValue = parseInt(match[1]);
       if (kwValue > 50 && kwValue < 1000) {
         kw = kwValue;
         break;
@@ -702,6 +714,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
   // Extract height - Fleequid may show vehicle dimensions
   const heightPatterns = [
     /(?:height|höhe|altezza)[:\s]*([\d.,]+)\s*(?:m|mt|meter)/i,
+    /\*\*Height[:\s]*\*\*\s*([\d.,]+)/i,
     /\b([\d][.,]\d{1,2})\s*(?:m|mt)\b/i,
   ];
   for (const pattern of heightPatterns) {
@@ -715,39 +728,47 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
     }
   }
 
-  // Extract VIN
+  // Extract VIN - handle V.I.N.: format used by Fleequid
   const vinPatterns = [
+    /V\.?I\.?N\.?[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
     /\bVIN[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
     /\bFIN[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
     /\bChassis[:\s#]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\bTelaio[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    // Also match standalone 17-char VINs near VIN-related context
+    /(?:vehicle\s*identification|chassis|frame)[^A-Z0-9]*([A-HJ-NPR-Z0-9]{17})\b/i,
   ];
   for (const pattern of vinPatterns) {
     const match = markdown.match(pattern);
     if (match && match[1]) {
-      vin = match[1].toUpperCase();
-      break;
+      const potentialVin = match[1].toUpperCase();
+      // Validate it has both letters and numbers (proper VIN format)
+      if (/[A-Z]/.test(potentialVin) && /[0-9]/.test(potentialVin)) {
+        vin = potentialVin;
+        break;
+      }
     }
   }
 
   // Condition assessment - Fleequid auctions often have condition info
-  if (/excellent|neuwertig|ottimo|very\s*good|sehr\s*gut/i.test(markdown)) {
+  if (/excellent|neuwertig|ottimo|very\s*good|sehr\s*gut|perfect/i.test(markdown)) {
     condition_rating = 9;
-  } else if (/good|gut|buono|satisfactory/i.test(markdown)) {
+  } else if (/good\s*condition|gut|buono|satisfactory/i.test(markdown)) {
     condition_rating = 7;
-  } else if (/fair|befriedigend|discreto|average/i.test(markdown)) {
+  } else if (/fair|befriedigend|discreto|average|used/i.test(markdown)) {
     condition_rating = 5;
-  } else if (/poor|damaged|beschädigt|danneggiato/i.test(markdown)) {
+  } else if (/poor|damaged|beschädigt|danneggiato|needs\s*repair/i.test(markdown)) {
     condition_rating = 3;
   }
 
   // Service history inference
-  if (/full\s*service|complete\s*service|scheckheft|documented|certified/i.test(markdown)) {
+  if (/full\s*service|complete\s*service|scheckheft|documented|certified|manutenzione\s*completa/i.test(markdown)) {
     service_history_type = 'full';
   } else if (/service|maintenance|wartung|manutenzione/i.test(markdown)) {
     service_history_type = 'partial';
   }
 
-  console.log('Fleequid extracted:', { make, model, year, mileage, price, kw, euro_norm, height, vin, condition_rating });
+  console.log('Fleequid regex extracted:', { make, model, year, mileage, price, kw, euro_norm, height, vin, condition_rating });
   
   return { 
     make, 
@@ -764,7 +785,138 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
     euro_norm,
     kw,
     height,
-  } as ScrapedBusData & { euro_norm: string | null; kw: number | null; height: number | null };
+  };
+}
+
+// AI-enhanced extraction for incomplete data
+async function enhanceWithAI(markdown: string, regexData: ScrapedBusData & { euro_norm?: string | null; kw?: number | null; height?: number | null }): Promise<ScrapedBusData & { euro_norm?: string | null; kw?: number | null; height?: number | null }> {
+  const apiKey = Deno.env.get('LOVABLE_API_KEY');
+  if (!apiKey) {
+    console.log('LOVABLE_API_KEY not configured, skipping AI enhancement');
+    return regexData;
+  }
+
+  // Check what's missing
+  const missingFields: string[] = [];
+  if (!regexData.vin) missingFields.push('VIN');
+  if (!regexData.price) missingFields.push('price');
+  if (!regexData.make) missingFields.push('make');
+  if (!regexData.model) missingFields.push('model');
+  if (!regexData.year) missingFields.push('year');
+  if (!regexData.mileage) missingFields.push('mileage');
+
+  if (missingFields.length === 0) {
+    console.log('All critical fields extracted by regex, skipping AI');
+    return regexData;
+  }
+
+  console.log('Using AI to extract missing fields:', missingFields.join(', '));
+
+  // Truncate markdown to reduce token usage
+  const truncatedMarkdown = markdown.substring(0, 8000);
+
+  try {
+    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'google/gemini-3-flash-preview',
+        messages: [
+          {
+            role: 'system',
+            content: `You are a vehicle data extraction expert. Extract bus/coach vehicle information from listing content. Be precise and only return values you are confident about. For VIN, look for patterns like "V.I.N.:", "VIN:", "Chassis:", "Telaio:" followed by a 17-character alphanumeric code. For price, look for amounts in EUR/€. Return null for fields you cannot find.`
+          },
+          {
+            role: 'user',
+            content: `Extract the following missing fields from this vehicle listing: ${missingFields.join(', ')}\n\nListing content:\n${truncatedMarkdown}`
+          }
+        ],
+        tools: [
+          {
+            type: 'function',
+            function: {
+              name: 'extract_vehicle_data',
+              description: 'Extract vehicle data from listing',
+              parameters: {
+                type: 'object',
+                properties: {
+                  vin: { type: 'string', description: '17-character Vehicle Identification Number' },
+                  make: { type: 'string', description: 'Vehicle manufacturer (e.g., NEOPLAN, Mercedes-Benz)' },
+                  model: { type: 'string', description: 'Vehicle model name (e.g., Skyliner, Tourismo)' },
+                  year: { type: 'number', description: 'Year of manufacture (1990-2030)' },
+                  mileage: { type: 'number', description: 'Odometer reading in km' },
+                  price: { type: 'number', description: 'Price in EUR' },
+                  euro_norm: { type: 'string', description: 'Euro emission standard (e.g., Euro 6)' },
+                  kw: { type: 'number', description: 'Engine power in kW' },
+                  height: { type: 'number', description: 'Vehicle height in meters' },
+                },
+                additionalProperties: false
+              }
+            }
+          }
+        ],
+        tool_choice: { type: 'function', function: { name: 'extract_vehicle_data' } }
+      }),
+    });
+
+    if (!response.ok) {
+      console.error('AI enhancement failed:', response.status);
+      return regexData;
+    }
+
+    const result = await response.json();
+    const toolCall = result.choices?.[0]?.message?.tool_calls?.[0];
+    
+    if (toolCall?.function?.arguments) {
+      const aiData = JSON.parse(toolCall.function.arguments);
+      console.log('AI extracted:', aiData);
+
+      // Merge AI data with regex data (regex takes priority for already-extracted fields)
+      const enhanced = { ...regexData };
+      
+      if (!enhanced.vin && aiData.vin && /^[A-HJ-NPR-Z0-9]{17}$/i.test(aiData.vin)) {
+        enhanced.vin = aiData.vin.toUpperCase();
+      }
+      if (!enhanced.make && aiData.make) {
+        enhanced.make = aiData.make;
+      }
+      if (!enhanced.model && aiData.model) {
+        // Filter out UI text from AI response too
+        const uiTextPatterns = /\b(share|reference|bookmark|save|print|contact|request)\b/i;
+        if (!uiTextPatterns.test(aiData.model)) {
+          enhanced.model = aiData.model;
+        }
+      }
+      if (!enhanced.year && aiData.year && aiData.year >= 1990 && aiData.year <= 2030) {
+        enhanced.year = aiData.year;
+      }
+      if (!enhanced.mileage && aiData.mileage && aiData.mileage > 1000) {
+        enhanced.mileage = aiData.mileage;
+      }
+      if (!enhanced.price && aiData.price && aiData.price > 1000) {
+        enhanced.price = aiData.price;
+      }
+      if (!enhanced.euro_norm && aiData.euro_norm) {
+        enhanced.euro_norm = aiData.euro_norm;
+      }
+      if (!enhanced.kw && aiData.kw && aiData.kw > 50) {
+        enhanced.kw = aiData.kw;
+      }
+      if (!enhanced.height && aiData.height && aiData.height > 2) {
+        enhanced.height = aiData.height;
+      }
+
+      console.log('Enhanced result:', enhanced);
+      return enhanced;
+    }
+  } catch (error) {
+    console.error('AI enhancement error:', error);
+  }
+
+  return regexData;
 }
 
 function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
@@ -989,13 +1141,25 @@ async function scrapeWithFirecrawl(url: string): Promise<{ success: boolean; dat
     
     console.log('Firecrawl scraped markdown length:', markdown.length);
     
-    const data = parseMarkdownContent(markdown, url);
+    let data = parseMarkdownContent(markdown, url);
+    
+    // Check if critical fields are missing and AI enhancement is warranted
+    const isFleequid = url.toLowerCase().includes('fleequid.com');
+    const hasCriticalMissing = !data.vin || !data.price || !data.make || !data.model;
+    
+    if (isFleequid && hasCriticalMissing) {
+      console.log('Critical fields missing, attempting AI enhancement...');
+      const enhanced = await enhanceWithAI(markdown, data as ScrapedBusData & { euro_norm?: string | null; kw?: number | null; height?: number | null });
+      data = enhanced;
+    }
+    
     const hasData = data.make || data.model || data.year || data.mileage || data.price;
     
     if (!hasData) {
       return { success: false, error: 'Could not extract bus data from scraped content' };
     }
     
+    console.log('Firecrawl scrape successful:', data);
     return { success: true, data };
     
   } catch (error) {
