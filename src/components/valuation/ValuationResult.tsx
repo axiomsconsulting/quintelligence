@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { type ValuationResult, type ReasonablenessScore, type ComparableSale } from "@/lib/valuation-engine";
+import { type ValuationResult, type ReasonablenessScore, type ComparableSale, type BusData, calculateReservePrice, type SellerPersona, type BuyerPersona } from "@/lib/valuation-engine";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -30,6 +30,10 @@ import {
 import { toast } from "sonner";
 import { fetchRealComparables, getTrainingDataCount, calculateDataConfidence } from "@/lib/valuation-engine/comparables";
 import { AIValuationEnhancer, AIEnhancedBadge, PolarisIcon, type AIEnhancementResult } from "./AIValuationEnhancer";
+import { PriceWaterfallChart } from "./PriceWaterfallChart";
+import { PredictorBubbleChart } from "./PredictorBubbleChart";
+import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
+import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
 
 interface ValuationResultViewProps {
   result: ValuationResult;
@@ -41,6 +45,11 @@ interface ValuationResultViewProps {
     mileage: number;
     euroNorm?: string;
     conditionRating?: number;
+    serviceHistoryType?: 'full' | 'partial' | 'none';
+    height?: number;
+    kw?: number;
+    scrapFlg?: boolean;
+    brand?: string;
   };
 }
 
@@ -537,11 +546,44 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         </div>
       </div>
 
+      {/* What-If Scenario Panel */}
+      {busData && (
+        <InlineWhatIfPanel 
+          busData={{
+            make: busData.make,
+            model: busData.model,
+            year: busData.year,
+            mileage: busData.mileage,
+            serviceHistoryType: busData.serviceHistoryType || 'partial',
+            conditionRating: busData.conditionRating || 7,
+            euroNorm: busData.euroNorm,
+            height: busData.height,
+            kw: busData.kw,
+            scrapFlg: busData.scrapFlg,
+            brand: busData.brand,
+          }}
+          baseResult={result}
+        />
+      )}
+
+      {/* Price Waterfall Chart */}
+      <PriceWaterfallChart 
+        factors={result.factors} 
+        basePrice={150000} 
+        finalPrice={adjustedReservePrice} 
+      />
+
+      {/* Feature Influence Analysis & Predictor Bubble Chart */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <FeatureInfluencePanel factors={result.factors} basePrice={150000} />
+        <PredictorBubbleChart factors={result.factors} />
+      </div>
+
       {/* Valuation Factors & Transparency */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Factors */}
         <div className="bg-card rounded-2xl border border-border p-6">
-          <h3 className="text-lg font-semibold mb-4">Valuation Factors</h3>
+          <h3 className="text-lg font-semibold mb-4">Valuation Factors Summary</h3>
           <div className="space-y-3">
             {result.factors.map((factor) => (
               <div key={factor.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
@@ -558,12 +600,21 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
                     <p className="text-xs text-muted-foreground">{factor.description}</p>
                   </div>
                 </div>
-                <span className={`text-sm font-mono font-medium ${
-                  factor.impact === 'positive' ? 'text-emerald-500' :
-                  factor.impact === 'negative' ? 'text-red-500' : 'text-muted-foreground'
-                }`}>
-                  {(factor.weight * 100).toFixed(0)}%
-                </span>
+                <div className="flex items-center gap-2">
+                  {/* Currency contribution */}
+                  <span className={`text-sm font-mono font-medium ${
+                    (factor.currencyContribution || 0) > 0 ? 'text-emerald-500' :
+                    (factor.currencyContribution || 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
+                  }`}>
+                    {(factor.currencyContribution || 0) > 0 ? '+' : ''}€{(factor.currencyContribution || 0).toLocaleString()}
+                  </span>
+                  <span className={`text-sm font-mono font-medium ${
+                    factor.impact === 'positive' ? 'text-emerald-500' :
+                    factor.impact === 'negative' ? 'text-red-500' : 'text-muted-foreground'
+                  }`}>
+                    ({(factor.weight * 100).toFixed(0)}%)
+                  </span>
+                </div>
               </div>
             ))}
           </div>
@@ -584,15 +635,22 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             </p>
             
             <div className="mt-4 pt-4 border-t border-amber-500/20 space-y-2">
-              {result.factors.filter(f => f.impact !== 'neutral').slice(0, 3).map((factor, i) => (
-                <div key={i} className="flex items-center gap-2 text-xs">
-                  {factor.impact === 'positive' ? (
-                    <span className="text-emerald-500">↑</span>
-                  ) : (
-                    <span className="text-red-500">↓</span>
-                  )}
-                  <span className="text-muted-foreground">
-                    {factor.impact === 'positive' ? 'Increases value:' : 'Decreases value:'} {factor.description}
+              {result.factors.filter(f => f.impact !== 'neutral').slice(0, 4).map((factor, i) => (
+                <div key={i} className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    {factor.impact === 'positive' ? (
+                      <span className="text-emerald-500">↑</span>
+                    ) : (
+                      <span className="text-red-500">↓</span>
+                    )}
+                    <span className="text-muted-foreground">
+                      {factor.impact === 'positive' ? 'Increases:' : 'Decreases:'} {factor.name}
+                    </span>
+                  </div>
+                  <span className={`font-mono ${
+                    (factor.currencyContribution || 0) > 0 ? 'text-emerald-500' : 'text-red-500'
+                  }`}>
+                    {(factor.currencyContribution || 0) > 0 ? '+' : ''}€{(factor.currencyContribution || 0).toLocaleString()}
                   </span>
                 </div>
               ))}
