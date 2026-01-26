@@ -384,49 +384,8 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         <PredictorBubbleChart factors={result.factors} />
       </div>
 
-      {/* Valuation Factors & Transparency */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Factors */}
-        <div className="bg-card rounded-2xl border border-border p-6">
-          <h3 className="text-lg font-semibold mb-4">Valuation Factors Summary</h3>
-          <div className="space-y-3">
-            {result.factors.map((factor) => (
-              <div key={factor.name} className="flex items-center justify-between p-3 rounded-lg bg-muted/30">
-                <div className="flex items-center gap-3">
-                  {factor.impact === 'positive' ? (
-                    <TrendingUp className="w-4 h-4 text-emerald-500" />
-                  ) : factor.impact === 'negative' ? (
-                    <TrendingDown className="w-4 h-4 text-red-500" />
-                  ) : (
-                    <Minus className="w-4 h-4 text-muted-foreground" />
-                  )}
-                  <div>
-                    <p className="font-medium text-sm">{factor.name}</p>
-                    <p className="text-xs text-muted-foreground">{factor.description}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  {/* Currency contribution */}
-                  <span className={`text-sm font-mono font-medium ${
-                    (factor.currencyContribution || 0) > 0 ? 'text-emerald-500' :
-                    (factor.currencyContribution || 0) < 0 ? 'text-red-500' : 'text-muted-foreground'
-                  }`}>
-                    {(factor.currencyContribution || 0) > 0 ? '+' : ''}€{(factor.currencyContribution || 0).toLocaleString()}
-                  </span>
-                  <span className={`text-sm font-mono font-medium ${
-                    factor.impact === 'positive' ? 'text-emerald-500' :
-                    factor.impact === 'negative' ? 'text-red-500' : 'text-muted-foreground'
-                  }`}>
-                    ({(factor.weight * 100).toFixed(0)}%)
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Why This Price - Transparency */}
-        <div className="bg-card rounded-2xl border border-border p-6">
+      {/* Why This Price - Transparency */}
+      <div className="bg-card rounded-2xl border border-border p-6">
           <div className="flex items-center gap-3 mb-4">
             <div className="p-2 rounded-lg bg-amber-500/10">
               <Lightbulb className="w-5 h-5 text-amber-500" />
@@ -462,7 +421,6 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             </div>
           </div>
         </div>
-      </div>
 
       {/* Comparable Sales Section */}
       <div className="bg-card rounded-2xl border border-border p-8">
