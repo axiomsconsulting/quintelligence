@@ -21,6 +21,53 @@ import {
   ExternalLink,
   BookOpen
 } from "lucide-react";
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from "@/components/ui/chart";
+import { 
+  AreaChart, 
+  Area, 
+  XAxis, 
+  YAxis, 
+  ReferenceLine,
+  ReferenceDot,
+  CartesianGrid,
+  ResponsiveContainer
+} from "recharts";
+
+// Generate U-shaped curve data points
+const generateUShapedData = () => {
+  const data = [];
+  for (let x = 50; x <= 120; x += 2) {
+    // U-shaped function: higher at extremes, lower in middle
+    const normalized = (x - 85) / 35; // Center at 85%
+    const yValue = 75 + (normalized * normalized) * 20 + Math.random() * 2;
+    data.push({
+      reserveRatio: x,
+      expectedOutcome: Math.min(100, Math.max(70, yValue)),
+      label: `${x}%`
+    });
+  }
+  return data;
+};
+
+const uShapedData = generateUShapedData();
+
+const strategyMarkers = [
+  { ratio: 70, label: "Competition", color: "hsl(var(--chart-2))" },
+  { ratio: 85, label: "Balanced", color: "hsl(var(--chart-1))" },
+  { ratio: 100, label: "Reference", color: "hsl(var(--primary))" },
+  { ratio: 110, label: "Premium", color: "hsl(var(--chart-4))" },
+];
+
+const chartConfig = {
+  expectedOutcome: {
+    label: "Expected Outcome",
+    color: "hsl(var(--primary))",
+  },
+};
 
 interface StrategyExplainerModalProps {
   trigger?: React.ReactNode;
@@ -91,6 +138,78 @@ export function StrategyExplainerModal({ trigger }: StrategyExplainerModalProps)
                 <p><strong>Best for:</strong> Items with broad appeal, uncertain value, or when quick sale is important</p>
                 <p><strong>Trade-off:</strong> Higher sale probability but accepts more downside risk</p>
               </div>
+            </div>
+          </div>
+
+          {/* Interactive U-Shaped Curve Chart */}
+          <div className="p-4 rounded-lg bg-muted/30 border border-border">
+            <h3 className="font-semibold text-sm mb-3 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4 text-primary" />
+              Reserve Price vs. Expected Outcome (U-Shaped Relationship)
+            </h3>
+            <p className="text-xs text-muted-foreground mb-4">
+              This chart illustrates the key finding: both low and high reserve prices can achieve favorable outcomes through different mechanisms.
+            </p>
+            <ChartContainer config={chartConfig} className="h-[220px] w-full">
+              <AreaChart data={uShapedData} margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
+                <defs>
+                  <linearGradient id="outcomeGradient" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3}/>
+                    <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0.05}/>
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+                <XAxis 
+                  dataKey="reserveRatio" 
+                  tickFormatter={(value) => `${value}%`}
+                  label={{ value: 'Reserve Price (% of ML Value)', position: 'bottom', offset: 0, className: 'text-xs fill-muted-foreground' }}
+                  className="text-xs"
+                />
+                <YAxis 
+                  domain={[70, 100]}
+                  tickFormatter={(value) => `${value}%`}
+                  label={{ value: 'Expected Outcome', angle: -90, position: 'insideLeft', className: 'text-xs fill-muted-foreground' }}
+                  className="text-xs"
+                />
+                <ChartTooltip 
+                  content={<ChartTooltipContent 
+                    labelFormatter={(value) => `Reserve: ${value}% of ML Value`}
+                    formatter={(value) => [`${Number(value).toFixed(1)}%`, 'Expected Outcome']}
+                  />} 
+                />
+                <Area 
+                  type="monotone" 
+                  dataKey="expectedOutcome" 
+                  stroke="hsl(var(--primary))" 
+                  strokeWidth={2}
+                  fill="url(#outcomeGradient)" 
+                />
+                {/* Strategy marker lines */}
+                {strategyMarkers.map((marker) => (
+                  <ReferenceLine 
+                    key={marker.label}
+                    x={marker.ratio} 
+                    stroke={marker.color}
+                    strokeDasharray="4 4"
+                    strokeWidth={2}
+                  />
+                ))}
+              </AreaChart>
+            </ChartContainer>
+            
+            {/* Legend for strategy markers */}
+            <div className="flex flex-wrap items-center justify-center gap-4 mt-3 pt-3 border-t border-border">
+              {strategyMarkers.map((marker) => (
+                <div key={marker.label} className="flex items-center gap-1.5">
+                  <div 
+                    className="w-3 h-0.5 rounded-full" 
+                    style={{ backgroundColor: marker.color }}
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    {marker.label} ({marker.ratio}%)
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 
