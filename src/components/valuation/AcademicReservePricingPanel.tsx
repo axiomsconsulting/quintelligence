@@ -19,8 +19,10 @@ import {
   Scale,
   ArrowRight,
   ExternalLink,
-  FileText
+  FileText,
+  HelpCircle
 } from "lucide-react";
+import { StrategyExplainerModal } from "./StrategyExplainerModal";
 
 interface AcademicReservePricingPanelProps {
   mlValuation: number;
@@ -190,39 +192,49 @@ export function AcademicReservePricingPanel({
               Strategy recommendations based on peer-reviewed auction research
             </CardDescription>
           </div>
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
+          <div className="flex items-center gap-2">
+            <StrategyExplainerModal 
+              trigger={
                 <Button variant="outline" size="sm" className="text-xs gap-1">
-                  <Info className="w-3 h-3" />
-                  Source
+                  <HelpCircle className="w-3 h-3" />
+                  Learn More
                 </Button>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-sm p-4">
-                <p className="font-medium mb-2">Research Citation</p>
-                <p className="text-xs text-muted-foreground mb-2">
-                  {ACADEMIC_REFERENCE.authors} ({ACADEMIC_REFERENCE.year}). 
-                  "Empirical Analyses of Nonlinear Effects of Reserve Prices on Ending Prices in Online Auctions."
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  <em>{ACADEMIC_REFERENCE.journal}</em>
-                </p>
-                <p className="text-xs text-primary mt-2">
-                  DOI: {ACADEMIC_REFERENCE.doi}
-                </p>
-                <a 
-                  href={ACADEMIC_REFERENCE.pdfUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3 flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
-                >
-                  <FileText className="w-3 h-3" />
-                  View Full Paper (PDF)
-                  <ExternalLink className="w-3 h-3" />
-                </a>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
+              }
+            />
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button variant="ghost" size="sm" className="text-xs gap-1">
+                    <Info className="w-3 h-3" />
+                    Source
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent className="max-w-sm p-4">
+                  <p className="font-medium mb-2">Research Citation</p>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    {ACADEMIC_REFERENCE.authors} ({ACADEMIC_REFERENCE.year}). 
+                    "Empirical Analyses of Nonlinear Effects of Reserve Prices on Ending Prices in Online Auctions."
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    <em>{ACADEMIC_REFERENCE.journal}</em>
+                  </p>
+                  <p className="text-xs text-primary mt-2">
+                    DOI: {ACADEMIC_REFERENCE.doi}
+                  </p>
+                  <a 
+                    href={ACADEMIC_REFERENCE.pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                  >
+                    <FileText className="w-3 h-3" />
+                    View Full Paper (PDF)
+                    <ExternalLink className="w-3 h-3" />
+                  </a>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
         </div>
       </CardHeader>
 
