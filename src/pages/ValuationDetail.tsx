@@ -11,6 +11,7 @@ export default function ValuationDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
+  // First query: fetch valuation data
   const { data: valuation, isLoading, error } = useQuery({
     queryKey: ["valuation-detail", id],
     queryFn: async () => {
@@ -28,6 +29,23 @@ export default function ValuationDetail() {
     enabled: !!id,
   });
 
+  // Second query: fetch comparables - MUST be before any conditional returns
+  const { data: comparablesData } = useQuery({
+    queryKey: ["valuation-comparables", id, valuation?.buses?.make, valuation?.buses?.model],
+    queryFn: async () => {
+      return await fetchRealComparables({
+        make: valuation?.buses?.make || 'Unknown',
+        model: valuation?.buses?.model || undefined,
+        year: valuation?.buses?.year || 2020,
+        mileage: valuation?.buses?.mileage || 0,
+        euroNorm: undefined,
+        limit: 6,
+      });
+    },
+    enabled: !!valuation,
+  });
+
+  // Early returns AFTER all hooks
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-[400px]">
@@ -82,22 +100,6 @@ export default function ValuationDetail() {
   // Get starting price percent
   const startingPricePercent = (outputData?.startingPricePercent as number) || 0.75;
   const recommendedStartingPrice = Math.round(predictedValue * startingPricePercent);
-
-  // Fetch real comparables from database
-  const { data: comparablesData } = useQuery({
-    queryKey: ["valuation-comparables", id, valuation?.buses?.make, valuation?.buses?.model],
-    queryFn: async () => {
-      return await fetchRealComparables({
-        make: valuation?.buses?.make || 'Unknown',
-        model: valuation?.buses?.model || undefined,
-        year: valuation?.buses?.year || 2020,
-        mileage: valuation?.buses?.mileage || 0,
-        euroNorm: undefined,
-        limit: 6,
-      });
-    },
-    enabled: !!valuation,
-  });
 
   const comparables = comparablesData?.comparables || [];
 
