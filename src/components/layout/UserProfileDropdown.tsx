@@ -1,4 +1,4 @@
-import { LogOut, User, Shield, UserCircle, Settings } from "lucide-react";
+import { LogOut, User, Shield, UserCircle, Settings, ShieldCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
@@ -17,7 +17,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
 export function UserProfileDropdown() {
   const navigate = useNavigate();
-  const { signOut, isAdmin, user } = useAuth();
+  const { signOut, isAdmin, userRole, user } = useAuth();
   const { t } = useTranslation();
   const { toast } = useToast();
 
@@ -92,12 +92,14 @@ export function UserProfileDropdown() {
 
   const getRoleLabel = () => {
     if (isAdmin) return t('auth.roleAdmin', 'Admin');
+    if (userRole === 'superuser') return t('auth.roleSuperuser', 'Superuser');
     if (user) return t('auth.roleClient', 'Client');
     return t('auth.roleGuest', 'Guest');
   };
 
   const getRoleIcon = () => {
     if (isAdmin) return Shield;
+    if (userRole === 'superuser') return ShieldCheck;
     return User;
   };
 

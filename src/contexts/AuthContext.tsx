@@ -2,11 +2,14 @@ import { createContext, useContext, useEffect, useState, ReactNode } from 'react
 import { User, Session } from '@supabase/supabase-js';
 import { supabase } from '@/integrations/supabase/client';
 
+export type AppRole = 'admin' | 'superuser' | 'user';
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   isLoading: boolean;
   isAdmin: boolean;
+  userRole: AppRole;
   signUp: (email: string, password: string) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
@@ -18,7 +21,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isAdmin, setIsAdmin] = useState(false);
+  const [userRole, setUserRole] = useState<AppRole>('user');
+
+  // Derive isAdmin from role
+  const isAdmin = userRole === 'admin';
 
   useEffect(() => {
     // Set up auth state listener FIRST
@@ -31,10 +37,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // Defer role check to avoid deadlock
         if (session?.user) {
           setTimeout(() => {
-            checkAdminRole(session.user.id);
+            checkUserRole(session.user.id);
           }, 0);
         } else {
-          setIsAdmin(false);
+          setUserRole('user');
         }
       }
     );
@@ -46,29 +52,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoading(false);
 
       if (session?.user) {
-        checkAdminRole(session.user.id);
+        checkUserRole(session.user.id);
       }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  const checkAdminRole = async (userId: string) => {
+  const checkUserRole = async (userId: string) => {
     try {
       const { data, error } = await supabase
         .from('user_roles')
         .select('role')
         .eq('user_id', userId)
-        .eq('role', 'admin')
         .maybeSingle();
 
       if (!error && data) {
-        setIsAdmin(true);
+        setUserRole(data.role as AppRole);
       } else {
-        setIsAdmin(false);
+        setUserRole('user');
       }
     } catch {
-      setIsAdmin(false);
+      setUserRole('user');
     }
   };
 
@@ -99,7 +104,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await supabase.auth.signOut();
     setUser(null);
     setSession(null);
-    setIsAdmin(false);
+    setUserRole('user');
   };
 
   return (
@@ -108,6 +113,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       session, 
       isLoading, 
       isAdmin,
+      userRole,
       signUp, 
       signIn, 
       signOut 

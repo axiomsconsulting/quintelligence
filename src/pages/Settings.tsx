@@ -8,11 +8,13 @@ import { FeaturesList } from "@/components/settings/FeaturesList";
 import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLayout } from "@/contexts/LayoutContext";
+import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { cn } from "@/lib/utils";
 
 export default function Settings() {
   const { isAdmin } = useAuth();
   const { layoutMode, setLayoutMode } = useLayout();
+  const { canViewAdminFeatures, canManageBranding } = useRolePermissions();
   const [notifications, setNotifications] = useState({
     emailAlerts: true,
     weeklyDigest: false,
@@ -43,13 +45,13 @@ export default function Settings() {
         </p>
       </header>
 
-      <Tabs defaultValue={isAdmin ? "branding" : "general"} className="space-y-6">
+      <Tabs defaultValue={canViewAdminFeatures ? "branding" : "general"} className="space-y-6">
         <TabsList className="flex-wrap">
-          {isAdmin && <TabsTrigger value="branding">Branding</TabsTrigger>}
+          {canViewAdminFeatures && <TabsTrigger value="branding">Branding</TabsTrigger>}
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="data">Data Management</TabsTrigger>
-          {isAdmin && (
+          {canViewAdminFeatures && (
             <TabsTrigger value="users" className="gap-2">
               <Users className="h-4 w-4" />
               Users
@@ -61,8 +63,8 @@ export default function Settings() {
           </TabsTrigger>
         </TabsList>
 
-        {/* Branding Tab - Admin Only */}
-        {isAdmin && (
+        {/* Branding Tab - Admin + Superuser can view */}
+        {canViewAdminFeatures && (
           <TabsContent value="branding">
             <BrandingSettings />
           </TabsContent>
@@ -292,8 +294,8 @@ export default function Settings() {
           </div>
         </TabsContent>
 
-        {/* Users Tab - Admin Only */}
-        {isAdmin && (
+        {/* Users Tab - Admin + Superuser can view */}
+        {canViewAdminFeatures && (
           <TabsContent value="users">
             <UserManagementPanel />
           </TabsContent>
