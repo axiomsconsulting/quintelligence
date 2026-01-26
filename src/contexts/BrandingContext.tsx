@@ -31,7 +31,17 @@ interface ThemeColors {
   border: string;
   input: string;
   ring: string;
-  [key: string]: string;
+  // Sidebar colors
+  sidebarBackground?: string;
+  sidebarForeground?: string;
+  sidebarPrimary?: string;
+  sidebarPrimaryForeground?: string;
+  sidebarAccent?: string;
+  sidebarAccentForeground?: string;
+  sidebarBorder?: string;
+  sidebarRing?: string;
+  sidebarMuted?: string;
+  [key: string]: string | undefined;
 }
 
 interface ThemeFonts {

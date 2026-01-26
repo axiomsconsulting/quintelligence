@@ -33,13 +33,14 @@ function hexToHsl(hex: string): string {
   return `${Math.round(h * 360)} ${Math.round(s * 100)}% ${Math.round(l * 100)}%`;
 }
 
-// Generate complementary colors
+// Generate complementary colors including sidebar
 function generateColorPalette(primaryHsl: string): Record<string, string> {
   const [h, s, l] = primaryHsl.split(' ').map(v => parseFloat(v));
   
   const isDark = l < 50;
   
   return {
+    // Main colors
     background: isDark ? `${h} ${Math.max(s - 50, 10)}% 5%` : `0 0% 100%`,
     foreground: isDark ? `${h} 20% 98%` : `${h} 84% 5%`,
     card: isDark ? `${h} ${Math.max(s - 50, 10)}% 7%` : `0 0% 100%`,
@@ -57,6 +58,17 @@ function generateColorPalette(primaryHsl: string): Record<string, string> {
     border: isDark ? `${h} ${Math.max(s - 60, 10)}% 20%` : `${h} 32% 91%`,
     input: isDark ? `${h} ${Math.max(s - 60, 10)}% 15%` : `${h} 32% 91%`,
     ring: primaryHsl,
+    
+    // Sidebar colors (always dark for contrast)
+    sidebarBackground: `${h} 25% 10%`,
+    sidebarForeground: `${h} 10% 85%`,
+    sidebarPrimary: `${h} ${Math.min(s + 10, 100)}% ${Math.min(l + 5, 50)}%`,
+    sidebarPrimaryForeground: `0 0% 100%`,
+    sidebarAccent: `${h} 20% 18%`,
+    sidebarAccentForeground: `${h} 10% 85%`,
+    sidebarBorder: `${h} 20% 18%`,
+    sidebarRing: primaryHsl,
+    sidebarMuted: `${h} 15% 35%`,
   };
 }
 
