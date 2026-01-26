@@ -1,170 +1,70 @@
 
-# Fix Plan: Predictor Performance Matrix Not Displaying
+# Plan: Simplify Dashboard Stat Card Drill-Down
 
-## Problem Summary
-The Predictor Performance Matrix bubble chart shows no predictors because it filters out all factors where `currencyContribution` is zero or undefined. This happens in three scenarios:
-- Historical valuations stored without currency contribution data
-- Fallback factors in ValuationDetail.tsx that lack the property
-- Scrap asset valuations that don't populate currency contributions
+## Summary
+The stat cards (Total Fleet, Pending Valuation, Valued, Sold) currently open a redundant popup dialog when clicked. This is unnecessary because the Asset Inventory table on the same page already supports the same filtering. The plan is to make clicking stat cards filter the in-page table directly and scroll to it, removing the redundant dialog.
 
----
+## Changes Required
 
-## Solution Overview
+### 1. Update Dashboard Component (`src/pages/Dashboard.tsx`)
 
-### 1. Update Fallback Factors in ValuationDetail.tsx
-Add realistic `currencyContribution` values to the fallback factors array so historical/incomplete data still displays meaningful visualizations.
+**Remove unused state and dialog:**
+- Remove `showAssetList` state variable (line 51)
+- Remove `drillDownTitle` state variable (line 52)
+- Remove the entire Dialog component (lines 457-555)
+- Remove Dialog import from `@/components/ui/dialog`
 
-**File:** `src/pages/ValuationDetail.tsx` (lines 109-113)
+**Modify handleDrillDown function:**
+- Remove `setShowAssetList(true)` call
+- Add smooth scroll to Asset Inventory section using a ref
 
-**Changes:**
-- Add `currencyContribution` to each fallback factor
-- Add `priceBeforeFactor` and `priceAfterFactor` for waterfall chart compatibility
-- Calculate reasonable values based on the recommended price
+**Add Asset Inventory section ref:**
+- Create a `useRef` for the Asset Inventory section
+- Attach ref to the Asset Inventory container div
+- Scroll into view when stat card is clicked
 
----
+**Update "View all" buttons:**
+- In "Recently Added" section (line 370): Change from opening dialog to scrolling to Asset Inventory
+- In "Recent Valuations" section (line 416): Change from opening dialog to scrolling to Asset Inventory  
 
-### 2. Fix Scrap Asset Factor in Calculator
-Ensure scrap asset valuations include proper currency contribution tracking.
+**Remove "View all X assets" button:**
+- Remove the button at line 352-357 that opens the dialog (no longer needed since table scrolls into view)
 
-**File:** `src/lib/valuation-engine/calculator.ts` (lines 544-549)
+**Update stat card hover text:**
+- Change "Click to view assets" to "Click to filter" (line 191-193)
 
-**Changes:**
-- Add `currencyContribution: -148500` (base price minus scrap value)
-- Add `priceBeforeFactor: 150000` and `priceAfterFactor: scrapPrice`
+### 2. Code Changes Summary
 
----
-
-### 3. Make PredictorBubbleChart More Resilient
-Update the filtering logic to handle edge cases gracefully and show an empty state message.
-
-**File:** `src/components/valuation/PredictorBubbleChart.tsx`
-
-**Changes:**
-- Modify the filter to fall back to weight-based influence when currencyContribution is missing
-- Add an empty state UI when no predictors pass the filter
-- Generate synthetic influence values from weight for legacy data
-
----
-
-## Technical Details
-
-### Change 1: ValuationDetail.tsx Fallback Factors
-```typescript
-factors: (outputData?.factors as ValuationResult['factors']) || [
-  { 
-    name: 'Market Demand', 
-    weight: 0.25, 
-    impact: 'positive', 
-    description: 'Strong demand in current market',
-    currencyContribution: Math.round(predictedValue * 0.08),
-    priceBeforeFactor: Math.round(predictedValue * 0.92),
-    priceAfterFactor: predictedValue
-  },
-  { 
-    name: 'Asset Condition', 
-    weight: 0.2, 
-    impact: 'neutral', 
-    description: 'Average condition for age',
-    currencyContribution: 0,
-    priceBeforeFactor: predictedValue,
-    priceAfterFactor: predictedValue
-  },
-  { 
-    name: 'Mileage Impact', 
-    weight: 0.2, 
-    impact: 'negative', 
-    description: 'Mileage-based depreciation applied',
-    currencyContribution: Math.round(-predictedValue * 0.12),
-    priceBeforeFactor: Math.round(predictedValue * 1.12),
-    priceAfterFactor: predictedValue
-  },
-  {
-    name: 'Vehicle Age',
-    weight: 0.25,
-    impact: 'negative',
-    description: 'Age-based depreciation at 6.5% per year',
-    currencyContribution: Math.round(-predictedValue * 0.15),
-    priceBeforeFactor: Math.round(predictedValue * 1.15),
-    priceAfterFactor: predictedValue
-  },
-  {
-    name: 'Euro Standard',
-    weight: 0.30,
-    impact: 'positive',
-    description: 'Euro norm adjustment for city zone access',
-    currencyContribution: Math.round(predictedValue * 0.20),
-    priceBeforeFactor: Math.round(predictedValue * 0.80),
-    priceAfterFactor: predictedValue
-  }
-]
+```text
+Lines to modify:
+- Line 1-44: Remove Dialog imports
+- Line 51-52: Remove showAssetList, drillDownTitle states  
+- Line 102-106: Modify handleDrillDown to scroll instead of open dialog
+- Line 191-193: Update hover text
+- Line 352-358: Remove "View all" button that opens dialog
+- Line 367-374: Update "View all" in Recently Added
+- Line 413-420: Update "View all" in Recent Valuations
+- Lines 457-555: Delete entire Dialog component
 ```
 
-### Change 2: Scrap Asset Factor Fix
-```typescript
-const scrapContribution = reservePrice - basePrice; // Negative value
+### 3. Version History Update
 
-factors.push({
-  name: 'Scrap Status',
-  impact: 'negative',
-  weight: 1.0,
-  description: `Asset flagged as scrap/blocked - flat rate liquidation value (avg €${SCRAP_PRICE_AVG})`,
-  currencyContribution: scrapContribution,
-  priceBeforeFactor: basePrice,
-  priceAfterFactor: reservePrice
-});
-```
+Add new version entry **v2.6.1** (Patch):
+- Title: "Dashboard UX Simplification"
+- Changes:
+  - Stat cards now filter Asset Inventory directly
+  - Removed redundant popup dialog
+  - Added smooth scroll to filtered results
+  - Streamlined drill-down interaction
 
-### Change 3: PredictorBubbleChart Resilience
-```typescript
-const predictorData = useMemo(() => {
-  return factors.map((factor) => {
-    // Use currencyContribution if available, otherwise derive from weight
-    const contribution = factor.currencyContribution ?? 0;
-    const absContribution = Math.abs(contribution);
-    
-    // For legacy data without currencyContribution, use weight to estimate influence
-    const estimatedInfluence = absContribution > 0 
-      ? absContribution 
-      : factor.weight * 50000; // Fallback: weight * base influence
-    
-    // ... rest of mapping
-    return {
-      // ...
-      influence: estimatedInfluence,
-      // ...
-    };
-  }); // Remove the .filter() or make it conditional
-}, [factors]);
+## Expected Behavior After Changes
 
-// Add empty state rendering
-{filteredData.length === 0 && (
-  <div className="h-[400px] flex items-center justify-center text-muted-foreground">
-    <div className="text-center">
-      <Activity className="w-12 h-12 mx-auto mb-3 opacity-50" />
-      <p>No predictor data available</p>
-      <p className="text-sm">Run a new valuation to see predictor performance</p>
-    </div>
-  </div>
-)}
-```
-
----
+1. User clicks "Pending Valuation" stat card
+2. Page smoothly scrolls to Asset Inventory section
+3. Status filter automatically set to "pending"
+4. Table shows only pending assets
+5. No popup dialog appears
 
 ## Files to Modify
-1. `src/pages/ValuationDetail.tsx` - Add currencyContribution to fallback factors
-2. `src/lib/valuation-engine/calculator.ts` - Fix scrap asset factor
-3. `src/components/valuation/PredictorBubbleChart.tsx` - Add resilience and empty state
-
----
-
-## Expected Outcome
-After implementation:
-- Historical valuations will show synthetic predictor bubbles based on weights
-- New valuations will continue showing actual currency-based influence
-- Scrap assets will display a single large bubble showing the price impact
-- Empty states will provide helpful guidance instead of blank charts
-
----
-
-## Version Update
-This fix will be logged as **v2.6.1** (Patch) in the Version History with the title "Predictor Matrix Data Fix".
+1. `src/pages/Dashboard.tsx` - Main changes
+2. `src/components/settings/VersionHistory.tsx` - Add v2.6.1 entry
