@@ -573,12 +573,209 @@ function parseAutolineMarkdown(markdown: string, url: string): ScrapedBusData {
   return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'autoline' };
 }
 
+function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData {
+  console.log('Parsing Fleequid markdown content...');
+  
+  let make: string | null = null;
+  let model: string | null = null;
+  let year: number | null = null;
+  let mileage: number | null = null;
+  let price: number | null = null;
+  let currency = 'EUR';
+  let vin: string | null = null;
+  let service_history_type: string | null = null;
+  let condition_rating: number | null = null;
+  let euro_norm: string | null = null;
+  let kw: number | null = null;
+  let height: number | null = null;
+
+  // Extract make from URL - Fleequid URLs contain make in path: /neoplan-skyliner-...
+  const urlData = extractMakeModelFromUrl(url);
+  make = urlData.make;
+  model = urlData.model;
+
+  // Title is typically in H1 format on Fleequid: "# NEOPLAN Skyliner"
+  const titleMatch = markdown.match(/^#\s+([A-Z][A-Za-z\s-]+)/m);
+  if (titleMatch && titleMatch[1]) {
+    const title = titleMatch[1].trim();
+    const knownMakes = ['NEOPLAN', 'MERCEDES-BENZ', 'MERCEDES', 'MAN', 'VOLVO', 'SCANIA', 'IVECO', 'SETRA', 'VDL', 'TEMSA', 'IRIZAR', 'VAN HOOL', 'SOLARIS', 'OTOKAR'];
+    
+    for (const knownMake of knownMakes) {
+      if (title.toUpperCase().includes(knownMake)) {
+        make = knownMake.replace('-', ' ');
+        const makeIdx = title.toUpperCase().indexOf(knownMake);
+        const afterMake = title.substring(makeIdx + knownMake.length).trim();
+        if (afterMake) {
+          model = afterMake.split(/\s+/).slice(0, 3).join(' ');
+        }
+        break;
+      }
+    }
+  }
+
+  // Extract year from "Year of manufacture" or similar patterns
+  const yearPatterns = [
+    /(?:year\s*of\s*manufacture|year|baujahr|anno)[:\s]*(\d{4})/i,
+    /(?:first\s*registration|erstzulassung)[:\s]*(?:\d{1,2}[\/-])?(\d{4})/i,
+    /\b(20[0-2]\d|199\d)\b/,
+  ];
+  for (const pattern of yearPatterns) {
+    const match = markdown.match(pattern);
+    if (match) {
+      const parsed = parseInt(match[1] || match[0]);
+      if (parsed >= 1990 && parsed <= 2030) {
+        year = parsed;
+        break;
+      }
+    }
+  }
+
+  // Extract mileage - Fleequid uses "Mileage" or "km" patterns
+  const mileagePatterns = [
+    /(?:mileage|km|kilometerstand|odometer)[:\s]*([\d.,]+)\s*(?:km)?/i,
+    /([\d]{1,3}[.,]?\d{3}[.,]?\d{3})\s*km/i,
+    /([\d.,]+)\s*km\b/i,
+  ];
+  for (const pattern of mileagePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/[.,]/g, '');
+      const parsed = parseInt(cleaned);
+      if (parsed > 1000 && parsed < 3000000) {
+        mileage = parsed;
+        break;
+      }
+    }
+  }
+
+  // Extract price - Fleequid shows prices in EUR format
+  const pricePatterns = [
+    /(?:price|current\s*price|preis|prezzo)[:\s]*([\d.,]+)\s*€/i,
+    /€\s*([\d.,]+)/,
+    /([\d.,]+)\s*€/,
+    /EUR\s*([\d.,]+)/i,
+    /([\d.,]+)\s*EUR/i,
+  ];
+  for (const pattern of pricePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/\./g, '').replace(',', '.');
+      const parsed = parseFloat(cleaned);
+      if (parsed > 1000 && parsed < 2000000) {
+        price = parsed;
+        break;
+      }
+    }
+  }
+
+  // Extract Euro norm - Fleequid lists Euro standard
+  const euroPatterns = [
+    /(?:euro\s*norm|euro\s*standard|emission\s*class|euro)[:\s]*(euro\s*\d+[a-d]?)/i,
+    /\b(euro\s*[0-6][a-d]?)\b/i,
+    /\b(EEV)\b/i,
+  ];
+  for (const pattern of euroPatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      euro_norm = match[1].replace(/\s+/g, ' ').trim();
+      break;
+    }
+  }
+
+  // Extract kW/power - Fleequid shows engine power
+  const kwPatterns = [
+    /(?:power|engine\s*power|leistung|kw)[:\s]*(\d+)\s*kw/i,
+    /(\d+)\s*kw\b/i,
+    /(\d+)\s*hp.*?(\d+)\s*kw/i,
+  ];
+  for (const pattern of kwPatterns) {
+    const match = markdown.match(pattern);
+    if (match) {
+      const kwValue = parseInt(match[2] || match[1]);
+      if (kwValue > 50 && kwValue < 1000) {
+        kw = kwValue;
+        break;
+      }
+    }
+  }
+
+  // Extract height - Fleequid may show vehicle dimensions
+  const heightPatterns = [
+    /(?:height|höhe|altezza)[:\s]*([\d.,]+)\s*(?:m|mt|meter)/i,
+    /\b([\d][.,]\d{1,2})\s*(?:m|mt)\b/i,
+  ];
+  for (const pattern of heightPatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const parsed = parseFloat(match[1].replace(',', '.'));
+      if (parsed > 2 && parsed < 5) {
+        height = parsed;
+        break;
+      }
+    }
+  }
+
+  // Extract VIN
+  const vinPatterns = [
+    /\bVIN[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\bFIN[:\s]*([A-HJ-NPR-Z0-9]{17})\b/i,
+    /\bChassis[:\s#]*([A-HJ-NPR-Z0-9]{17})\b/i,
+  ];
+  for (const pattern of vinPatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      vin = match[1].toUpperCase();
+      break;
+    }
+  }
+
+  // Condition assessment - Fleequid auctions often have condition info
+  if (/excellent|neuwertig|ottimo|very\s*good|sehr\s*gut/i.test(markdown)) {
+    condition_rating = 9;
+  } else if (/good|gut|buono|satisfactory/i.test(markdown)) {
+    condition_rating = 7;
+  } else if (/fair|befriedigend|discreto|average/i.test(markdown)) {
+    condition_rating = 5;
+  } else if (/poor|damaged|beschädigt|danneggiato/i.test(markdown)) {
+    condition_rating = 3;
+  }
+
+  // Service history inference
+  if (/full\s*service|complete\s*service|scheckheft|documented|certified/i.test(markdown)) {
+    service_history_type = 'full';
+  } else if (/service|maintenance|wartung|manutenzione/i.test(markdown)) {
+    service_history_type = 'partial';
+  }
+
+  console.log('Fleequid extracted:', { make, model, year, mileage, price, kw, euro_norm, height, vin, condition_rating });
+  
+  return { 
+    make, 
+    model, 
+    year, 
+    mileage, 
+    currency, 
+    price, 
+    vin, 
+    service_history_type, 
+    condition_rating, 
+    source_url: url, 
+    source: 'fleequid',
+    euro_norm,
+    kw,
+    height,
+  } as ScrapedBusData & { euro_norm: string | null; kw: number | null; height: number | null };
+}
+
 function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   console.log('Parsing markdown content from Firecrawl...');
   
   const urlLower = url.toLowerCase();
   
   // Use specialized parsers based on URL
+  if (urlLower.includes('fleequid.com')) {
+    return parseFleequidMarkdown(markdown, url);
+  }
   if (urlLower.includes('mobile.de')) {
     return parseMobileDeMarkdown(markdown, url);
   }
@@ -1024,6 +1221,7 @@ const ALLOWED_DOMAINS = [
   'autoline-eu.de',
   'autoline.info',
   'agorastore.fr',
+  'fleequid.com',
 ];
 
 function isAllowedDomain(url: string): boolean {

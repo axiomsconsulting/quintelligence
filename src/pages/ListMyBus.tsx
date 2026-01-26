@@ -360,7 +360,7 @@ export default function ListMyBus() {
               <DialogHeader>
                 <DialogTitle>Import from Listing URL</DialogTitle>
                 <DialogDescription>
-                  Paste a URL from Mobile.de, AutoScout24, TruckScout24, or similar platforms to auto-fill the form.
+                  Paste a URL from Fleequid, Mobile.de, AutoScout24, TruckScout24, or similar platforms to auto-fill the form.
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-4 py-4">
@@ -368,13 +368,13 @@ export default function ListMyBus() {
                   <Label htmlFor="listing-url">Listing URL</Label>
                   <Input
                     id="listing-url"
-                    placeholder="https://www.mobile.de/bus/..."
+                    placeholder="https://fleequid.com/en/buy-now/dp/..."
                     value={fetchUrl}
                     onChange={(e) => setFetchUrl(e.target.value)}
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Supported: Mobile.de, AutoScout24, TruckScout24, Autoline
+                  Supported: Fleequid, Mobile.de, AutoScout24, TruckScout24, Autoline
                 </p>
               </div>
               <DialogFooter>
