@@ -96,9 +96,15 @@ const handler = async (req: Request): Promise<Response> => {
     });
 
     if (createError) {
-      // If user already exists, just send a notification
-      if (createError.message.includes('already been registered')) {
-        throw new Error("A user with this email already exists");
+      // If user already exists, return a friendly error (not 500)
+      if (createError.message.includes('already been registered') || createError.message.includes('already exists')) {
+        return new Response(
+          JSON.stringify({ error: "A user with this email already exists. They may already have access to the platform." }),
+          {
+            status: 409,
+            headers: { "Content-Type": "application/json", ...corsHeaders },
+          }
+        );
       }
       throw createError;
     }
