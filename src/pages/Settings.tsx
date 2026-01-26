@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, Monitor, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
@@ -7,9 +7,12 @@ import { VersionHistory } from "@/components/settings/VersionHistory";
 import { FeaturesList } from "@/components/settings/FeaturesList";
 import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLayout } from "@/contexts/LayoutContext";
+import { cn } from "@/lib/utils";
 
 export default function Settings() {
   const { isAdmin } = useAuth();
+  const { layoutMode, setLayoutMode } = useLayout();
   const [notifications, setNotifications] = useState({
     emailAlerts: true,
     weeklyDigest: false,
@@ -97,13 +100,85 @@ export default function Settings() {
               </div>
             </div>
 
+            {/* Layout Mode */}
+            <div className="stat-card">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <Monitor className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Navigation Layout</h2>
+                  <p className="text-sm text-muted-foreground">Choose how the menu is displayed on desktop</p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <button 
+                  onClick={() => {
+                    setLayoutMode("sidebar");
+                    toast.success("Switched to sidebar navigation");
+                  }}
+                  className={cn(
+                    "p-4 rounded-lg border-2 text-center transition-all",
+                    layoutMode === "sidebar" 
+                      ? "border-primary bg-primary/5" 
+                      : "border-border hover:border-primary/50"
+                  )}
+                >
+                  <div className="flex items-center justify-center mb-3">
+                    <div className="w-16 h-12 rounded border border-border flex overflow-hidden">
+                      <div className="w-4 bg-muted" />
+                      <div className="flex-1 bg-background" />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    <PanelLeft className="w-4 h-4" />
+                    <span className="text-sm font-medium">Sidebar</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">Vertical navigation</p>
+                </button>
+                
+                <button 
+                  onClick={() => {
+                    setLayoutMode("topnav");
+                    toast.success("Switched to top navigation");
+                  }}
+                  className={cn(
+                    "p-4 rounded-lg border-2 text-center transition-all",
+                    layoutMode === "topnav" 
+                      ? "border-primary bg-primary/5" 
+                      : "border-border hover:border-primary/50"
+                  )}
+                >
+                  <div className="flex items-center justify-center mb-3">
+                    <div className="w-16 h-12 rounded border border-border flex flex-col overflow-hidden">
+                      <div className="h-3 bg-muted" />
+                      <div className="flex-1 bg-background" />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    <PanelTop className="w-4 h-4" />
+                    <span className="text-sm font-medium">Top Nav</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">Horizontal navigation</p>
+                </button>
+              </div>
+
+              <div className="mt-4 p-3 rounded-lg bg-muted/50 flex items-start gap-2">
+                <Smartphone className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
+                <p className="text-xs text-muted-foreground">
+                  On mobile devices, the app always uses top navigation with a burger menu for optimal touch experience.
+                </p>
+              </div>
+            </div>
+
             {/* Theme */}
             <div className="stat-card">
               <div className="flex items-center gap-3 mb-6">
                 <div className="p-2 rounded-lg bg-primary/10">
                   <Palette className="w-5 h-5 text-primary" />
                 </div>
-                <h2 className="text-lg font-semibold">Appearance</h2>
+                <h2 className="text-lg font-semibold">Theme</h2>
               </div>
 
               <div className="flex gap-4">

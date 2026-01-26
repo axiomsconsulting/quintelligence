@@ -1,12 +1,41 @@
-import { useState } from "react";
-import { Outlet } from "react-router-dom";
+import { useState, useEffect } from "react";
+import { Outlet, useLocation } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
+import { TopNavigation } from "./TopNavigation";
 import { UserProfileDropdown } from "./UserProfileDropdown";
+import { MobileMenuTrigger } from "./MobileMenuTrigger";
+import { useLayout } from "@/contexts/LayoutContext";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 
 export function MainLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const { layoutMode, setIsMobileMenuOpen } = useLayout();
+  const isMobile = useIsMobile();
+  const location = useLocation();
 
+  // Close mobile menu on route change
+  useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname, setIsMobileMenuOpen]);
+
+  // Force top nav on mobile
+  const effectiveLayout = isMobile ? "topnav" : layoutMode;
+
+  if (effectiveLayout === "topnav") {
+    return (
+      <div className="min-h-screen bg-background">
+        <TopNavigation />
+        <main className="min-h-screen pt-16">
+          <div className="p-4 md:p-8">
+            <Outlet />
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  // Sidebar layout (desktop only)
   return (
     <div className="min-h-screen bg-background">
       <AppSidebar 

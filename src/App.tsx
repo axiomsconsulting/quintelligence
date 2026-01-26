@@ -6,6 +6,7 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import { TranslationProvider } from "@/contexts/TranslationContext";
+import { LayoutProvider } from "@/contexts/LayoutContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
@@ -28,11 +29,12 @@ function App() {
     <AuthProvider>
       <BrandingProvider>
         <TranslationProvider>
-          <TooltipProvider>
-            <Toaster />
-            <Sonner />
-            <BrowserRouter>
-              <Routes>
+          <LayoutProvider>
+            <TooltipProvider>
+              <Toaster />
+              <Sonner />
+              <BrowserRouter>
+                <Routes>
                 {/* Public route */}
                 <Route path="/auth" element={<Auth />} />
                 
@@ -70,9 +72,10 @@ function App() {
                 </Route>
                 
                 <Route path="*" element={<NotFound />} />
-              </Routes>
-            </BrowserRouter>
-          </TooltipProvider>
+                </Routes>
+              </BrowserRouter>
+            </TooltipProvider>
+          </LayoutProvider>
         </TranslationProvider>
       </BrandingProvider>
     </AuthProvider>
