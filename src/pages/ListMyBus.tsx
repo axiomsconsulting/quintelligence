@@ -994,6 +994,40 @@ export default function ListMyBus() {
                   <div className="space-y-6">
                     {/* Main Prices */}
                     <div className="grid grid-cols-1 gap-4">
+                      {/* ML Model Indicator */}
+                      <div className="flex items-center gap-2 p-3 rounded-lg bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800">
+                        <Sparkles className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                        <div className="flex-1">
+                          <p className="text-sm font-medium text-purple-800 dark:text-purple-200">ML-Powered Valuation</p>
+                          <p className="text-xs text-purple-600 dark:text-purple-400">
+                            Based on statistical weights from historical auction data
+                          </p>
+                        </div>
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger>
+                              <HelpCircle className="h-4 w-4 text-purple-600 dark:text-purple-400" />
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">
+                              <p className="font-medium mb-1">ML Training Weights Applied:</p>
+                              <ul className="text-xs space-y-1">
+                                <li>• Age: -6.5% per year (correlation: -0.46)</li>
+                                <li>• Euro 6: +40% premium vs Euro 5</li>
+                                <li>• Premium brands: +20% (Van Hool, Neoplan, Setra)</li>
+                                <li>• Height &gt;3.4m: +15% (luxury coach)</li>
+                                <li>• Failed auctions: -10% per repeat</li>
+                              </ul>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </div>
+
+                      {/* Base Price Indicator */}
+                      <div className="text-center text-sm text-muted-foreground mb-2">
+                        <span>Starting from base price: </span>
+                        <span className="font-mono font-medium">€150,000</span>
+                      </div>
+
                       <div className="bg-muted/50 rounded-lg p-4 text-center">
                         <p className="text-sm text-muted-foreground">Estimated Market Value</p>
                         <p className="text-3xl font-bold text-primary">
@@ -1044,33 +1078,73 @@ export default function ListMyBus() {
 
                     <Separator />
 
-                    {/* Why This Price - Factors */}
+                    {/* Why This Price - Factors with Currency Contributions */}
                     <div>
                       <div className="flex items-center gap-2 mb-3">
                         <Info className="h-4 w-4 text-primary" />
                         <h4 className="font-semibold">Why This Price?</h4>
+                        <Badge variant="outline" className="text-xs ml-auto">
+                          <Sparkles className="h-3 w-3 mr-1" />
+                          ML Factors
+                        </Badge>
                       </div>
                       <div className="space-y-2">
-                        {valuation.factors.map((factor, idx) => (
-                          <TooltipProvider key={idx}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <div className="flex items-center justify-between p-2 rounded-md bg-muted/30 hover:bg-muted/50 transition-colors cursor-help">
-                                  <div className="flex items-center gap-2">
-                                    {getImpactIcon(factor.impact)}
-                                    <span className="text-sm">{factor.name}</span>
+                        {valuation.factors.map((factor, idx) => {
+                          const hasContribution = factor.currencyContribution !== undefined && factor.currencyContribution !== 0;
+                          const contributionDisplay = hasContribution 
+                            ? (factor.currencyContribution! > 0 ? '+' : '') + '€' + Math.abs(factor.currencyContribution!).toLocaleString(undefined, { maximumFractionDigits: 0 })
+                            : null;
+                          
+                          return (
+                            <TooltipProvider key={idx}>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <div className="flex items-center justify-between p-2 rounded-md bg-muted/30 hover:bg-muted/50 transition-colors cursor-help">
+                                    <div className="flex items-center gap-2">
+                                      {getImpactIcon(factor.impact)}
+                                      <span className="text-sm">{factor.name}</span>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      {hasContribution && (
+                                        <span className={`text-sm font-mono font-medium ${
+                                          factor.currencyContribution! > 0 
+                                            ? 'text-green-600 dark:text-green-400' 
+                                            : 'text-red-600 dark:text-red-400'
+                                        }`}>
+                                          {contributionDisplay}
+                                        </span>
+                                      )}
+                                      <Badge variant="outline" className="text-xs min-w-[45px] justify-center">
+                                        {(factor.weight * 100).toFixed(0)}%
+                                      </Badge>
+                                    </div>
                                   </div>
-                                  <Badge variant="outline" className="text-xs">
-                                    {(factor.weight * 100).toFixed(0)}%
-                                  </Badge>
-                                </div>
-                              </TooltipTrigger>
-                              <TooltipContent className="max-w-xs">
-                                <p>{factor.description}</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        ))}
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs">
+                                  <p className="mb-2">{factor.description}</p>
+                                  {hasContribution && factor.priceBeforeFactor && factor.priceAfterFactor && (
+                                    <div className="text-xs border-t pt-2 mt-2 space-y-1">
+                                      <div className="flex justify-between">
+                                        <span>Before:</span>
+                                        <span className="font-mono">€{factor.priceBeforeFactor.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                      </div>
+                                      <div className="flex justify-between font-medium">
+                                        <span>Impact:</span>
+                                        <span className={`font-mono ${factor.currencyContribution! > 0 ? 'text-green-600' : 'text-red-600'}`}>
+                                          {contributionDisplay}
+                                        </span>
+                                      </div>
+                                      <div className="flex justify-between">
+                                        <span>After:</span>
+                                        <span className="font-mono">€{factor.priceAfterFactor.toLocaleString(undefined, { maximumFractionDigits: 0 })}</span>
+                                      </div>
+                                    </div>
+                                  )}
+                                </TooltipContent>
+                              </Tooltip>
+                            </TooltipProvider>
+                          );
+                        })}
                       </div>
                     </div>
 

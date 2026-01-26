@@ -118,6 +118,12 @@ export interface ValuationFactor {
   impact: 'positive' | 'negative' | 'neutral';
   weight: number;
   description: string;
+  /** Currency contribution - how much this factor adds/removes from base price */
+  currencyContribution?: number;
+  /** The price before this factor was applied */
+  priceBeforeFactor?: number;
+  /** The price after this factor was applied */
+  priceAfterFactor?: number;
 }
 
 export interface ValuationResult {
@@ -572,11 +578,14 @@ export function calculateReservePrice(
   // Base price calculation (starting point)
   const basePrice = 150000;
   let currentPrice = basePrice;
+  let priceBeforeFactor: number;
   
   // 1. AGE DEPRECIATION (6.5% per year, correlation: -0.46)
   const age = calculateBusAge(busData.registrationDate, busData.year);
   const ageMultiplier = Math.pow(1 - AGE_DEPRECIATION_RATE, age);
+  priceBeforeFactor = currentPrice;
   currentPrice *= ageMultiplier;
+  const ageContribution = currentPrice - priceBeforeFactor;
   
   factors.push({
     name: 'Vehicle Age',
@@ -584,29 +593,42 @@ export function calculateReservePrice(
     weight: 0.25,
     description: age === DEFAULT_AGE_FALLBACK && !busData.registrationDate && !busData.year
       ? `Age unknown - using ${DEFAULT_AGE_FALLBACK} year fallback`
-      : `${age.toFixed(1)} years old - ${((1 - ageMultiplier) * 100).toFixed(0)}% depreciation`
+      : `${age.toFixed(1)} years old - ${((1 - ageMultiplier) * 100).toFixed(0)}% depreciation`,
+    currencyContribution: ageContribution,
+    priceBeforeFactor,
+    priceAfterFactor: currentPrice,
   });
   
   // 2. EURO NORM MULTIPLIER (Critical - Euro 6 ~€96k avg vs Euro 5 ~€12k)
   const normalizedEuro = normalizeEuroNorm(busData.euroNorm);
   const euroMultiplier = EURO_NORM_MULTIPLIERS[normalizedEuro] || 1.0;
+  priceBeforeFactor = currentPrice;
   currentPrice *= euroMultiplier;
+  const euroContribution = currentPrice - priceBeforeFactor;
   
   factors.push({
     name: 'Euro Standard',
     impact: normalizedEuro === 'Euro 6' ? 'positive' : normalizedEuro === 'Euro 5' ? 'neutral' : 'negative',
     weight: 0.30, // High weight - most critical categorical factor
-    description: `${normalizedEuro} - ${euroMultiplier > 1 ? '+' : ''}${((euroMultiplier - 1) * 100).toFixed(0)}% adjustment (city zone access impact)`
+    description: `${normalizedEuro} - ${euroMultiplier > 1 ? '+' : ''}${((euroMultiplier - 1) * 100).toFixed(0)}% adjustment (city zone access impact)`,
+    currencyContribution: euroContribution,
+    priceBeforeFactor,
+    priceAfterFactor: currentPrice,
   });
   
   // 3. HEIGHT PREMIUM (Luxury coaches >3.4m)
   if (busData.height && busData.height > LUXURY_HEIGHT_THRESHOLD) {
+    priceBeforeFactor = currentPrice;
     currentPrice *= LUXURY_HEIGHT_PREMIUM;
+    const heightContribution = currentPrice - priceBeforeFactor;
     factors.push({
       name: 'Vehicle Height',
       impact: 'positive',
       weight: 0.10,
-      description: `Height ${busData.height}m exceeds ${LUXURY_HEIGHT_THRESHOLD}m (luxury/long-distance coach) - +15% premium`
+      description: `Height ${busData.height}m exceeds ${LUXURY_HEIGHT_THRESHOLD}m (luxury/long-distance coach) - +15% premium`,
+      currencyContribution: heightContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
     });
   }
   
@@ -617,12 +639,17 @@ export function calculateReservePrice(
   );
   
   if (isPremiumBrand) {
+    priceBeforeFactor = currentPrice;
     currentPrice *= BRAND_PREMIUM_MULTIPLIER;
+    const brandContribution = currentPrice - priceBeforeFactor;
     factors.push({
       name: 'Brand Premium',
       impact: 'positive',
       weight: 0.15,
-      description: `${brandToCheck} is a premium brand - +20% premium applied`
+      description: `${brandToCheck} is a premium brand - +20% premium applied`,
+      currencyContribution: brandContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
     });
   }
   
@@ -631,21 +658,31 @@ export function calculateReservePrice(
   
   if (mileageUnknown) {
     // Unknown mileage (9,999,999 placeholder) - conservative estimate
+    priceBeforeFactor = currentPrice;
     currentPrice *= 0.85;
+    const mileageContribution = currentPrice - priceBeforeFactor;
     factors.push({
       name: 'Mileage',
       impact: 'negative',
       weight: 0.12,
-      description: 'Mileage unknown (placeholder 9,999,999 detected) - treated as "Unknown/Critical" category'
+      description: 'Mileage unknown (placeholder 9,999,999 detected) - treated as "Unknown/Critical" category',
+      currencyContribution: mileageContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
     });
   } else {
     const mileageImpact = Math.max(0.5, 1 - (cleanedMileage / 1000000));
+    priceBeforeFactor = currentPrice;
     currentPrice *= mileageImpact;
+    const mileageContribution = currentPrice - priceBeforeFactor;
     factors.push({
       name: 'Mileage',
       impact: cleanedMileage < 200000 ? 'positive' : cleanedMileage < 500000 ? 'neutral' : 'negative',
       weight: 0.12,
-      description: `${cleanedMileage.toLocaleString()} km recorded`
+      description: `${cleanedMileage.toLocaleString()} km recorded`,
+      currencyContribution: mileageContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
     });
   }
   
@@ -653,13 +690,18 @@ export function calculateReservePrice(
   const hp = calculateHP(busData.kw, busData.hp);
   if (hp && hp > 0) {
     const powerMultiplier = hp > 400 ? 1.10 : hp > 300 ? 1.05 : hp < 200 ? 0.95 : 1.0;
-    currentPrice *= powerMultiplier;
     if (powerMultiplier !== 1.0) {
+      priceBeforeFactor = currentPrice;
+      currentPrice *= powerMultiplier;
+      const powerContribution = currentPrice - priceBeforeFactor;
       factors.push({
         name: 'Engine Power',
         impact: powerMultiplier > 1 ? 'positive' : 'negative',
         weight: 0.05,
-        description: `${hp} HP (${busData.kw || Math.round(hp / 1.34)} kW)`
+        description: `${hp} HP (${busData.kw || Math.round(hp / 1.34)} kW)`,
+        currencyContribution: powerContribution,
+        priceBeforeFactor,
+        priceAfterFactor: currentPrice,
       });
     }
   }
@@ -671,12 +713,17 @@ export function calculateReservePrice(
       .find(([key]) => gearboxKey.includes(key))?.[1] || 1.0;
     
     if (gearboxMultiplier !== 1.0) {
+      priceBeforeFactor = currentPrice;
       currentPrice *= gearboxMultiplier;
+      const gearboxContribution = currentPrice - priceBeforeFactor;
       factors.push({
         name: 'Gearbox Type',
         impact: gearboxMultiplier > 1 ? 'positive' : 'neutral',
         weight: 0.04,
-        description: `${busData.gearboxType} transmission`
+        description: `${busData.gearboxType} transmission`,
+        currencyContribution: gearboxContribution,
+        priceBeforeFactor,
+        priceAfterFactor: currentPrice,
       });
     }
   }
@@ -688,12 +735,17 @@ export function calculateReservePrice(
       .find(([key]) => fuelKey.includes(key))?.[1] || 1.0;
     
     if (fuelMultiplier !== 1.0) {
+      priceBeforeFactor = currentPrice;
       currentPrice *= fuelMultiplier;
+      const fuelContribution = currentPrice - priceBeforeFactor;
       factors.push({
         name: 'Fuel Type',
         impact: fuelMultiplier > 1 ? 'positive' : fuelMultiplier < 1 ? 'negative' : 'neutral',
         weight: 0.04,
-        description: `${busData.fuel} fuel`
+        description: `${busData.fuel} fuel`,
+        currencyContribution: fuelContribution,
+        priceBeforeFactor,
+        priceAfterFactor: currentPrice,
       });
     }
   }
@@ -705,12 +757,17 @@ export function calculateReservePrice(
       .find(([key]) => deckKey.includes(key.replace(/\s/g, '')))?.[1] || 1.0;
     
     if (deckMultiplier !== 1.0) {
+      priceBeforeFactor = currentPrice;
       currentPrice *= deckMultiplier;
+      const deckContribution = currentPrice - priceBeforeFactor;
       factors.push({
         name: 'Deck Type',
         impact: deckMultiplier > 1 ? 'positive' : 'negative',
         weight: 0.03,
-        description: `${busData.deckType} - ${deckMultiplier > 1 ? 'preferred for urban transit' : ''}`
+        description: `${busData.deckType} - ${deckMultiplier > 1 ? 'preferred for urban transit' : ''}`,
+        currencyContribution: deckContribution,
+        priceBeforeFactor,
+        priceAfterFactor: currentPrice,
       });
     }
   }
@@ -718,12 +775,17 @@ export function calculateReservePrice(
   // 10. AXLES (3+ = high-capacity/premium coaches)
   if (busData.axles && busData.axles >= 3) {
     const axleMultiplier = 1.08;
+    priceBeforeFactor = currentPrice;
     currentPrice *= axleMultiplier;
+    const axleContribution = currentPrice - priceBeforeFactor;
     factors.push({
       name: 'Axle Count',
       impact: 'positive',
       weight: 0.03,
-      description: `${busData.axles} axles - high-capacity/premium coach`
+      description: `${busData.axles} axles - high-capacity/premium coach`,
+      currencyContribution: axleContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
     });
   }
   
@@ -734,25 +796,35 @@ export function calculateReservePrice(
       .find(([key]) => engineKey.includes(key))?.[1] || 1.0;
     
     if (engineMultiplier !== 1.0) {
+      priceBeforeFactor = currentPrice;
       currentPrice *= engineMultiplier;
+      const engineContribution = currentPrice - priceBeforeFactor;
       factors.push({
         name: 'Engine Condition',
         impact: engineMultiplier > 1 ? 'positive' : 'negative',
         weight: 0.06,
-        description: `Engine state: ${busData.stateOfUseEngine}`
+        description: `Engine state: ${busData.stateOfUseEngine}`,
+        currencyContribution: engineContribution,
+        priceBeforeFactor,
+        priceAfterFactor: currentPrice,
       });
     }
   }
   
   // 12. CONDITION RATING (1-10)
   const conditionMultiplier = 0.5 + ((busData.conditionRating || 7) / 10) * 0.5;
+  priceBeforeFactor = currentPrice;
   currentPrice *= conditionMultiplier;
+  const conditionContribution = currentPrice - priceBeforeFactor;
   
   factors.push({
     name: 'Condition Rating',
     impact: (busData.conditionRating || 7) >= 7 ? 'positive' : (busData.conditionRating || 7) >= 4 ? 'neutral' : 'negative',
     weight: 0.08,
-    description: `Rated ${busData.conditionRating || 7}/10`
+    description: `Rated ${busData.conditionRating || 7}/10`,
+    currencyContribution: conditionContribution,
+    priceBeforeFactor,
+    priceAfterFactor: currentPrice,
   });
   
   // 13. SERVICE HISTORY
@@ -761,24 +833,34 @@ export function calculateReservePrice(
     'partial': 1.0,
     'none': 0.85,
   }[busData.serviceHistoryType] || 1.0;
+  priceBeforeFactor = currentPrice;
   currentPrice *= serviceHistoryMultiplier;
+  const serviceContribution = currentPrice - priceBeforeFactor;
   
   factors.push({
     name: 'Service History',
     impact: busData.serviceHistoryType === 'full' ? 'positive' : busData.serviceHistoryType === 'partial' ? 'neutral' : 'negative',
     weight: 0.05,
-    description: `${busData.serviceHistoryType.charAt(0).toUpperCase() + busData.serviceHistoryType.slice(1)} documentation`
+    description: `${busData.serviceHistoryType.charAt(0).toUpperCase() + busData.serviceHistoryType.slice(1)} documentation`,
+    currencyContribution: serviceContribution,
+    priceBeforeFactor,
+    priceAfterFactor: currentPrice,
   });
   
   // 14. FEATURE SCORE (Tie-breakers)
   const { score: featureBonus, count: featureCount, features } = calculateFeatureScore(busData);
   if (featureBonus > 0) {
+    priceBeforeFactor = currentPrice;
     currentPrice *= (1 + featureBonus);
+    const featureContribution = currentPrice - priceBeforeFactor;
     factors.push({
       name: 'Premium Features',
       impact: 'positive',
       weight: featureBonus,
-      description: `${featureCount} features: ${features.join(', ')} (+${(featureBonus * 100).toFixed(1)}%)`
+      description: `${featureCount} features: ${features.join(', ')} (+${(featureBonus * 100).toFixed(1)}%)`,
+      currencyContribution: featureContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
     });
   }
   
@@ -796,25 +878,36 @@ export function calculateReservePrice(
       );
       lastListingPrice = sortedHistory[0]?.listingPrice;
       
+      priceBeforeFactor = currentPrice;
+      currentPrice *= failedAuctionDiscount;
+      const auctionContribution = currentPrice - priceBeforeFactor;
+      
       factors.push({
         name: 'Auction History',
         impact: 'negative',
         weight: 0.10,
-        description: `${failedAuctions.length} failed auctions detected - 10% discount applied to ensure sale`
+        description: `${failedAuctions.length} failed auctions detected - 10% discount applied to ensure sale`,
+        currencyContribution: auctionContribution,
+        priceBeforeFactor,
+        priceAfterFactor: currentPrice,
       });
     }
   }
-  currentPrice *= failedAuctionDiscount;
   
   // 16. SELLER URGENCY
   const urgencyDiscount = 1 - (sellerPersona.urgencyScore / 100);
+  priceBeforeFactor = currentPrice;
   currentPrice *= urgencyDiscount;
+  const urgencyContribution = currentPrice - priceBeforeFactor;
   
   factors.push({
     name: 'Seller Urgency',
     impact: sellerPersona.urgencyScore <= 3 ? 'positive' : sellerPersona.urgencyScore <= 6 ? 'neutral' : 'negative',
     weight: 0.05,
-    description: `Urgency score: ${sellerPersona.urgencyScore}/10`
+    description: `Urgency score: ${sellerPersona.urgencyScore}/10`,
+    currencyContribution: urgencyContribution,
+    priceBeforeFactor,
+    priceAfterFactor: currentPrice,
   });
   
   // Cap at buyer's budget if provided
