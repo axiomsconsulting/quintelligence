@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
+import { VersionHistory } from "@/components/settings/VersionHistory";
+import { FeaturesList } from "@/components/settings/FeaturesList";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Settings() {
@@ -12,10 +14,20 @@ export default function Settings() {
     weeklyDigest: false,
     priceAlerts: true,
   });
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const handleToggle = (key: keyof typeof notifications) => {
     setNotifications(prev => ({ ...prev, [key]: !prev[key] }));
     toast.success("Settings updated");
+  };
+
+  const handleRefresh = () => {
+    setIsRefreshing(true);
+    // Simulate refresh - in production this could fetch from an API
+    setTimeout(() => {
+      setIsRefreshing(false);
+      toast.success("Version history refreshed");
+    }, 1000);
   };
 
   return (
@@ -28,11 +40,15 @@ export default function Settings() {
       </header>
 
       <Tabs defaultValue={isAdmin ? "branding" : "general"} className="space-y-6">
-        <TabsList>
+        <TabsList className="flex-wrap">
           {isAdmin && <TabsTrigger value="branding">Branding</TabsTrigger>}
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="data">Data Management</TabsTrigger>
+          <TabsTrigger value="versions" className="gap-2">
+            <History className="h-4 w-4" />
+            Versions
+          </TabsTrigger>
         </TabsList>
 
         {/* Branding Tab - Admin Only */}
@@ -191,6 +207,14 @@ export default function Settings() {
                 </p>
               </div>
             </div>
+          </div>
+        </TabsContent>
+
+        {/* Versions Tab */}
+        <TabsContent value="versions">
+          <div className="space-y-6">
+            <FeaturesList onRefresh={handleRefresh} isRefreshing={isRefreshing} />
+            <VersionHistory onRefresh={handleRefresh} isRefreshing={isRefreshing} />
           </div>
         </TabsContent>
       </Tabs>
