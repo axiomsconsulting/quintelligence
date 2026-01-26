@@ -25,7 +25,7 @@ import {
 import { toast } from "sonner";
 import { fetchRealComparables, getTrainingDataCount, calculateDataConfidence } from "@/lib/valuation-engine/comparables";
 import { AIValuationEnhancer, AIEnhancedBadge, PolarisIcon, type AIEnhancementResult } from "./AIValuationEnhancer";
-import { PriceWaterfallChart } from "./PriceWaterfallChart";
+
 import { PredictorBubbleChart } from "./PredictorBubbleChart";
 import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
 import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
@@ -429,20 +429,6 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         onReservePriceRatioChange={setReservePriceRatio}
       />
 
-      {/* Price Waterfall Chart */}
-      <PriceWaterfallChart 
-        factors={result.factors} 
-        basePrice={150000}
-        mlValuation={result.recommendedReservePrice}
-        reservePrice={adjustedReservePrice}
-        startingPrice={adjustedStartingPrice}
-        reservePriceRatio={reservePriceRatio}
-        startingPriceRatio={startingPriceRatio}
-        marketBaselineSource={{
-          description: "European coach market average based on historical auction data",
-          source: "ML Training Data (Agorastore, Fleequid 2023-2024)",
-        }}
-      />
 
       {/* Feature Influence Analysis & Predictor Bubble Chart */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
