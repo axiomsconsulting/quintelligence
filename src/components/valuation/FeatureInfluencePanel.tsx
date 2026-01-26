@@ -293,12 +293,12 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
         <div className="mt-6 pt-4 border-t border-border">
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <p className="text-xs text-muted-foreground">Reserve Price</p>
-              <p className="font-mono font-semibold text-primary">€{basePrice.toLocaleString()}</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Final calculated value</p>
+              <p className="text-xs text-muted-foreground">ML Valuation</p>
+              <p className="font-mono font-semibold text-blue-500">€{basePrice.toLocaleString()}</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">After all factors applied</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Total Adjustments</p>
+              <p className="text-xs text-muted-foreground">Net Factor Impact</p>
               <p className={`font-mono font-semibold ${
                 factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 
                   ? 'text-emerald-500' : 'text-red-500'
@@ -306,13 +306,21 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
                 {factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 ? '+' : ''}
                 €{factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0).toLocaleString()}
               </p>
-              <p className="text-[10px] text-muted-foreground mt-0.5">From all factors</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">Cumulative € adjustments</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Predictors Used</p>
               <p className="font-mono font-semibold">{factors.length}</p>
               <p className="text-[10px] text-muted-foreground mt-0.5">ML features</p>
             </div>
+          </div>
+          
+          {/* Clarification note */}
+          <div className="mt-3 p-2 rounded-lg bg-muted/30 text-center">
+            <p className="text-[10px] text-muted-foreground">
+              <span className="font-medium">Note:</span> Factors apply <span className="font-medium">multiplicatively</span> from a €150k baseline. 
+              The € values shown are each factor's contribution at its position in the calculation chain.
+            </p>
           </div>
         </div>
       </CardContent>

@@ -238,9 +238,9 @@ export function AcademicReservePricingPanel({
                         `}
                       >
                         {isCurrentlyActive && !isSelected && (
-                          <Badge className="absolute -top-2 -right-2 text-[10px]" variant="secondary">
+                          <span className="absolute -top-2 -right-2 text-[10px] px-1.5 py-0.5 rounded bg-secondary text-secondary-foreground">
                             Active
-                          </Badge>
+                          </span>
                         )}
                         <Icon className={`w-5 h-5 mb-2 ${
                           isSelected ? 'text-primary' : 'text-muted-foreground'
