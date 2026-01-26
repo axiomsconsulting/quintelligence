@@ -2,7 +2,8 @@ import { useParams, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ValuationResultView } from "@/components/valuation/ValuationResult";
-import { type ValuationResult, findComps } from "@/lib/valuation-engine";
+import { type ValuationResult } from "@/lib/valuation-engine";
+import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -82,17 +83,23 @@ export default function ValuationDetail() {
   const startingPricePercent = (outputData?.startingPricePercent as number) || 0.75;
   const recommendedStartingPrice = Math.round(predictedValue * startingPricePercent);
 
-  // Build bus data for comps
-  const busData = {
-    make: valuation.buses?.make || 'Unknown',
-    model: valuation.buses?.model || 'Unknown',
-    year: valuation.buses?.year || 2020,
-    mileage: valuation.buses?.mileage || 0,
-    conditionRating: valuation.buses?.condition_rating || 7,
-    serviceHistoryType: (valuation.buses?.service_history_type as 'full' | 'partial' | 'none') || 'partial',
-  };
+  // Fetch real comparables from database
+  const { data: comparablesData } = useQuery({
+    queryKey: ["valuation-comparables", id, valuation?.buses?.make, valuation?.buses?.model],
+    queryFn: async () => {
+      return await fetchRealComparables({
+        make: valuation?.buses?.make || 'Unknown',
+        model: valuation?.buses?.model || undefined,
+        year: valuation?.buses?.year || 2020,
+        mileage: valuation?.buses?.mileage || 0,
+        euroNorm: undefined,
+        limit: 6,
+      });
+    },
+    enabled: !!valuation,
+  });
 
-  const comparables = findComps(busData, predictedValue);
+  const comparables = comparablesData?.comparables || [];
 
   const result: ValuationResult = {
     recommendedReservePrice: predictedValue,

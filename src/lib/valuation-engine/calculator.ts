@@ -410,6 +410,10 @@ export function applyTemporalWeighting(
 /**
  * Find comparable sales for justification
  * Now includes temporal weighting for recent sales
+ * 
+ * @deprecated Use fetchRealComparables() from comparables.ts for production use.
+ * This function generates synthetic data for demonstration/fallback only.
+ * It should not be used when real database records are available.
  */
 export function findComps(busData: BusData, predictedPrice: number): ComparableSale[] {
   const sources: ComparableSale['source'][] = ['Historical Auction', 'Truckscout24 Listing', 'Agorastore', 'Mobile.de', 'AutoScout24'];

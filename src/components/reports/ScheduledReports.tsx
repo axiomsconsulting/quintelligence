@@ -60,20 +60,9 @@ export function ScheduledReports() {
     recipient_email: user?.email || '',
   });
 
-  // Mock data since we don't have a scheduled_reports table yet
-  // In production, this would query from database
-  const [mockSchedules, setMockSchedules] = useState<ScheduledReport[]>([
-    {
-      id: '1',
-      report_type: 'valuation_summary',
-      frequency: 'weekly',
-      recipient_email: user?.email || 'user@example.com',
-      is_active: true,
-      last_sent_at: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-      next_scheduled_at: addDays(new Date(), 7).toISOString(),
-      created_at: new Date().toISOString(),
-    },
-  ]);
+  // Initialize with empty array - schedules will be created by users
+  // TODO: Replace with database query when scheduled_reports table is added
+  const [mockSchedules, setMockSchedules] = useState<ScheduledReport[]>([]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);

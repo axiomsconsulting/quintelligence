@@ -306,7 +306,7 @@ export function ValuationHistory({ onLoadValuation, compact = false }: Valuation
                           className="h-7 text-xs"
                           onClick={(e) => {
                             e.stopPropagation();
-                            navigate(`/valuation/${valuation.bus_id}`);
+                            navigate(`/valuation/${valuation.id}`);
                           }}
                         >
                           <Eye className="w-3 h-3 mr-1" />
