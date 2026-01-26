@@ -84,8 +84,8 @@ export default function ValuationDetail() {
         limit: 10,
       });
 
-      // Recalculate valuation with latest market data
-      const newResult = calculateReservePrice(busData, undefined as any, undefined as any);
+      // Recalculate valuation with latest market data (pass null to skip persona adjustments)
+      const newResult = calculateReservePrice(busData, null, null);
 
       // Update the valuation log in the database
       const { error: updateError } = await supabase
@@ -286,9 +286,9 @@ export default function ValuationDetail() {
     <div className="animate-fade-in">
       <header className="page-header">
         <div className="flex items-center justify-between mb-4">
-          <Button variant="ghost" onClick={() => navigate(-1)}>
+          <Button variant="ghost" onClick={() => navigate('/dashboard')}>
             <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
+            Back to Dashboard
           </Button>
           <Button 
             variant="outline" 
