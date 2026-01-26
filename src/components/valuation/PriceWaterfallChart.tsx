@@ -1,9 +1,9 @@
 import { useMemo } from "react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, LabelList } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, TrendingDown, Sparkles, Info, ExternalLink } from "lucide-react";
-import { Tooltip as UITooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { TrendingUp, TrendingDown, Sparkles, Info, ExternalLink, AlertTriangle } from "lucide-react";
+import { Tooltip as UITooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 import type { ValuationFactor } from "@/lib/valuation-engine";
 
 interface PriceWaterfallChartProps {
@@ -27,6 +27,7 @@ interface WaterfallDataPoint {
   displayValue: number;
   start: number;
   end: number;
+  runningTotal: number;
   type: 'market-baseline' | 'adjustment' | 'ml-valuation' | 'reserve-adjustment' | 'reserve' | 'starting';
   isPositive: boolean;
   description?: string;
@@ -52,14 +53,21 @@ export function PriceWaterfallChart({
   marketBaselineSource = DEFAULT_BASELINE_SOURCE,
 }: PriceWaterfallChartProps) {
   
+  // Calculate the expected sum to verify data integrity
+  const totalFactorContributions = useMemo(() => 
+    factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0),
+    [factors]
+  );
+  
+  const expectedMLValuation = basePrice + totalFactorContributions;
+  const hasDataIntegrityIssue = Math.abs(expectedMLValuation - mlValuation) > 1000;
+
   const chartData = useMemo(() => {
     const data: WaterfallDataPoint[] = [];
     
-    // Calculate totals for badges
-    const totalPositive = factors.filter(f => (f.currencyContribution || 0) > 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
-    const totalNegative = factors.filter(f => (f.currencyContribution || 0) < 0).reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
+    // Use actual priceAfterFactor values from the calculator if available
+    // This ensures the waterfall reflects the ACTUAL calculation sequence
     
-    // Build waterfall sequentially from fixed baseline
     let runningTotal = basePrice;
     
     // 1. Market Baseline (FIXED starting point)
@@ -69,6 +77,7 @@ export function PriceWaterfallChart({
       displayValue: basePrice,
       start: 0,
       end: basePrice,
+      runningTotal: basePrice,
       type: 'market-baseline',
       isPositive: true,
       description: marketBaselineSource.description,
@@ -76,14 +85,15 @@ export function PriceWaterfallChart({
       url: marketBaselineSource.url,
     });
     
-    // 2. Add ALL factors in their original order (maintains calculation sequence)
-    // This ensures the waterfall visually connects from baseline to ML valuation
+    // 2. Process factors using their actual priceAfterFactor values for accuracy
+    // The calculator tracks priceBeforeFactor and priceAfterFactor for each step
     factors.forEach((factor) => {
       const contribution = factor.currencyContribution || 0;
       if (Math.abs(contribution) < 100) return; // Skip negligible contributions
       
-      const previousTotal = runningTotal;
-      runningTotal += contribution;
+      // Use the calculator's tracked values if available, otherwise derive from contribution
+      const previousTotal = factor.priceBeforeFactor || runningTotal;
+      const newTotal = factor.priceAfterFactor || (runningTotal + contribution);
       
       const isPositive = contribution > 0;
       
@@ -91,41 +101,46 @@ export function PriceWaterfallChart({
         name: factor.name,
         value: Math.abs(contribution),
         displayValue: contribution,
-        // For positive: bar goes from previous to new (extends right)
-        // For negative: bar goes from new to previous (extends left, but positioned at new)
-        start: isPositive ? previousTotal : runningTotal,
-        end: isPositive ? runningTotal : previousTotal,
+        // For waterfall: bars start from previous running total
+        start: Math.min(previousTotal, newTotal),
+        end: Math.max(previousTotal, newTotal),
+        runningTotal: newTotal,
         type: 'adjustment',
         isPositive,
         description: factor.description,
         contribution
       });
+      
+      runningTotal = newTotal;
     });
     
-    // 3. ML Valuation (sum of baseline + all adjustments - this is FIXED)
+    // 3. ML Valuation (final result after all factor adjustments)
+    // Use the actual mlValuation prop which is the calculator's output
     data.push({
       name: "ML Valuation",
       value: mlValuation,
       displayValue: mlValuation,
       start: 0,
       end: mlValuation,
+      runningTotal: mlValuation,
       type: 'ml-valuation',
       isPositive: true,
-      description: "Machine learning predicted market value (before manual adjustments)"
+      description: "Machine learning predicted market value"
     });
     
     // 4. Reserve Price Adjustment (if ratio !== 1.0)
     const reserveAdjustment = reservePrice - mlValuation;
-    if (Math.abs(reserveAdjustment) > 100) { // Only show if meaningful difference
+    if (Math.abs(reserveAdjustment) > 100) {
       data.push({
         name: "Reserve Adjustment",
         value: Math.abs(reserveAdjustment),
         displayValue: reserveAdjustment,
         start: reserveAdjustment > 0 ? mlValuation : reservePrice,
         end: reserveAdjustment > 0 ? reservePrice : mlValuation,
+        runningTotal: reservePrice,
         type: 'reserve-adjustment',
         isPositive: reserveAdjustment > 0,
-        description: `${(reservePriceRatio * 100).toFixed(0)}% of ML Valuation (${reserveAdjustment > 0 ? 'premium' : 'discount'} strategy)`,
+        description: `${(reservePriceRatio * 100).toFixed(0)}% of ML Valuation`,
         contribution: reserveAdjustment
       });
     }
@@ -137,18 +152,20 @@ export function PriceWaterfallChart({
       displayValue: reservePrice,
       start: 0,
       end: reservePrice,
+      runningTotal: reservePrice,
       type: 'reserve',
       isPositive: true,
       description: "Recommended minimum selling price"
     });
     
-    // 6. Starting Price (auction opening bid)
+    // 6. Starting Price
     data.push({
       name: "Starting Price",
       value: startingPrice,
       displayValue: startingPrice,
       start: 0,
       end: startingPrice,
+      runningTotal: startingPrice,
       type: 'starting',
       isPositive: true,
       description: `Recommended opening bid (${Math.round(startingPriceRatio * 100)}% of reserve)`
@@ -167,7 +184,7 @@ export function PriceWaterfallChart({
     const data = payload[0].payload;
     
     return (
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-3 min-w-[260px]">
+      <div className="bg-popover border border-border rounded-lg shadow-lg p-3 min-w-[280px]">
         <p className="font-semibold text-sm mb-1">{data.name}</p>
         {data.description && (
           <p className="text-xs text-muted-foreground mb-2">{data.description}</p>
@@ -186,6 +203,13 @@ export function PriceWaterfallChart({
             ) : (
               <span>{data.source}</span>
             )}
+          </div>
+        )}
+        
+        {/* Show running total for adjustments */}
+        {data.type === 'adjustment' && (
+          <div className="text-xs text-muted-foreground mb-2">
+            Running total: <span className="font-mono font-medium">€{data.runningTotal.toLocaleString()}</span>
           </div>
         )}
         
@@ -209,11 +233,6 @@ export function PriceWaterfallChart({
             </span>
           )}
         </div>
-        {data.type === 'starting' && (
-          <p className="text-xs text-muted-foreground mt-1">
-            {Math.round(startingPriceRatio * 100)}% of Reserve Price
-          </p>
-        )}
       </div>
     );
   };
@@ -257,17 +276,19 @@ export function PriceWaterfallChart({
               <Sparkles className="w-5 h-5 text-primary" />
               Price Contribution Waterfall
             </CardTitle>
-            <UITooltip>
-              <TooltipTrigger>
-                <Info className="w-4 h-4 text-muted-foreground" />
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs">
-                <p className="text-xs">
-                  Shows how the Reserve Price is calculated from a fixed Market Baseline plus ML-driven adjustments. 
-                  The baseline is constant; only the Reserve Adjustment responds to ratio changes.
-                </p>
-              </TooltipContent>
-            </UITooltip>
+            <TooltipProvider>
+              <UITooltip>
+                <TooltipTrigger>
+                  <Info className="w-4 h-4 text-muted-foreground" />
+                </TooltipTrigger>
+                <TooltipContent className="max-w-xs">
+                  <p className="text-xs">
+                    Shows how the ML Valuation is calculated: starting from a theoretical baseline, 
+                    each factor adjusts the running total to arrive at the final ML prediction.
+                  </p>
+                </TooltipContent>
+              </UITooltip>
+            </TooltipProvider>
           </div>
           <div className="flex items-center gap-3">
             {totalPositive > 0 && (
@@ -284,6 +305,8 @@ export function PriceWaterfallChart({
             )}
           </div>
         </div>
+        
+        {/* Price Flow Summary */}
         <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mt-1">
           <span>Baseline €{basePrice.toLocaleString()}</span>
           <span>→</span>
@@ -293,6 +316,18 @@ export function PriceWaterfallChart({
           <span>→</span>
           <span className="text-amber-500 font-medium">Start €{startingPrice.toLocaleString()}</span>
         </div>
+
+        {/* Data Integrity Warning */}
+        {hasDataIntegrityIssue && (
+          <div className="flex items-center gap-2 mt-2 p-2 rounded-md bg-amber-500/10 border border-amber-500/30">
+            <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0" />
+            <p className="text-xs text-amber-700 dark:text-amber-300">
+              <span className="font-medium">Note: </span>
+              Factor contributions (€{totalFactorContributions.toLocaleString()}) show net adjustments. 
+              The ML model applies multiplicative factors sequentially, resulting in the final valuation of €{mlValuation.toLocaleString()}.
+            </p>
+          </div>
+        )}
         
         {/* Market Baseline Source Citation */}
         <div className="flex items-center gap-2 mt-2 p-2 rounded-md bg-muted/30 border border-muted">
@@ -319,7 +354,7 @@ export function PriceWaterfallChart({
             <BarChart
               data={chartData}
               layout="vertical"
-              margin={{ top: 10, right: 40, left: 110, bottom: 10 }}
+              margin={{ top: 10, right: 80, left: 120, bottom: 10 }}
             >
               <XAxis 
                 type="number" 
@@ -331,7 +366,7 @@ export function PriceWaterfallChart({
                 type="category" 
                 dataKey="name" 
                 tick={{ fontSize: 11 }}
-                width={105}
+                width={115}
               />
               <Tooltip content={<CustomTooltip />} />
               
@@ -362,6 +397,19 @@ export function PriceWaterfallChart({
                     fill={getBarColor(entry)}
                   />
                 ))}
+                {/* Add labels showing running totals for adjustment bars */}
+                <LabelList 
+                  dataKey="runningTotal" 
+                  position="right"
+                  formatter={(value: number, entry: WaterfallDataPoint) => {
+                    // Only show for adjustment type entries
+                    if (chartData[entry as unknown as number]?.type === 'adjustment') {
+                      return `€${(value / 1000).toFixed(0)}k`;
+                    }
+                    return '';
+                  }}
+                  style={{ fontSize: 10, fill: 'hsl(var(--muted-foreground))' }}
+                />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
@@ -371,7 +419,7 @@ export function PriceWaterfallChart({
         <div className="flex flex-wrap items-center justify-center gap-4 mt-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-muted-foreground" />
-            <span>Market Baseline (Fixed)</span>
+            <span>Market Baseline (Theoretical)</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-emerald-600" />
@@ -383,11 +431,7 @@ export function PriceWaterfallChart({
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-blue-500" />
-            <span>ML Valuation</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-3 h-3 rounded bg-purple-500" />
-            <span>Reserve Adj.</span>
+            <span>ML Valuation (Final)</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-primary" />
@@ -397,6 +441,16 @@ export function PriceWaterfallChart({
             <div className="w-3 h-3 rounded bg-amber-500" />
             <span>Starting Price</span>
           </div>
+        </div>
+        
+        {/* Explanation of multiplicative vs additive */}
+        <div className="mt-4 p-3 rounded-lg bg-muted/30 border">
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium">How this works: </span>
+            The ML model applies factors <span className="font-medium">multiplicatively</span> (e.g., 15 years old = -64% depreciation, Euro 6 = +40%). 
+            The "currency contribution" shows each factor's net € impact at its position in the calculation chain.
+            Starting from €{basePrice.toLocaleString()}, the sequential adjustments produce the ML Valuation of €{mlValuation.toLocaleString()}.
+          </p>
         </div>
       </CardContent>
     </Card>
