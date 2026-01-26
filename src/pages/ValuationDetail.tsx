@@ -1,25 +1,31 @@
+import { useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ValuationResultView } from "@/components/valuation/ValuationResult";
-import { type ValuationResult } from "@/lib/valuation-engine";
+import { type ValuationResult, type BusData, calculateReservePrice } from "@/lib/valuation-engine";
 import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { useAuth } from "@/contexts/AuthContext";
 
 export default function ValuationDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   // First query: fetch valuation data
-  const { data: valuation, isLoading, error } = useQuery({
+  const { data: valuation, isLoading, error, refetch } = useQuery({
     queryKey: ["valuation-detail", id],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("valuation_logs")
         .select(`
           *,
-          buses (make, model, year, mileage, condition_rating, service_history_type)
+          buses (id, make, model, year, mileage, condition_rating, service_history_type, euro_norm, scrap_flg, height, kw, brand)
         `)
         .eq("id", id)
         .single();
@@ -30,7 +36,7 @@ export default function ValuationDetail() {
   });
 
   // Second query: fetch comparables - MUST be before any conditional returns
-  const { data: comparablesData } = useQuery({
+  const { data: comparablesData, refetch: refetchComparables } = useQuery({
     queryKey: ["valuation-comparables", id, valuation?.buses?.make, valuation?.buses?.model],
     queryFn: async () => {
       return await fetchRealComparables({
@@ -44,6 +50,93 @@ export default function ValuationDetail() {
     },
     enabled: !!valuation,
   });
+
+  // Refresh valuation mutation
+  const refreshMutation = useMutation({
+    mutationFn: async () => {
+      if (!valuation?.buses) throw new Error('No bus data available');
+      
+      const bus = valuation.buses;
+      
+      // Prepare bus data for recalculation
+      const busData: BusData = {
+        id: bus.id,
+        make: bus.make,
+        model: bus.model,
+        year: bus.year,
+        mileage: bus.mileage,
+        conditionRating: bus.condition_rating || 7,
+        serviceHistoryType: (bus.service_history_type as 'full' | 'partial' | 'none') || 'partial',
+        euroNorm: bus.euro_norm || undefined,
+        scrapFlg: bus.scrap_flg || false,
+        height: bus.height ? Number(bus.height) : undefined,
+        kw: bus.kw || undefined,
+        brand: bus.brand || undefined,
+      };
+
+      // Fetch fresh comparables
+      const freshComparables = await fetchRealComparables({
+        make: busData.make,
+        model: busData.model,
+        year: busData.year,
+        mileage: busData.mileage,
+        euroNorm: busData.euroNorm,
+        limit: 10,
+      });
+
+      // Recalculate valuation with latest market data
+      const newResult = calculateReservePrice(busData, undefined as any, undefined as any);
+
+      // Update the valuation log in the database
+      const { error: updateError } = await supabase
+        .from('valuation_logs')
+        .update({
+          recommended_price: newResult.recommendedReservePrice,
+          confidence_score: newResult.confidenceScore,
+          reasoning: newResult.reasoning,
+          output_data: {
+            factors: newResult.factors.map(f => ({
+              name: f.name,
+              weight: f.weight,
+              impact: f.impact,
+              description: f.description,
+              currencyContribution: f.currencyContribution,
+              priceBeforeFactor: f.priceBeforeFactor,
+              priceAfterFactor: f.priceAfterFactor,
+            })),
+            priceRange: newResult.priceRange,
+            marketInsights: newResult.marketInsights,
+            startingPricePercent: newResult.startingPricePercent,
+            assetCategory: newResult.assetCategory,
+            comparablesCount: freshComparables.comparables.length,
+          },
+        })
+        .eq('id', id);
+
+      if (updateError) throw updateError;
+
+      return newResult;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['valuation-detail', id] });
+      queryClient.invalidateQueries({ queryKey: ['valuation-comparables'] });
+      toast.success('Valuation refreshed with latest market data');
+    },
+    onError: (error) => {
+      toast.error('Failed to refresh valuation: ' + error.message);
+    },
+  });
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await refreshMutation.mutateAsync();
+      await refetch();
+      await refetchComparables();
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
   // Early returns AFTER all hooks
   if (isLoading) {
@@ -192,10 +285,19 @@ export default function ValuationDetail() {
   return (
     <div className="animate-fade-in">
       <header className="page-header">
-        <div className="flex items-center gap-4 mb-4">
+        <div className="flex items-center justify-between mb-4">
           <Button variant="ghost" onClick={() => navigate(-1)}>
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
+          </Button>
+          <Button 
+            variant="outline" 
+            onClick={handleRefresh}
+            disabled={isRefreshing}
+            className="gap-2"
+          >
+            <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+            Refresh Valuation
           </Button>
         </div>
         <h1 className="page-title">

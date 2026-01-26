@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -29,12 +29,13 @@ import {
 
 interface ScheduledReport {
   id: string;
-  report_type: 'valuation_summary' | 'analytics_overview' | 'ml_performance';
+  report_name: string;
+  report_type: string;
   frequency: 'daily' | 'weekly' | 'monthly';
-  recipient_email: string;
+  recipients: string[];
   is_active: boolean;
   last_sent_at: string | null;
-  next_scheduled_at: string;
+  next_run_at: string | null;
   created_at: string;
 }
 
@@ -55,86 +56,155 @@ export function ScheduledReports() {
   const queryClient = useQueryClient();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [newSchedule, setNewSchedule] = useState({
-    report_type: 'valuation_summary' as const,
+    report_type: 'valuation_summary',
     frequency: 'weekly' as const,
     recipient_email: user?.email || '',
   });
 
-  // Initialize with empty array - schedules will be created by users
-  // TODO: Replace with database query when scheduled_reports table is added
-  const [mockSchedules, setMockSchedules] = useState<ScheduledReport[]>([]);
+  // Fetch scheduled reports from database
+  const { data: schedules = [], isLoading } = useQuery({
+    queryKey: ['scheduled-reports'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('scheduled_reports')
+        .select('*')
+        .order('created_at', { ascending: false });
+      
+      if (error) throw error;
+      return data as ScheduledReport[];
+    },
+  });
 
-  const [isSaving, setIsSaving] = useState(false);
-  const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [sendingTestId, setSendingTestId] = useState<string | null>(null);
 
-  const handleCreateSchedule = async () => {
-    setIsSaving(true);
-    
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    const newId = Date.now().toString();
-    const freq: string = newSchedule.frequency;
-    const nextDate = freq === 'daily' 
-      ? addDays(new Date(), 1)
-      : freq === 'weekly'
-      ? addDays(new Date(), 7)
-      : addDays(new Date(), 30);
+  // Create schedule mutation
+  const createMutation = useMutation({
+    mutationFn: async (schedule: { report_type: string; frequency: string; recipient_email: string }) => {
+      const nextDate = schedule.frequency === 'daily' 
+        ? addDays(new Date(), 1)
+        : schedule.frequency === 'weekly'
+        ? addDays(new Date(), 7)
+        : addDays(new Date(), 30);
 
-    setMockSchedules(prev => [...prev, {
-      id: newId,
-      report_type: newSchedule.report_type,
-      frequency: newSchedule.frequency,
-      recipient_email: newSchedule.recipient_email,
-      is_active: true,
-      last_sent_at: null,
-      next_scheduled_at: nextDate.toISOString(),
-      created_at: new Date().toISOString(),
-    }]);
-    
-    setIsSaving(false);
-    setIsDialogOpen(false);
-    toast.success('Report schedule created');
+      const reportType = REPORT_TYPES.find(r => r.value === schedule.report_type);
+
+      const { data, error } = await supabase
+        .from('scheduled_reports')
+        .insert({
+          user_id: user?.id,
+          report_name: reportType?.label || 'Report',
+          report_type: schedule.report_type,
+          frequency: schedule.frequency,
+          recipients: [schedule.recipient_email],
+          is_active: true,
+          next_run_at: nextDate.toISOString(),
+        })
+        .select()
+        .single();
+      
+      if (error) throw error;
+      return data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['scheduled-reports'] });
+      setIsDialogOpen(false);
+      toast.success('Report schedule created');
+    },
+    onError: (error) => {
+      toast.error('Failed to create schedule: ' + error.message);
+    },
+  });
+
+  // Toggle active mutation
+  const toggleMutation = useMutation({
+    mutationFn: async ({ id, isActive }: { id: string; isActive: boolean }) => {
+      const { error } = await supabase
+        .from('scheduled_reports')
+        .update({ is_active: isActive })
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['scheduled-reports'] });
+      toast.success(variables.isActive ? 'Schedule activated' : 'Schedule paused');
+    },
+    onError: (error) => {
+      toast.error('Failed to update schedule: ' + error.message);
+    },
+  });
+
+  // Delete mutation
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      const { error } = await supabase
+        .from('scheduled_reports')
+        .delete()
+        .eq('id', id);
+      
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['scheduled-reports'] });
+      toast.success('Schedule deleted');
+    },
+    onError: (error) => {
+      toast.error('Failed to delete schedule: ' + error.message);
+    },
+  });
+
+  const handleCreateSchedule = () => {
+    createMutation.mutate(newSchedule);
   };
 
-  const handleToggleActive = async (id: string, isActive: boolean) => {
-    setTogglingId(id);
-    await new Promise(resolve => setTimeout(resolve, 500));
-    
-    setMockSchedules(prev => prev.map(s => 
-      s.id === id ? { ...s, is_active: isActive } : s
-    ));
-    
-    setTogglingId(null);
-    toast.success(isActive ? 'Schedule activated' : 'Schedule paused');
+  const handleToggleActive = (id: string, isActive: boolean) => {
+    toggleMutation.mutate({ id, isActive });
   };
 
-  const handleDelete = async (id: string) => {
-    setDeletingId(id);
-    await new Promise(resolve => setTimeout(resolve, 500));
-    
-    setMockSchedules(prev => prev.filter(s => s.id !== id));
-    
-    setDeletingId(null);
-    toast.success('Schedule deleted');
+  const handleDelete = (id: string) => {
+    deleteMutation.mutate(id);
   };
 
   const handleSendTest = async (schedule: ScheduledReport) => {
     setSendingTestId(schedule.id);
     
-    // Simulate sending test email
+    // Simulate sending test email (in production, this would call an edge function)
     await new Promise(resolve => setTimeout(resolve, 2000));
     
     setSendingTestId(null);
-    toast.success(`Test report sent to ${schedule.recipient_email}`);
+    toast.success(`Test report sent to ${schedule.recipients[0]}`);
   };
 
   const getReportIcon = (type: string) => {
     const reportType = REPORT_TYPES.find(r => r.value === type);
     return reportType?.icon || FileText;
   };
+
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <Skeleton className="h-6 w-48 mb-2" />
+            <Skeleton className="h-4 w-64" />
+          </div>
+          <Skeleton className="h-10 w-32" />
+        </div>
+        <div className="grid gap-4 md:grid-cols-2">
+          {[1, 2].map((i) => (
+            <Card key={i}>
+              <CardHeader>
+                <Skeleton className="h-12 w-full" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-24 w-full" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -166,7 +236,7 @@ export function ScheduledReports() {
                 <Label>Report Type</Label>
                 <Select 
                   value={newSchedule.report_type} 
-                  onValueChange={(v) => setNewSchedule(prev => ({ ...prev, report_type: v as any }))}
+                  onValueChange={(v) => setNewSchedule(prev => ({ ...prev, report_type: v }))}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -224,8 +294,8 @@ export function ScheduledReports() {
               <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
                 Cancel
               </Button>
-              <Button onClick={handleCreateSchedule} disabled={isSaving || !newSchedule.recipient_email}>
-                {isSaving ? (
+              <Button onClick={handleCreateSchedule} disabled={createMutation.isPending || !newSchedule.recipient_email}>
+                {createMutation.isPending ? (
                   <Loader2 className="w-4 h-4 animate-spin mr-2" />
                 ) : (
                   <Clock className="w-4 h-4 mr-2" />
@@ -238,7 +308,7 @@ export function ScheduledReports() {
       </div>
 
       {/* Scheduled reports list */}
-      {mockSchedules.length === 0 ? (
+      {schedules.length === 0 ? (
         <Card className="p-12 text-center">
           <Mail className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
           <h3 className="text-lg font-medium">No scheduled reports</h3>
@@ -252,7 +322,7 @@ export function ScheduledReports() {
         </Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {mockSchedules.map((schedule) => {
+          {schedules.map((schedule) => {
             const ReportIcon = getReportIcon(schedule.report_type);
             const reportType = REPORT_TYPES.find(r => r.value === schedule.report_type);
             
@@ -265,14 +335,14 @@ export function ScheduledReports() {
                         <ReportIcon className="w-5 h-5 text-primary" />
                       </div>
                       <div>
-                        <CardTitle className="text-base">{reportType?.label}</CardTitle>
+                        <CardTitle className="text-base">{reportType?.label || schedule.report_name}</CardTitle>
                         <CardDescription className="capitalize">{schedule.frequency}</CardDescription>
                       </div>
                     </div>
                     <Switch
                       checked={schedule.is_active}
                       onCheckedChange={(checked) => handleToggleActive(schedule.id, checked)}
-                      disabled={togglingId === schedule.id}
+                      disabled={toggleMutation.isPending}
                     />
                   </div>
                 </CardHeader>
@@ -280,12 +350,14 @@ export function ScheduledReports() {
                   <div className="space-y-2 text-sm">
                     <div className="flex items-center gap-2 text-muted-foreground">
                       <Mail className="w-4 h-4" />
-                      <span>{schedule.recipient_email}</span>
+                      <span>{schedule.recipients[0]}</span>
                     </div>
-                    <div className="flex items-center gap-2 text-muted-foreground">
-                      <Calendar className="w-4 h-4" />
-                      <span>Next: {format(new Date(schedule.next_scheduled_at), 'PPp')}</span>
-                    </div>
+                    {schedule.next_run_at && (
+                      <div className="flex items-center gap-2 text-muted-foreground">
+                        <Calendar className="w-4 h-4" />
+                        <span>Next: {format(new Date(schedule.next_run_at), 'PPp')}</span>
+                      </div>
+                    )}
                     {schedule.last_sent_at && (
                       <div className="flex items-center gap-2 text-muted-foreground">
                         <CheckCircle className="w-4 h-4 text-green-500" />
@@ -313,10 +385,10 @@ export function ScheduledReports() {
                       variant="outline" 
                       size="sm"
                       onClick={() => handleDelete(schedule.id)}
-                      disabled={deletingId === schedule.id}
+                      disabled={deleteMutation.isPending}
                       className="text-destructive hover:text-destructive"
                     >
-                      {deletingId === schedule.id ? (
+                      {deleteMutation.isPending ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : (
                         <Trash2 className="w-4 h-4" />
