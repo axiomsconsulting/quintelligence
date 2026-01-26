@@ -1,16 +1,24 @@
 import { useMemo } from "react";
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine, LabelList } from "recharts";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell, ReferenceLine } from "recharts";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { TrendingUp, TrendingDown, Sparkles, Info } from "lucide-react";
+import { TrendingUp, TrendingDown, Sparkles, Info, ExternalLink } from "lucide-react";
 import { Tooltip as UITooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { ValuationFactor } from "@/lib/valuation-engine";
 
 interface PriceWaterfallChartProps {
   factors: ValuationFactor[];
-  basePrice: number;
-  finalPrice: number;
-  startingPriceRatio?: number; // e.g., 0.75 means Starting Price = 75% of Reserve
+  basePrice: number; // Fixed ML baseline (€150,000)
+  mlValuation: number; // Result after all factor adjustments (constant)
+  reservePrice: number; // After reserve ratio applied
+  startingPrice: number; // After starting ratio applied
+  reservePriceRatio: number; // e.g., 1.0 = 100%
+  startingPriceRatio: number; // e.g., 0.75 = 75%
+  marketBaselineSource?: {
+    description: string;
+    source: string;
+    url?: string;
+  };
 }
 
 interface WaterfallDataPoint {
@@ -19,26 +27,33 @@ interface WaterfallDataPoint {
   displayValue: number;
   start: number;
   end: number;
-  type: 'market-baseline' | 'adjustment' | 'reserve' | 'starting';
+  type: 'market-baseline' | 'adjustment' | 'ml-valuation' | 'reserve-adjustment' | 'reserve' | 'starting';
   isPositive: boolean;
   description?: string;
   contribution?: number;
+  source?: string;
+  url?: string;
 }
+
+// Default market baseline source when AI hasn't provided one
+const DEFAULT_BASELINE_SOURCE = {
+  description: "European coach market average for comparable vehicle class",
+  source: "ML Model Training Data (2023-2024 Auction Records)",
+};
 
 export function PriceWaterfallChart({ 
   factors, 
-  basePrice, 
-  finalPrice,
-  startingPriceRatio = 0.75 
+  basePrice,
+  mlValuation,
+  reservePrice,
+  startingPrice,
+  reservePriceRatio,
+  startingPriceRatio,
+  marketBaselineSource = DEFAULT_BASELINE_SOURCE,
 }: PriceWaterfallChartProps) {
-  
-  const startingPrice = Math.round(finalPrice * startingPriceRatio);
   
   const chartData = useMemo(() => {
     const data: WaterfallDataPoint[] = [];
-    
-    // Calculate net adjustment from base to final
-    const netAdjustment = finalPrice - basePrice;
     
     // Group factors by impact direction for cleaner visualization
     const positiveFactors = factors.filter(f => (f.currencyContribution || 0) > 0);
@@ -47,25 +62,24 @@ export function PriceWaterfallChart({
     const totalPositive = positiveFactors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
     const totalNegative = Math.abs(negativeFactors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0));
     
-    // Build waterfall from 0 up to Reserve Price
+    // Build waterfall from fixed baseline
     let runningTotal = 0;
     
-    // 1. Market Baseline (the portion of final price that comes from base factors)
-    // This is conceptually: finalPrice minus all explicit adjustments we show
-    const explicitAdjustments = factors.reduce((sum, f) => sum + Math.abs(f.currencyContribution || 0), 0);
-    const implicitBaseline = Math.max(0, finalPrice - totalPositive + totalNegative);
-    
+    // 1. Market Baseline (FIXED - does not change with ratios)
+    // This is the base price that all adjustments apply to
     data.push({
       name: "Market Baseline",
-      value: implicitBaseline,
-      displayValue: implicitBaseline,
+      value: basePrice,
+      displayValue: basePrice,
       start: 0,
-      end: implicitBaseline,
+      end: basePrice,
       type: 'market-baseline',
       isPositive: true,
-      description: "Base market value for this vehicle class"
+      description: marketBaselineSource.description,
+      source: marketBaselineSource.source,
+      url: marketBaselineSource.url,
     });
-    runningTotal = implicitBaseline;
+    runningTotal = basePrice;
     
     // 2. Add positive adjustments (value-adding factors)
     positiveFactors.forEach((factor) => {
@@ -109,19 +123,47 @@ export function PriceWaterfallChart({
       });
     });
     
-    // 4. Reserve Price (final total bar)
+    // 4. ML Valuation (sum of baseline + all adjustments - this is FIXED)
+    data.push({
+      name: "ML Valuation",
+      value: mlValuation,
+      displayValue: mlValuation,
+      start: 0,
+      end: mlValuation,
+      type: 'ml-valuation',
+      isPositive: true,
+      description: "Machine learning predicted market value (before manual adjustments)"
+    });
+    
+    // 5. Reserve Price Adjustment (if ratio !== 1.0)
+    const reserveAdjustment = reservePrice - mlValuation;
+    if (Math.abs(reserveAdjustment) > 100) { // Only show if meaningful difference
+      data.push({
+        name: "Reserve Adjustment",
+        value: Math.abs(reserveAdjustment),
+        displayValue: reserveAdjustment,
+        start: reserveAdjustment > 0 ? mlValuation : reservePrice,
+        end: reserveAdjustment > 0 ? reservePrice : mlValuation,
+        type: 'reserve-adjustment',
+        isPositive: reserveAdjustment > 0,
+        description: `${(reservePriceRatio * 100).toFixed(0)}% of ML Valuation (${reserveAdjustment > 0 ? 'premium' : 'discount'} strategy)`,
+        contribution: reserveAdjustment
+      });
+    }
+    
+    // 6. Reserve Price (final total bar)
     data.push({
       name: "Reserve Price",
-      value: finalPrice,
-      displayValue: finalPrice,
+      value: reservePrice,
+      displayValue: reservePrice,
       start: 0,
-      end: finalPrice,
+      end: reservePrice,
       type: 'reserve',
       isPositive: true,
       description: "Recommended minimum selling price"
     });
     
-    // 5. Starting Price (auction opening bid)
+    // 7. Starting Price (auction opening bid)
     data.push({
       name: "Starting Price",
       value: startingPrice,
@@ -134,7 +176,7 @@ export function PriceWaterfallChart({
     });
     
     return data;
-  }, [factors, basePrice, finalPrice, startingPrice, startingPriceRatio]);
+  }, [factors, basePrice, mlValuation, reservePrice, startingPrice, reservePriceRatio, startingPriceRatio, marketBaselineSource]);
 
   const CustomTooltip = ({ active, payload }: { active?: boolean; payload?: { payload: WaterfallDataPoint }[] }) => {
     if (!active || !payload?.[0]) return null;
@@ -142,19 +184,41 @@ export function PriceWaterfallChart({
     const data = payload[0].payload;
     
     return (
-      <div className="bg-popover border border-border rounded-lg shadow-lg p-3 min-w-[220px]">
+      <div className="bg-popover border border-border rounded-lg shadow-lg p-3 min-w-[260px]">
         <p className="font-semibold text-sm mb-1">{data.name}</p>
         {data.description && (
           <p className="text-xs text-muted-foreground mb-2">{data.description}</p>
         )}
+        
+        {/* Show source for market baseline */}
+        {data.type === 'market-baseline' && data.source && (
+          <div className="flex items-center gap-1 text-xs text-primary mb-2">
+            <Sparkles className="w-3 h-3" />
+            <span className="font-medium">Source:</span>
+            {data.url ? (
+              <a href={data.url} target="_blank" rel="noopener noreferrer" className="underline flex items-center gap-1">
+                {data.source}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            ) : (
+              <span>{data.source}</span>
+            )}
+          </div>
+        )}
+        
         <div className="flex items-center gap-2">
-          {data.type === 'reserve' || data.type === 'starting' || data.type === 'market-baseline' ? (
+          {data.type === 'reserve' || data.type === 'starting' || data.type === 'market-baseline' || data.type === 'ml-valuation' ? (
             <span className={`font-mono font-bold ${
               data.type === 'reserve' ? 'text-primary' : 
               data.type === 'starting' ? 'text-amber-500' : 
+              data.type === 'ml-valuation' ? 'text-blue-500' :
               'text-slate-500'
             }`}>
               €{data.displayValue.toLocaleString()}
+            </span>
+          ) : data.type === 'reserve-adjustment' ? (
+            <span className={`font-mono font-bold ${data.isPositive ? 'text-purple-500' : 'text-orange-500'}`}>
+              {data.isPositive ? '+' : ''}€{data.displayValue.toLocaleString()}
             </span>
           ) : (
             <span className={`font-mono font-bold ${data.isPositive ? 'text-emerald-500' : 'text-red-500'}`}>
@@ -185,8 +249,14 @@ export function PriceWaterfallChart({
     switch (entry.type) {
       case 'market-baseline':
         return 'hsl(var(--muted-foreground))';
+      case 'ml-valuation':
+        return 'hsl(210 100% 50%)'; // blue-500
       case 'reserve':
         return 'hsl(var(--primary))';
+      case 'reserve-adjustment':
+        return entry.isPositive 
+          ? 'hsl(270 70% 50%)' // purple for premium
+          : 'hsl(25 95% 53%)'; // orange for discount
       case 'starting':
         return 'hsl(45 93% 47%)'; // amber-500
       case 'adjustment':
@@ -213,8 +283,8 @@ export function PriceWaterfallChart({
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">
                 <p className="text-xs">
-                  Shows how the Reserve Price is built up from a market baseline plus value adjustments. 
-                  Starting Price is the recommended opening bid for auctions.
+                  Shows how the Reserve Price is calculated from a fixed Market Baseline plus ML-driven adjustments. 
+                  The baseline is constant; only the Reserve Adjustment responds to ratio changes.
                 </p>
               </TooltipContent>
             </UITooltip>
@@ -234,17 +304,42 @@ export function PriceWaterfallChart({
             )}
           </div>
         </div>
-        <p className="text-sm text-muted-foreground">
-          Reserve €{finalPrice.toLocaleString()} • Starting €{startingPrice.toLocaleString()} ({Math.round(startingPriceRatio * 100)}%)
-        </p>
+        <div className="flex flex-wrap items-center gap-4 text-sm text-muted-foreground mt-1">
+          <span>Baseline €{basePrice.toLocaleString()}</span>
+          <span>→</span>
+          <span className="text-blue-500 font-medium">ML €{mlValuation.toLocaleString()}</span>
+          <span>→</span>
+          <span className="text-primary font-medium">Reserve €{reservePrice.toLocaleString()}</span>
+          <span>→</span>
+          <span className="text-amber-500 font-medium">Start €{startingPrice.toLocaleString()}</span>
+        </div>
+        
+        {/* Market Baseline Source Citation */}
+        <div className="flex items-center gap-2 mt-2 p-2 rounded-md bg-muted/30 border border-muted">
+          <Sparkles className="w-4 h-4 text-primary flex-shrink-0" />
+          <div className="text-xs">
+            <span className="font-medium">Market Baseline Source: </span>
+            <span className="text-muted-foreground">{marketBaselineSource.source}</span>
+            {marketBaselineSource.url && (
+              <a 
+                href={marketBaselineSource.url} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="ml-1 text-primary underline inline-flex items-center gap-0.5"
+              >
+                View <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
+          </div>
+        </div>
       </CardHeader>
       <CardContent>
-        <div className="h-[380px] w-full">
+        <div className="h-[420px] w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart
               data={chartData}
               layout="vertical"
-              margin={{ top: 10, right: 40, left: 90, bottom: 10 }}
+              margin={{ top: 10, right: 40, left: 110, bottom: 10 }}
             >
               <XAxis 
                 type="number" 
@@ -256,13 +351,21 @@ export function PriceWaterfallChart({
                 type="category" 
                 dataKey="name" 
                 tick={{ fontSize: 11 }}
-                width={85}
+                width={105}
               />
               <Tooltip content={<CustomTooltip />} />
               
+              {/* Reference line at ML Valuation */}
+              <ReferenceLine 
+                x={mlValuation} 
+                stroke="hsl(210 100% 50%)" 
+                strokeDasharray="3 3" 
+                strokeOpacity={0.5}
+              />
+              
               {/* Reference line at Reserve Price */}
               <ReferenceLine 
-                x={finalPrice} 
+                x={reservePrice} 
                 stroke="hsl(var(--primary))" 
                 strokeDasharray="3 3" 
                 strokeOpacity={0.5}
@@ -288,7 +391,7 @@ export function PriceWaterfallChart({
         <div className="flex flex-wrap items-center justify-center gap-4 mt-4 text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-muted-foreground" />
-            <span>Market Baseline</span>
+            <span>Market Baseline (Fixed)</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-emerald-600" />
@@ -297,6 +400,14 @@ export function PriceWaterfallChart({
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-red-600" />
             <span>Value Reduced</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded bg-blue-500" />
+            <span>ML Valuation</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="w-3 h-3 rounded bg-purple-500" />
+            <span>Reserve Adj.</span>
           </div>
           <div className="flex items-center gap-2">
             <div className="w-3 h-3 rounded bg-primary" />

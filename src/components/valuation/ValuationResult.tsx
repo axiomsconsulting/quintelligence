@@ -422,9 +422,16 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
       {/* Price Waterfall Chart */}
       <PriceWaterfallChart 
         factors={result.factors} 
-        basePrice={150000} 
-        finalPrice={adjustedReservePrice}
+        basePrice={150000}
+        mlValuation={result.recommendedReservePrice}
+        reservePrice={adjustedReservePrice}
+        startingPrice={adjustedStartingPrice}
+        reservePriceRatio={reservePriceRatio}
         startingPriceRatio={startingPriceRatio}
+        marketBaselineSource={{
+          description: "European coach market average based on historical auction data",
+          source: "ML Training Data (Agorastore, Fleequid 2023-2024)",
+        }}
       />
 
       {/* Feature Influence Analysis & Predictor Bubble Chart */}
