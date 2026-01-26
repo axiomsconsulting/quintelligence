@@ -118,6 +118,8 @@ const FEATURES: Feature[] = [
     subFeatures: [
       'Branding customization',
       'Theme management',
+      'Layout toggle (sidebar/top nav)',
+      'Mobile responsive design',
       'User management (admin)',
       'Role-based access control',
       'Audit logging',

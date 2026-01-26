@@ -28,6 +28,20 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.5.0',
+    date: '2026-01-26',
+    type: 'minor',
+    title: 'Responsive Layout System',
+    changes: [
+      'Added layout toggle: sidebar vs top navigation',
+      'Mobile burger menu with slide-out drawer',
+      'Automatic mobile detection for optimal UX',
+      'Layout preference persisted to localStorage',
+      'Settings → General now includes layout selector',
+      'All pages optimized for mobile viewports'
+    ]
+  },
+  {
     version: '2.4.0',
     date: '2026-01-26',
     type: 'minor',
@@ -241,7 +255,7 @@ interface VersionHistoryProps {
 }
 
 export function VersionHistory({ onRefresh, isRefreshing }: VersionHistoryProps) {
-  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.3.0', '2.2.0', '2.1.0']));
+  const [expandedVersions, setExpandedVersions] = useState<Set<string>>(new Set(['2.5.0', '2.4.0', '2.3.0']));
 
   const toggleVersion = (version: string) => {
     setExpandedVersions(prev => {
