@@ -228,7 +228,7 @@ export default function ComparablesDatabase() {
 
       // Transform to training data format
       const trainingRecords = eligibleComparables.map(comp => ({
-        data_type: 'comparable_sale',
+        data_type: 'comparable',
         make: comp.make,
         model: comp.model,
         year: comp.year,
