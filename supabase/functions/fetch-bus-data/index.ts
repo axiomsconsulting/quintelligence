@@ -6,6 +6,22 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+type ExtractionSource = 'regex' | 'ai' | 'manual';
+
+interface ExtractionSources {
+  make?: ExtractionSource;
+  model?: ExtractionSource;
+  year?: ExtractionSource;
+  mileage?: ExtractionSource;
+  price?: ExtractionSource;
+  vin?: ExtractionSource;
+  euro_norm?: ExtractionSource;
+  kw?: ExtractionSource;
+  height?: ExtractionSource;
+  condition_rating?: ExtractionSource;
+  service_history_type?: ExtractionSource;
+}
+
 interface ScrapedBusData {
   make: string | null;
   model: string | null;
@@ -18,6 +34,7 @@ interface ScrapedBusData {
   condition_rating: number | null;
   source_url: string;
   source: string;
+  extraction_sources?: ExtractionSources;
 }
 
 function extractNumber(text: string | null | undefined): number | null {
@@ -573,7 +590,7 @@ function parseAutolineMarkdown(markdown: string, url: string): ScrapedBusData {
   return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'autoline' };
 }
 
-function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & { euro_norm: string | null; kw: number | null; height: number | null } {
+function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & { euro_norm: string | null; kw: number | null; height: number | null; extraction_sources: ExtractionSources } {
   console.log('Parsing Fleequid markdown content...');
   
   let make: string | null = null;
@@ -588,14 +605,21 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
   let euro_norm: string | null = null;
   let kw: number | null = null;
   let height: number | null = null;
+  const extraction_sources: ExtractionSources = {};
 
   // UI text patterns to filter out from model names
   const uiTextPatterns = /\b(share|reference|bookmark|save|print|contact|request|info|details|specifications|description|overview|gallery|photos|images|bid|buy|auction|lot)\b/i;
 
   // Extract make from URL - Fleequid URLs contain make in path: /neoplan-skyliner-...
   const urlData = extractMakeModelFromUrl(url);
-  make = urlData.make;
-  model = urlData.model;
+  if (urlData.make) {
+    make = urlData.make;
+    extraction_sources.make = 'regex';
+  }
+  if (urlData.model) {
+    model = urlData.model;
+    extraction_sources.model = 'regex';
+  }
 
   // Title is typically in H1 format on Fleequid: "# NEOPLAN Skyliner"
   const titleMatch = markdown.match(/^#\s+([A-Z][A-Za-z0-9\s-]+?)(?:\s*\n|$)/m);
@@ -609,6 +633,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
     for (const knownMake of knownMakes) {
       if (title.toUpperCase().includes(knownMake)) {
         make = knownMake.replace('-', ' ');
+        extraction_sources.make = 'regex';
         const makeIdx = title.toUpperCase().indexOf(knownMake);
         const afterMake = title.substring(makeIdx + knownMake.length).trim();
         if (afterMake) {
@@ -618,6 +643,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
             .slice(0, 2);
           if (modelWords.length > 0) {
             model = modelWords.join(' ');
+            extraction_sources.model = 'regex';
           }
         }
         break;
@@ -637,6 +663,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
       const parsed = parseInt(match[1]);
       if (parsed >= 1990 && parsed <= 2030) {
         year = parsed;
+        extraction_sources.year = 'regex';
         break;
       }
     }
@@ -655,6 +682,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
       const parsed = parseInt(cleaned);
       if (parsed > 1000 && parsed < 3000000) {
         mileage = parsed;
+        extraction_sources.mileage = 'regex';
         break;
       }
     }
@@ -674,6 +702,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
       const parsed = parseFloat(cleaned);
       if (parsed > 1000 && parsed < 2000000) {
         price = parsed;
+        extraction_sources.price = 'regex';
         break;
       }
     }
@@ -690,6 +719,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
     const match = markdown.match(pattern);
     if (match && match[1]) {
       euro_norm = match[1].replace(/\s+/g, ' ').trim();
+      extraction_sources.euro_norm = 'regex';
       break;
     }
   }
@@ -706,6 +736,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
       const kwValue = parseInt(match[1]);
       if (kwValue > 50 && kwValue < 1000) {
         kw = kwValue;
+        extraction_sources.kw = 'regex';
         break;
       }
     }
@@ -723,6 +754,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
       const parsed = parseFloat(match[1].replace(',', '.'));
       if (parsed > 2 && parsed < 5) {
         height = parsed;
+        extraction_sources.height = 'regex';
         break;
       }
     }
@@ -745,6 +777,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
       // Validate it has both letters and numbers (proper VIN format)
       if (/[A-Z]/.test(potentialVin) && /[0-9]/.test(potentialVin)) {
         vin = potentialVin;
+        extraction_sources.vin = 'regex';
         break;
       }
     }
@@ -753,19 +786,25 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
   // Condition assessment - Fleequid auctions often have condition info
   if (/excellent|neuwertig|ottimo|very\s*good|sehr\s*gut|perfect/i.test(markdown)) {
     condition_rating = 9;
+    extraction_sources.condition_rating = 'regex';
   } else if (/good\s*condition|gut|buono|satisfactory/i.test(markdown)) {
     condition_rating = 7;
+    extraction_sources.condition_rating = 'regex';
   } else if (/fair|befriedigend|discreto|average|used/i.test(markdown)) {
     condition_rating = 5;
+    extraction_sources.condition_rating = 'regex';
   } else if (/poor|damaged|beschädigt|danneggiato|needs\s*repair/i.test(markdown)) {
     condition_rating = 3;
+    extraction_sources.condition_rating = 'regex';
   }
 
   // Service history inference
   if (/full\s*service|complete\s*service|scheckheft|documented|certified|manutenzione\s*completa/i.test(markdown)) {
     service_history_type = 'full';
+    extraction_sources.service_history_type = 'regex';
   } else if (/service|maintenance|wartung|manutenzione/i.test(markdown)) {
     service_history_type = 'partial';
+    extraction_sources.service_history_type = 'regex';
   }
 
   console.log('Fleequid regex extracted:', { make, model, year, mileage, price, kw, euro_norm, height, vin, condition_rating });
@@ -785,6 +824,7 @@ function parseFleequidMarkdown(markdown: string, url: string): ScrapedBusData & 
     euro_norm,
     kw,
     height,
+    extraction_sources,
   };
 }
 
@@ -876,39 +916,50 @@ async function enhanceWithAI(markdown: string, regexData: ScrapedBusData & { eur
 
       // Merge AI data with regex data (regex takes priority for already-extracted fields)
       const enhanced = { ...regexData };
+      const extractionSources: ExtractionSources = { ...regexData.extraction_sources };
       
       if (!enhanced.vin && aiData.vin && /^[A-HJ-NPR-Z0-9]{17}$/i.test(aiData.vin)) {
         enhanced.vin = aiData.vin.toUpperCase();
+        extractionSources.vin = 'ai';
       }
       if (!enhanced.make && aiData.make) {
         enhanced.make = aiData.make;
+        extractionSources.make = 'ai';
       }
       if (!enhanced.model && aiData.model) {
         // Filter out UI text from AI response too
         const uiTextPatterns = /\b(share|reference|bookmark|save|print|contact|request)\b/i;
         if (!uiTextPatterns.test(aiData.model)) {
           enhanced.model = aiData.model;
+          extractionSources.model = 'ai';
         }
       }
       if (!enhanced.year && aiData.year && aiData.year >= 1990 && aiData.year <= 2030) {
         enhanced.year = aiData.year;
+        extractionSources.year = 'ai';
       }
       if (!enhanced.mileage && aiData.mileage && aiData.mileage > 1000) {
         enhanced.mileage = aiData.mileage;
+        extractionSources.mileage = 'ai';
       }
       if (!enhanced.price && aiData.price && aiData.price > 1000) {
         enhanced.price = aiData.price;
+        extractionSources.price = 'ai';
       }
       if (!enhanced.euro_norm && aiData.euro_norm) {
         enhanced.euro_norm = aiData.euro_norm;
+        extractionSources.euro_norm = 'ai';
       }
       if (!enhanced.kw && aiData.kw && aiData.kw > 50) {
         enhanced.kw = aiData.kw;
+        extractionSources.kw = 'ai';
       }
       if (!enhanced.height && aiData.height && aiData.height > 2) {
         enhanced.height = aiData.height;
+        extractionSources.height = 'ai';
       }
 
+      enhanced.extraction_sources = extractionSources;
       console.log('Enhanced result:', enhanced);
       return enhanced;
     }
