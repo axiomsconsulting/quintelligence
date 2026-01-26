@@ -3,9 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { ValuationResultView } from "@/components/valuation/ValuationResult";
 import { type ValuationResult, findComps } from "@/lib/valuation-engine";
-import { ArrowLeft, Loader2, LineChart } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from "@/components/ui/tooltip";
 
 export default function ValuationDetail() {
   const { id } = useParams<{ id: string }>();
@@ -129,9 +128,14 @@ export default function ValuationDetail() {
     assetCategory: (outputData?.assetCategory as 'active' | 'scrap') || 'active',
   };
 
-  const handleQuickScenario = () => {
-    // Navigate to scenario analysis with bus ID as query param
-    navigate(`/scenario-analysis?busId=${valuation.bus_id}`);
+  // Build extended busData for the valuation view
+  const extendedBusData = {
+    make: valuation.buses?.make || 'Unknown',
+    model: valuation.buses?.model || 'Unknown',
+    year: valuation.buses?.year || 2020,
+    mileage: valuation.buses?.mileage || 0,
+    conditionRating: valuation.buses?.condition_rating || 7,
+    serviceHistoryType: (valuation.buses?.service_history_type as 'full' | 'partial' | 'none') || 'partial',
   };
 
   return (
@@ -142,21 +146,6 @@ export default function ValuationDetail() {
             <ArrowLeft className="w-4 h-4 mr-2" />
             Back
           </Button>
-          {valuation.bus_id && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant="outline" onClick={handleQuickScenario} className="gap-2">
-                    <LineChart className="w-4 h-4" />
-                    Quick Scenario
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>
-                  <p>Open this bus in Scenario Analysis for what-if exploration</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
         </div>
         <h1 className="page-title">
           {valuation.buses?.year} {valuation.buses?.make} {valuation.buses?.model}
@@ -171,7 +160,7 @@ export default function ValuationDetail() {
       </header>
 
       <div id="valuation-report">
-        <ValuationResultView result={result} onReset={() => navigate('/valuation')} />
+        <ValuationResultView result={result} onReset={() => navigate('/valuation')} busData={extendedBusData} />
       </div>
     </div>
   );

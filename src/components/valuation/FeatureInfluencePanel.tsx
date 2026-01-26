@@ -1,0 +1,318 @@
+import { useMemo, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { 
+  TrendingUp, 
+  TrendingDown, 
+  Minus, 
+  Layers, 
+  Zap, 
+  Settings2, 
+  Shield, 
+  Star,
+  ChevronDown,
+  ChevronRight
+} from "lucide-react";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import type { ValuationFactor } from "@/lib/valuation-engine";
+
+type InfluenceLevel = 'definite' | 'partial' | 'none';
+type FeatureCategory = 'core' | 'technical' | 'condition' | 'convenience' | 'market';
+
+interface FeatureGroup {
+  id: FeatureCategory;
+  label: string;
+  icon: React.ReactNode;
+  factors: ValuationFactor[];
+}
+
+const CATEGORY_CONFIG: Record<FeatureCategory, { label: string; icon: React.ReactNode; keywords: string[] }> = {
+  core: {
+    label: 'Core Attributes',
+    icon: <Zap className="w-4 h-4" />,
+    keywords: ['age', 'euro', 'brand', 'mileage', 'year']
+  },
+  technical: {
+    label: 'Technical Specifications',
+    icon: <Settings2 className="w-4 h-4" />,
+    keywords: ['engine', 'gearbox', 'fuel', 'deck', 'axle', 'height', 'power']
+  },
+  condition: {
+    label: 'Condition & History',
+    icon: <Shield className="w-4 h-4" />,
+    keywords: ['condition', 'service', 'history', 'auction']
+  },
+  convenience: {
+    label: 'Convenience Features',
+    icon: <Star className="w-4 h-4" />,
+    keywords: ['feature', 'wifi', 'toilet', 'cctv', 'monitor', 'leather', 'premium']
+  },
+  market: {
+    label: 'Market Context',
+    icon: <Layers className="w-4 h-4" />,
+    keywords: ['urgency', 'seller', 'buyer', 'market', 'scrap']
+  }
+};
+
+function categorizeFactors(factors: ValuationFactor[]): FeatureGroup[] {
+  const groups: FeatureGroup[] = Object.entries(CATEGORY_CONFIG).map(([id, config]) => ({
+    id: id as FeatureCategory,
+    label: config.label,
+    icon: config.icon,
+    factors: []
+  }));
+
+  factors.forEach(factor => {
+    const lowerName = factor.name.toLowerCase();
+    let assigned = false;
+    
+    for (const [id, config] of Object.entries(CATEGORY_CONFIG)) {
+      if (config.keywords.some(kw => lowerName.includes(kw))) {
+        const group = groups.find(g => g.id === id);
+        if (group) {
+          group.factors.push(factor);
+          assigned = true;
+          break;
+        }
+      }
+    }
+    
+    // Default to market context if not matched
+    if (!assigned) {
+      const marketGroup = groups.find(g => g.id === 'market');
+      if (marketGroup) {
+        marketGroup.factors.push(factor);
+      }
+    }
+  });
+
+  return groups.filter(g => g.factors.length > 0);
+}
+
+function getInfluenceLevel(contribution: number): InfluenceLevel {
+  const abs = Math.abs(contribution);
+  if (abs >= 5000) return 'definite';
+  if (abs >= 1000) return 'partial';
+  return 'none';
+}
+
+interface FeatureInfluencePanelProps {
+  factors: ValuationFactor[];
+  basePrice: number;
+}
+
+export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePanelProps) {
+  const [expandedGroups, setExpandedGroups] = useState<Set<FeatureCategory>>(new Set(['core']));
+
+  const toggleGroup = (id: FeatureCategory) => {
+    setExpandedGroups(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const groups = useMemo(() => categorizeFactors(factors), [factors]);
+
+  const factorsByInfluence = useMemo(() => {
+    const definite = factors.filter(f => getInfluenceLevel(f.currencyContribution || 0) === 'definite');
+    const partial = factors.filter(f => getInfluenceLevel(f.currencyContribution || 0) === 'partial');
+    const none = factors.filter(f => getInfluenceLevel(f.currencyContribution || 0) === 'none');
+    return { definite, partial, none };
+  }, [factors]);
+
+  const renderFactorItem = (factor: ValuationFactor, showCategory = false) => {
+    const contribution = factor.currencyContribution || 0;
+    const influence = getInfluenceLevel(contribution);
+    
+    return (
+      <div 
+        key={factor.name}
+        className="flex items-center justify-between p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors"
+      >
+        <div className="flex items-center gap-3 flex-1 min-w-0">
+          {factor.impact === 'positive' ? (
+            <TrendingUp className="w-4 h-4 text-emerald-500 flex-shrink-0" />
+          ) : factor.impact === 'negative' ? (
+            <TrendingDown className="w-4 h-4 text-red-500 flex-shrink-0" />
+          ) : (
+            <Minus className="w-4 h-4 text-muted-foreground flex-shrink-0" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="font-medium text-sm truncate">{factor.name}</p>
+            <p className="text-xs text-muted-foreground truncate">{factor.description}</p>
+          </div>
+        </div>
+        
+        <div className="flex items-center gap-3 flex-shrink-0">
+          {/* Currency contribution */}
+          <span className={`text-sm font-mono font-medium whitespace-nowrap ${
+            contribution > 0 ? 'text-emerald-500' : 
+            contribution < 0 ? 'text-red-500' : 'text-muted-foreground'
+          }`}>
+            {contribution > 0 ? '+' : ''}€{contribution.toLocaleString()}
+          </span>
+          
+          {/* Weight percentage */}
+          <span className="text-xs font-mono text-muted-foreground w-12 text-right">
+            {(factor.weight * 100).toFixed(0)}%
+          </span>
+          
+          {/* Influence badge */}
+          <Badge 
+            variant="outline" 
+            className={`text-[10px] h-5 ${
+              influence === 'definite' ? 'border-emerald-500/50 text-emerald-600' :
+              influence === 'partial' ? 'border-amber-500/50 text-amber-600' :
+              'border-muted-foreground/30 text-muted-foreground'
+            }`}
+          >
+            {influence === 'definite' ? 'HIGH' : influence === 'partial' ? 'MED' : 'LOW'}
+          </Badge>
+        </div>
+      </div>
+    );
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-4">
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <Layers className="w-5 h-5 text-primary" />
+          Feature Influence Analysis
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Tabs defaultValue="by-influence" className="w-full">
+          <TabsList className="grid w-full grid-cols-2 mb-4">
+            <TabsTrigger value="by-influence">By Influence Level</TabsTrigger>
+            <TabsTrigger value="by-category">By Category</TabsTrigger>
+          </TabsList>
+          
+          {/* By Influence Level */}
+          <TabsContent value="by-influence" className="space-y-4">
+            {/* Definite Influence */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Badge className="bg-emerald-500 hover:bg-emerald-600">Definite Influence</Badge>
+                <span className="text-xs text-muted-foreground">€5,000+ impact</span>
+              </div>
+              <div className="space-y-2">
+                {factorsByInfluence.definite.length > 0 ? (
+                  factorsByInfluence.definite.map(f => renderFactorItem(f))
+                ) : (
+                  <p className="text-sm text-muted-foreground p-3 bg-muted/20 rounded-lg">
+                    No factors with definite influence
+                  </p>
+                )}
+              </div>
+            </div>
+            
+            {/* Partial Influence */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="secondary" className="bg-amber-500/20 text-amber-700 hover:bg-amber-500/30">
+                  Partial Influence
+                </Badge>
+                <span className="text-xs text-muted-foreground">€1,000-5,000 impact</span>
+              </div>
+              <div className="space-y-2">
+                {factorsByInfluence.partial.length > 0 ? (
+                  factorsByInfluence.partial.map(f => renderFactorItem(f))
+                ) : (
+                  <p className="text-sm text-muted-foreground p-3 bg-muted/20 rounded-lg">
+                    No factors with partial influence
+                  </p>
+                )}
+              </div>
+            </div>
+            
+            {/* Minimal Influence */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-2">
+                <Badge variant="outline">Minimal Influence</Badge>
+                <span className="text-xs text-muted-foreground">&lt;€1,000 impact</span>
+              </div>
+              <div className="space-y-2">
+                {factorsByInfluence.none.length > 0 ? (
+                  factorsByInfluence.none.map(f => renderFactorItem(f))
+                ) : (
+                  <p className="text-sm text-muted-foreground p-3 bg-muted/20 rounded-lg">
+                    No factors with minimal influence
+                  </p>
+                )}
+              </div>
+            </div>
+          </TabsContent>
+          
+          {/* By Category */}
+          <TabsContent value="by-category" className="space-y-2">
+            {groups.map(group => {
+              const isExpanded = expandedGroups.has(group.id);
+              const totalContribution = group.factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0);
+              
+              return (
+                <Collapsible key={group.id} open={isExpanded} onOpenChange={() => toggleGroup(group.id)}>
+                  <CollapsibleTrigger className="w-full">
+                    <div className="flex items-center justify-between p-3 rounded-lg bg-muted/30 hover:bg-muted/50 transition-colors">
+                      <div className="flex items-center gap-3">
+                        {isExpanded ? (
+                          <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                        ) : (
+                          <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                        )}
+                        <div className="text-primary">{group.icon}</div>
+                        <span className="font-medium text-sm">{group.label}</span>
+                        <Badge variant="outline" className="text-xs">
+                          {group.factors.length}
+                        </Badge>
+                      </div>
+                      <span className={`font-mono text-sm font-medium ${
+                        totalContribution > 0 ? 'text-emerald-500' :
+                        totalContribution < 0 ? 'text-red-500' : 'text-muted-foreground'
+                      }`}>
+                        {totalContribution > 0 ? '+' : ''}€{totalContribution.toLocaleString()}
+                      </span>
+                    </div>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pl-8 pr-2 py-2 space-y-2">
+                    {group.factors.map(f => renderFactorItem(f))}
+                  </CollapsibleContent>
+                </Collapsible>
+              );
+            })}
+          </TabsContent>
+        </Tabs>
+        
+        {/* Summary */}
+        <div className="mt-6 pt-4 border-t border-border">
+          <div className="grid grid-cols-3 gap-4 text-center">
+            <div>
+              <p className="text-xs text-muted-foreground">Base Price</p>
+              <p className="font-mono font-semibold">€{basePrice.toLocaleString()}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Total Adjustments</p>
+              <p className={`font-mono font-semibold ${
+                factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 
+                  ? 'text-emerald-500' : 'text-red-500'
+              }`}>
+                {factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 ? '+' : ''}
+                €{factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0).toLocaleString()}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Predictors Used</p>
+              <p className="font-mono font-semibold">{factors.length}</p>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
