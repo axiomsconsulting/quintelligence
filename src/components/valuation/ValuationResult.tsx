@@ -28,7 +28,7 @@ import { AIValuationEnhancer, AIEnhancedBadge, PolarisIcon, type AIEnhancementRe
 
 import { PredictorBubbleChart } from "./PredictorBubbleChart";
 import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
-import { InlineWhatIfPanel } from "./InlineWhatIfPanel";
+
 import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
 import { MarketPositionChart } from "./MarketPositionChart";
 import { PriceAdjustmentControls } from "./PriceAdjustmentControls";
@@ -390,25 +390,6 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         </div>
       </div>
 
-      {/* What-If Scenario Panel */}
-      {busData && (
-        <InlineWhatIfPanel 
-          busData={{
-            make: busData.make,
-            model: busData.model,
-            year: busData.year,
-            mileage: busData.mileage,
-            serviceHistoryType: busData.serviceHistoryType || 'partial',
-            conditionRating: busData.conditionRating || 7,
-            euroNorm: busData.euroNorm,
-            height: busData.height,
-            kw: busData.kw,
-            scrapFlg: busData.scrapFlg,
-            brand: busData.brand,
-          }}
-          baseResult={result}
-        />
-      )}
 
       {/* Academic Reserve Pricing Panel - Based on Han et al. 2021 */}
       <AcademicReservePricingPanel
