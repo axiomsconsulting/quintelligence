@@ -1,70 +1,207 @@
 
-# Plan: Simplify Dashboard Stat Card Drill-Down
+# Enhanced Asset Inventory Filters
 
 ## Summary
-The stat cards (Total Fleet, Pending Valuation, Valued, Sold) currently open a redundant popup dialog when clicked. This is unnecessary because the Asset Inventory table on the same page already supports the same filtering. The plan is to make clicking stat cards filter the in-page table directly and scroll to it, removing the redundant dialog.
+Add an extended set of filters to the Dashboard's Asset Inventory section, allowing users to filter by Make, Model, Year range, Mileage range, Euro Norm, and Condition Rating in addition to the existing Status filter.
 
-## Changes Required
+## Current State
+- Dashboard has basic filtering: text search and status dropdown
+- `EnhancedBusSelector.tsx` already implements a pattern with collapsible filter panel, dynamic filter options derived from data, and range inputs
 
-### 1. Update Dashboard Component (`src/pages/Dashboard.tsx`)
+## Proposed Changes
 
-**Remove unused state and dialog:**
-- Remove `showAssetList` state variable (line 51)
-- Remove `drillDownTitle` state variable (line 52)
-- Remove the entire Dialog component (lines 457-555)
-- Remove Dialog import from `@/components/ui/dialog`
+### 1. Add New Filter State Variables
+Add state for each new filter dimension:
+- `makeFilter` - dropdown with unique makes
+- `modelFilter` - dropdown filtered by selected make
+- `yearRange` - min/max inputs
+- `mileageRange` - min/max inputs
+- `euroFilter` - dropdown with unique Euro norms
+- `conditionRange` - min/max slider or inputs
 
-**Modify handleDrillDown function:**
-- Remove `setShowAssetList(true)` call
-- Add smooth scroll to Asset Inventory section using a ref
+### 2. Create Collapsible Filter Panel
+Add a toggleable "Advanced Filters" panel below the search bar:
+- Grid layout (responsive: 2 cols on mobile, 4-6 cols on desktop)
+- Each filter has a label and appropriate input control
+- Visual indicator showing number of active filters
 
-**Add Asset Inventory section ref:**
-- Create a `useRef` for the Asset Inventory section
-- Attach ref to the Asset Inventory container div
-- Scroll into view when stat card is clicked
+### 3. Dynamic Filter Options
+Derive unique values from loaded data:
+- Unique makes from `buses.map(b => b.make)`
+- Unique models filtered by selected make
+- Unique Euro norms from `buses.map(b => b.euro_norm)`
+- Year/mileage bounds calculated from data
 
-**Update "View all" buttons:**
-- In "Recently Added" section (line 370): Change from opening dialog to scrolling to Asset Inventory
-- In "Recent Valuations" section (line 416): Change from opening dialog to scrolling to Asset Inventory  
-
-**Remove "View all X assets" button:**
-- Remove the button at line 352-357 that opens the dialog (no longer needed since table scrolls into view)
-
-**Update stat card hover text:**
-- Change "Click to view assets" to "Click to filter" (line 191-193)
-
-### 2. Code Changes Summary
-
+### 4. Enhanced Filter Logic
+Update `filteredBuses` to check all filter dimensions:
 ```text
-Lines to modify:
-- Line 1-44: Remove Dialog imports
-- Line 51-52: Remove showAssetList, drillDownTitle states  
-- Line 102-106: Modify handleDrillDown to scroll instead of open dialog
-- Line 191-193: Update hover text
-- Line 352-358: Remove "View all" button that opens dialog
-- Line 367-374: Update "View all" in Recently Added
-- Line 413-420: Update "View all" in Recent Valuations
-- Lines 457-555: Delete entire Dialog component
+- Make: exact match
+- Model: exact match (dependent on make selection)
+- Year: within min-max range
+- Mileage: within min-max range
+- Euro Norm: exact match
+- Condition: within min-max range
+- Status: existing logic
+- Search: existing logic
 ```
 
-### 3. Version History Update
+### 5. Active Filter Count Badge
+Show a badge on the filter toggle button indicating how many filters are active.
 
-Add new version entry **v2.6.1** (Patch):
-- Title: "Dashboard UX Simplification"
+### 6. Clear All Filters
+Update the "Clear filters" button to reset all filter states.
+
+---
+
+## Technical Implementation
+
+### File: `src/pages/Dashboard.tsx`
+
+**New Imports:**
+- Add `Collapsible`, `CollapsibleTrigger`, `CollapsibleContent` from `@/components/ui/collapsible`
+- Add `Label` from `@/components/ui/label`
+- Add `Slider` from `@/components/ui/slider` (for condition rating)
+- Add `SlidersHorizontal` icon from lucide-react
+
+**New State Variables:**
+```typescript
+const [makeFilter, setMakeFilter] = useState<string>('all');
+const [modelFilter, setModelFilter] = useState<string>('all');
+const [yearRange, setYearRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+const [mileageRange, setMileageRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+const [euroFilter, setEuroFilter] = useState<string>('all');
+const [conditionRange, setConditionRange] = useState<{ min: number; max: number }>({ min: 0, max: 10 });
+const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+```
+
+**Derived Filter Options (useMemo):**
+```typescript
+const uniqueMakes = useMemo(() => 
+  [...new Set(buses?.map(b => b.make).filter(Boolean))].sort(), 
+  [buses]
+);
+
+const uniqueModels = useMemo(() => 
+  [...new Set(buses?.filter(b => makeFilter === 'all' || b.make === makeFilter)
+    .map(b => b.model).filter(Boolean))].sort(), 
+  [buses, makeFilter]
+);
+
+const uniqueEuroNorms = useMemo(() => 
+  [...new Set(buses?.map(b => b.euro_norm).filter(Boolean))].sort(), 
+  [buses]
+);
+
+const dataBounds = useMemo(() => ({
+  yearMin: Math.min(...(buses?.map(b => b.year) || [2000])),
+  yearMax: Math.max(...(buses?.map(b => b.year) || [new Date().getFullYear()])),
+  mileageMin: Math.min(...(buses?.map(b => b.mileage) || [0])),
+  mileageMax: Math.max(...(buses?.map(b => b.mileage) || [500000])),
+}), [buses]);
+```
+
+**Updated Filter Logic:**
+```typescript
+const filteredBuses = buses?.filter(bus => {
+  // Existing status filter
+  if (statusFilter !== 'all' && bus.status !== statusFilter) return false;
+  
+  // Existing search filter
+  if (searchQuery && !`${bus.make} ${bus.model} ${bus.year} ${bus.vin}`.toLowerCase()
+    .includes(searchQuery.toLowerCase())) return false;
+  
+  // Make filter
+  if (makeFilter !== 'all' && bus.make !== makeFilter) return false;
+  
+  // Model filter
+  if (modelFilter !== 'all' && bus.model !== modelFilter) return false;
+  
+  // Year range
+  if (yearRange.min && bus.year < parseInt(yearRange.min)) return false;
+  if (yearRange.max && bus.year > parseInt(yearRange.max)) return false;
+  
+  // Mileage range
+  if (mileageRange.min && bus.mileage < parseInt(mileageRange.min)) return false;
+  if (mileageRange.max && bus.mileage > parseInt(mileageRange.max)) return false;
+  
+  // Euro norm filter
+  if (euroFilter !== 'all' && bus.euro_norm !== euroFilter) return false;
+  
+  // Condition range
+  if (bus.condition_rating) {
+    if (bus.condition_rating < conditionRange.min) return false;
+    if (bus.condition_rating > conditionRange.max) return false;
+  }
+  
+  return true;
+}) || [];
+```
+
+**Active Filter Count:**
+```typescript
+const activeFilterCount = useMemo(() => {
+  let count = 0;
+  if (statusFilter !== 'all') count++;
+  if (makeFilter !== 'all') count++;
+  if (modelFilter !== 'all') count++;
+  if (euroFilter !== 'all') count++;
+  if (yearRange.min || yearRange.max) count++;
+  if (mileageRange.min || mileageRange.max) count++;
+  if (conditionRange.min > 0 || conditionRange.max < 10) count++;
+  return count;
+}, [statusFilter, makeFilter, modelFilter, euroFilter, yearRange, mileageRange, conditionRange]);
+```
+
+**Clear All Filters Function:**
+```typescript
+const clearAllFilters = () => {
+  setStatusFilter('all');
+  setSearchQuery('');
+  setMakeFilter('all');
+  setModelFilter('all');
+  setYearRange({ min: '', max: '' });
+  setMileageRange({ min: '', max: '' });
+  setEuroFilter('all');
+  setConditionRange({ min: 0, max: 10 });
+};
+```
+
+**UI Structure for Filter Panel:**
+```text
+[Search Input] [Status Dropdown] [Advanced Filters Button (with badge)]
+
+[Collapsible Advanced Filters Panel]
+  ┌─────────────────────────────────────────────────────────────────────┐
+  │  Make          │  Model         │  Euro Norm     │  Condition      │
+  │  [Dropdown]    │  [Dropdown]    │  [Dropdown]    │  [Slider 0-10]  │
+  ├─────────────────────────────────────────────────────────────────────┤
+  │  Year From     │  Year To       │  Mileage Min   │  Mileage Max    │
+  │  [Number]      │  [Number]      │  [Number]      │  [Number]       │
+  └─────────────────────────────────────────────────────────────────────┘
+  
+  [X Clear All Filters]                    Showing X of Y assets
+```
+
+---
+
+## Mobile Responsiveness
+- Filter panel uses `grid-cols-2` on mobile, `md:grid-cols-4` on larger screens
+- Inputs stack appropriately with consistent spacing
+- Filter button shows badge count on all screen sizes
+
+---
+
+## Version Update
+Update `VersionHistory.tsx` to add **v2.6.2** entry:
+- Title: "Enhanced Asset Inventory Filters"
 - Changes:
-  - Stat cards now filter Asset Inventory directly
-  - Removed redundant popup dialog
-  - Added smooth scroll to filtered results
-  - Streamlined drill-down interaction
+  - Added Make, Model, Year, Mileage, Euro Norm, and Condition filters
+  - Collapsible advanced filter panel
+  - Active filter count badge
+  - Dynamic filter options derived from data
 
-## Expected Behavior After Changes
-
-1. User clicks "Pending Valuation" stat card
-2. Page smoothly scrolls to Asset Inventory section
-3. Status filter automatically set to "pending"
-4. Table shows only pending assets
-5. No popup dialog appears
+---
 
 ## Files to Modify
-1. `src/pages/Dashboard.tsx` - Main changes
-2. `src/components/settings/VersionHistory.tsx` - Add v2.6.1 entry
+1. `src/pages/Dashboard.tsx` - Add extended filter UI and logic
+2. `src/components/settings/VersionHistory.tsx` - Add v2.6.2 entry
