@@ -28,6 +28,20 @@ interface VersionEntry {
 // Version history derived from conversation/development history
 const VERSION_HISTORY: VersionEntry[] = [
   {
+    version: '2.4.0',
+    date: '2026-01-26',
+    type: 'minor',
+    title: 'Navigation Consolidation',
+    changes: [
+      'Merged Reason Codes + API Docs → Documentation section',
+      'Merged ML Dashboard + Model Training + Import → Model Hub',
+      'Moved User Management under Settings as a tab',
+      'Removed redundant Bulk Upload (use Import Data instead)',
+      'Cleaner sidebar with grouped navigation',
+      'Added separators between nav sections'
+    ]
+  },
+  {
     version: '2.3.0',
     date: '2026-01-26',
     type: 'minor',

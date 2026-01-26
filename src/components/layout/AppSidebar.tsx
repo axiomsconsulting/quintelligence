@@ -1,18 +1,15 @@
 import { NavLink, useLocation } from "react-router-dom";
 import { 
   LayoutDashboard, 
-  Upload, 
   Settings, 
   ChevronLeft,
   ChevronRight,
   Bus,
   Brain,
-  Users,
   ListPlus,
-  BarChart3,
-  Code,
-  BookOpen,
-  Database
+  Database,
+  FileText,
+  Layers
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
@@ -26,19 +23,28 @@ interface NavItem {
   url: string;
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
+  separator?: boolean;
 }
 
+// Reorganized navigation:
+// - Dashboard, Valuation, Comparables (Core)
+// - Documentation (Reason Codes + API merged conceptually, but separate links in docs section)
+// - Model Hub (Training + Analytics + Import merged for admins)
+// - Settings (includes User Management as tab)
 const navItems: NavItem[] = [
+  // Core Features
   { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
   { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
   { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
-  { titleKey: "nav.import", fallback: "Import Data", url: "/import", icon: Upload },
-  { titleKey: "nav.reasonCodes", fallback: "Reason Codes", url: "/reason-codes", icon: BookOpen },
-  { titleKey: "nav.api", fallback: "API Docs", url: "/api-docs", icon: Code },
-  { titleKey: "nav.training", fallback: "Model Training", url: "/model-training", icon: Brain, adminOnly: true },
-  { titleKey: "nav.ml", fallback: "ML Dashboard", url: "/ml-dashboard", icon: BarChart3, adminOnly: true },
-  { titleKey: "nav.users", fallback: "User Management", url: "/user-management", icon: Users, adminOnly: true },
-  { titleKey: "nav.settings", fallback: "Settings", url: "/settings", icon: Settings },
+  
+  // Documentation
+  { titleKey: "nav.docs", fallback: "Documentation", url: "/documentation", icon: FileText, separator: true },
+  
+  // Model Hub (Admin)
+  { titleKey: "nav.model", fallback: "Model Hub", url: "/model-hub", icon: Brain, adminOnly: true, separator: true },
+  
+  // Settings
+  { titleKey: "nav.settings", fallback: "Settings", url: "/settings", icon: Settings, separator: true },
 ];
 
 interface AppSidebarProps {
@@ -91,24 +97,30 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
 
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        {visibleNavItems.map((item) => {
-          const isActive = location.pathname === item.url;
+        {visibleNavItems.map((item, index) => {
+          const isActive = location.pathname === item.url || 
+            (item.url === '/documentation' && (location.pathname === '/reason-codes' || location.pathname === '/api-docs')) ||
+            (item.url === '/model-hub' && (location.pathname === '/model-training' || location.pathname === '/ml-dashboard' || location.pathname === '/import'));
           return (
-            <NavLink
-              key={item.fallback}
-              to={item.url}
-              className={cn(
-                "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150",
-                "text-[hsl(var(--sidebar-foreground))]/70 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
-                isActive && "bg-[hsl(var(--sidebar-primary))]/10 text-[hsl(var(--sidebar-primary))] font-medium"
+            <div key={item.fallback}>
+              {item.separator && index > 0 && !collapsed && (
+                <div className="h-px bg-[hsl(var(--sidebar-border))] my-2" />
               )}
-              title={collapsed ? t(item.titleKey, item.fallback) : undefined}
-            >
-              <item.icon className="w-5 h-5 flex-shrink-0" />
-              {!collapsed && (
-                <span className="animate-fade-in truncate">{t(item.titleKey, item.fallback)}</span>
-              )}
-            </NavLink>
+              <NavLink
+                to={item.url}
+                className={cn(
+                  "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150",
+                  "text-[hsl(var(--sidebar-foreground))]/70 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
+                  isActive && "bg-[hsl(var(--sidebar-primary))]/10 text-[hsl(var(--sidebar-primary))] font-medium"
+                )}
+                title={collapsed ? t(item.titleKey, item.fallback) : undefined}
+              >
+                <item.icon className="w-5 h-5 flex-shrink-0" />
+                {!collapsed && (
+                  <span className="animate-fade-in truncate">{t(item.titleKey, item.fallback)}</span>
+                )}
+              </NavLink>
+            </div>
           );
         })}
       </nav>

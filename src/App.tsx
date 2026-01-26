@@ -9,18 +9,13 @@ import { TranslationProvider } from "@/contexts/TranslationContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
-// ScenarioAnalysis removed - functionality integrated into InlineWhatIfPanel
 import BulkUpload from "./pages/BulkUpload";
 import ListMyBus from "./pages/ListMyBus";
 import Settings from "./pages/Settings";
 import ProfileSettings from "./pages/ProfileSettings";
 import ValuationDetail from "./pages/ValuationDetail";
-import ModelTraining from "./pages/ModelTraining";
-import MLDashboard from "./pages/MLDashboard";
-import UserManagement from "./pages/UserManagement";
-import UnifiedImport from "./pages/UnifiedImport";
-import ReasonCodesWiki from "./pages/ReasonCodesWiki";
-import ApiDocumentation from "./pages/ApiDocumentation";
+import Documentation from "./pages/Documentation";
+import ModelHub from "./pages/ModelHub";
 import ComparablesDatabase from "./pages/ComparablesDatabase";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
@@ -47,24 +42,30 @@ function App() {
                     <Route path="/" element={<Dashboard />} />
                     <Route path="/valuation" element={<ListMyBus />} />
                     <Route path="/list-my-bus" element={<Navigate to="/valuation" replace />} />
-                    {/* Scenario Analysis removed - use What-If panel in Valuation */}
                     <Route path="/comparables" element={<ComparablesDatabase />} />
                     <Route path="/valuation/:id" element={<ValuationDetail />} />
                     <Route path="/bulk-upload" element={<BulkUpload />} />
-                    <Route path="/import" element={<UnifiedImport />} />
-                    <Route path="/reason-codes" element={<ReasonCodesWiki />} />
-                    <Route path="/api-docs" element={<ApiDocumentation />} />
+                    
+                    {/* Documentation - consolidated */}
+                    <Route path="/documentation" element={<Documentation />} />
+                    <Route path="/reason-codes" element={<Documentation />} />
+                    <Route path="/api-docs" element={<Documentation />} />
+                    
                     <Route path="/settings" element={<Settings />} />
                     <Route path="/profile" element={<ProfileSettings />} />
+                    
+                    {/* Legacy redirect - User Management is now in Settings */}
+                    <Route path="/user-management" element={<Navigate to="/settings" replace />} />
                   </Route>
                 </Route>
                 
-                {/* Admin-only routes */}
+                {/* Admin-only routes - Model Hub consolidated */}
                 <Route element={<ProtectedRoute requireAdmin />}>
                   <Route element={<MainLayout />}>
-                    <Route path="/model-training" element={<ModelTraining />} />
-                    <Route path="/ml-dashboard" element={<MLDashboard />} />
-                    <Route path="/user-management" element={<UserManagement />} />
+                    <Route path="/model-hub" element={<ModelHub />} />
+                    <Route path="/model-training" element={<ModelHub />} />
+                    <Route path="/ml-dashboard" element={<ModelHub />} />
+                    <Route path="/import" element={<ModelHub />} />
                   </Route>
                 </Route>
                 

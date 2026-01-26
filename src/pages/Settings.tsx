@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
 import { VersionHistory } from "@/components/settings/VersionHistory";
 import { FeaturesList } from "@/components/settings/FeaturesList";
+import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function Settings() {
@@ -45,6 +46,12 @@ export default function Settings() {
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="notifications">Notifications</TabsTrigger>
           <TabsTrigger value="data">Data Management</TabsTrigger>
+          {isAdmin && (
+            <TabsTrigger value="users" className="gap-2">
+              <Users className="h-4 w-4" />
+              Users
+            </TabsTrigger>
+          )}
           <TabsTrigger value="versions" className="gap-2">
             <History className="h-4 w-4" />
             Versions
@@ -209,6 +216,13 @@ export default function Settings() {
             </div>
           </div>
         </TabsContent>
+
+        {/* Users Tab - Admin Only */}
+        {isAdmin && (
+          <TabsContent value="users">
+            <UserManagementPanel />
+          </TabsContent>
+        )}
 
         {/* Versions Tab */}
         <TabsContent value="versions">
