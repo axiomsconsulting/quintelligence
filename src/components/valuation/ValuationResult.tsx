@@ -224,8 +224,8 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
       </div>
 
-      {/* Header Stats Row - Three Price Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      {/* Header Stats Row - Four Price Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Original MSRP / Baseline Card */}
         <div className="bg-gradient-to-br from-blue-500/5 to-blue-500/10 rounded-2xl border border-blue-500/20 p-6">
           <div className="flex items-center gap-3 mb-3">
@@ -234,12 +234,12 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                Original MSRP (Baseline)
+                Original MSRP
               </p>
-              <p className="text-xs text-muted-foreground">New vehicle list price</p>
+              <p className="text-xs text-muted-foreground">New list price</p>
             </div>
           </div>
-          <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-blue-600 dark:text-blue-400">
+          <p className="text-2xl lg:text-3xl font-bold font-mono tracking-tight text-blue-600 dark:text-blue-400">
             €{(result.baselineInfo?.originalPrice || DEFAULT_BASELINE_PRICE).toLocaleString()}
           </p>
           <div className="flex items-center gap-2 mt-3">
@@ -247,33 +247,12 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
               variant={result.baselineInfo?.source === 'database' ? 'default' : result.baselineInfo?.source === 'ai' ? 'secondary' : 'outline'} 
               className="text-xs"
             >
-              {result.baselineInfo?.source === 'database' ? 'Database' : result.baselineInfo?.source === 'ai' ? 'AI Estimate' : 'Fallback'}
+              {result.baselineInfo?.source === 'database' ? 'DB' : result.baselineInfo?.source === 'ai' ? 'AI' : 'Est'}
             </Badge>
             <span className="text-xs text-muted-foreground">
-              {((result.baselineInfo?.confidence || 0.5) * 100).toFixed(0)}% confidence
+              {((result.baselineInfo?.confidence || 0.5) * 100).toFixed(0)}%
             </span>
           </div>
-        </div>
-
-        {/* Reserve Price Card */}
-        <div className="bg-card rounded-2xl border border-border p-6">
-          <div className="flex items-center gap-3 mb-3">
-            <div className="p-2 rounded-lg bg-primary/10">
-              <Lock className="w-5 h-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-sm font-medium text-muted-foreground">
-                Recommended Reserve
-              </p>
-              <p className="text-xs text-muted-foreground">Hidden minimum</p>
-            </div>
-          </div>
-          <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-foreground">
-            €{adjustedReservePrice.toLocaleString()}
-          </p>
-          <p className="text-xs text-muted-foreground mt-3">
-            Range: €{result.priceRange.low.toLocaleString()} – €{result.priceRange.high.toLocaleString()}
-          </p>
         </div>
 
         {/* Starting Price Card */}
@@ -286,14 +265,56 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
               <p className="text-sm font-medium text-muted-foreground">
                 Starting Price
               </p>
-              <p className="text-xs text-muted-foreground">Public opening bid</p>
+              <p className="text-xs text-muted-foreground">Opening bid</p>
             </div>
           </div>
-          <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-amber-600 dark:text-amber-400">
+          <p className="text-2xl lg:text-3xl font-bold font-mono tracking-tight text-amber-600 dark:text-amber-400">
             €{adjustedStartingPrice.toLocaleString()}
           </p>
           <p className="text-xs text-muted-foreground mt-3">
-            {(startingPriceRatio * 100).toFixed(0)}% of reserve price
+            {(startingPriceRatio * 100).toFixed(0)}% of reserve
+          </p>
+        </div>
+
+        {/* Reserve Price Card */}
+        <div className="bg-card rounded-2xl border-2 border-primary/30 p-6">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Lock className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">
+                Reserve Price
+              </p>
+              <p className="text-xs text-muted-foreground">Hidden minimum</p>
+            </div>
+          </div>
+          <p className="text-2xl lg:text-3xl font-bold font-mono tracking-tight text-foreground">
+            €{adjustedReservePrice.toLocaleString()}
+          </p>
+          <p className="text-xs text-muted-foreground mt-3">
+            €{result.priceRange.low.toLocaleString()} – €{result.priceRange.high.toLocaleString()}
+          </p>
+        </div>
+
+        {/* Buy Now Price Card */}
+        <div className="bg-gradient-to-br from-emerald-500/5 to-emerald-500/10 rounded-2xl border border-emerald-500/20 p-6">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="p-2 rounded-lg bg-emerald-500/20">
+              <TrendingUp className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">
+                Buy Now Price
+              </p>
+              <p className="text-xs text-muted-foreground">Instant purchase</p>
+            </div>
+          </div>
+          <p className="text-2xl lg:text-3xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
+            €{(Math.round(adjustedReservePrice * 1.15 / 500) * 500).toLocaleString()}
+          </p>
+          <p className="text-xs text-muted-foreground mt-3">
+            115% of reserve
           </p>
         </div>
       </div>
