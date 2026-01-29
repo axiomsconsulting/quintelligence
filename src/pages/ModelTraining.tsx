@@ -18,8 +18,11 @@ import {
   Settings2,
   Upload,
   Filter,
-  Sparkles
+  Sparkles,
+  Trash2
 } from "lucide-react";
+import { useRolePermissions } from '@/hooks/useRolePermissions';
+import { DeleteButton } from '@/components/admin/AdminDeleteControls';
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -177,6 +180,26 @@ export default function ModelTraining() {
       toast.error("Failed to activate version");
     },
   });
+
+  // Delete model version mutation
+  const deleteModelVersionMutation = useMutation({
+    mutationFn: async (versionId: string) => {
+      const { error } = await supabase
+        .from('model_versions')
+        .delete()
+        .eq('id', versionId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["model-versions"] });
+      toast.success("Model version deleted");
+    },
+    onError: (error) => {
+      toast.error("Failed to delete model version: " + (error as Error).message);
+    },
+  });
+
+  const { canPerformDestructiveActions } = useRolePermissions();
 
   const addTrainingDataMutation = useMutation({
     mutationFn: async (data: typeof newTrainingData) => {
@@ -504,15 +527,28 @@ export default function ModelTraining() {
                             : '-'}
                         </TableCell>
                         <TableCell className="text-right">
-                          {!version.is_active && (
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => activateVersionMutation.mutate(version.id)}
-                            >
-                              Activate
-                            </Button>
-                          )}
+                          <div className="flex items-center justify-end gap-2">
+                            {!version.is_active && (
+                              <>
+                                <Button
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => activateVersionMutation.mutate(version.id)}
+                                >
+                                  Activate
+                                </Button>
+                                {canPerformDestructiveActions && (
+                                  <DeleteButton
+                                    itemId={version.id}
+                                    itemName={version.name}
+                                    onDelete={async (id) => {
+                                      await deleteModelVersionMutation.mutateAsync(id);
+                                    }}
+                                  />
+                                )}
+                              </>
+                            )}
+                          </div>
                         </TableCell>
                       </TableRow>
                     ))}

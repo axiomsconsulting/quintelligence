@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Checkbox } from '@/components/ui/checkbox';
 import { 
   Dialog, 
   DialogContent, 
@@ -20,8 +21,10 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { ScheduleSettingsPanel } from '@/components/comparables/ScheduleSettingsPanel';
 import { DeduplicationPanel } from '@/components/comparables/DeduplicationPanel';
+import { BulkDeleteControls, SelectCheckbox, SelectAllCheckbox } from '@/components/admin/AdminDeleteControls';
 import { 
   Database, 
   Globe, 
@@ -100,6 +103,8 @@ export default function ComparablesDatabase() {
   const [showExportDialog, setShowExportDialog] = useState(false);
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [minQualityScore, setMinQualityScore] = useState(50);
+  const [selectedComparables, setSelectedComparables] = useState<string[]>([]);
+  const { canPerformDestructiveActions } = useRolePermissions();
 
   // Fetch comparables
   const { data: comparables, isLoading: loadingComparables } = useQuery({
@@ -208,8 +213,52 @@ export default function ComparablesDatabase() {
     onSuccess: () => {
       toast({ title: 'Record deleted' });
       queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
+      setSelectedComparables(prev => prev.filter(id => id !== id));
     },
   });
+
+  // Bulk delete selected comparables
+  const bulkDeleteComparablesMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      const { error } = await supabase
+        .from('scraped_comparables')
+        .delete()
+        .in('id', ids);
+      if (error) throw error;
+    },
+    onSuccess: (_, ids) => {
+      toast({ title: `Deleted ${ids.length} records` });
+      queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
+      setSelectedComparables([]);
+    },
+  });
+
+  // Delete all comparables
+  const deleteAllComparablesMutation = useMutation({
+    mutationFn: async () => {
+      const { error } = await supabase
+        .from('scraped_comparables')
+        .delete()
+        .neq('id', '00000000-0000-0000-0000-000000000000');
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast({ title: 'All comparables deleted' });
+      queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
+      setSelectedComparables([]);
+    },
+  });
+
+  // Selection helpers
+  const handleSelectComparable = (id: string, selected: boolean) => {
+    setSelectedComparables(prev => 
+      selected ? [...prev, id] : prev.filter(i => i !== id)
+    );
+  };
+
+  const handleSelectAllComparables = (ids: string[]) => {
+    setSelectedComparables(ids);
+  };
 
   // Export to training data mutation
   const exportToTrainingMutation = useMutation({
@@ -479,6 +528,20 @@ export default function ComparablesDatabase() {
                       </Button>
                     </>
                   )}
+                  {canPerformDestructiveActions && (
+                    <BulkDeleteControls
+                      selectedIds={selectedComparables}
+                      totalCount={comparables?.length || 0}
+                      itemType="comparables"
+                      onDeleteSelected={async () => {
+                        await bulkDeleteComparablesMutation.mutateAsync(selectedComparables);
+                      }}
+                      onDeleteAll={async () => {
+                        await deleteAllComparablesMutation.mutateAsync();
+                      }}
+                      onClearSelection={() => setSelectedComparables([])}
+                    />
+                  )}
                 </div>
               </CardHeader>
               <CardContent>
@@ -493,6 +556,16 @@ export default function ComparablesDatabase() {
                     <Table>
                       <TableHeader>
                         <TableRow>
+                          {canPerformDestructiveActions && (
+                            <TableHead className="w-10">
+                              <SelectAllCheckbox
+                                allIds={comparables?.slice(0, 100).map(c => c.id) || []}
+                                selectedIds={selectedComparables}
+                                onSelectAll={handleSelectAllComparables}
+                                onClearAll={() => setSelectedComparables([])}
+                              />
+                            </TableHead>
+                          )}
                           <TableHead>Vehicle</TableHead>
                           <TableHead>Year</TableHead>
                           <TableHead>Mileage</TableHead>
@@ -506,6 +579,15 @@ export default function ComparablesDatabase() {
                       <TableBody>
                         {comparables?.slice(0, 100).map((comp) => (
                           <TableRow key={comp.id}>
+                            {canPerformDestructiveActions && (
+                              <TableCell>
+                                <SelectCheckbox
+                                  id={comp.id}
+                                  selected={selectedComparables.includes(comp.id)}
+                                  onSelect={handleSelectComparable}
+                                />
+                              </TableCell>
+                            )}
                             <TableCell>
                               <div>
                                 <p className="font-medium">{comp.make} {comp.model}</p>
@@ -541,11 +623,12 @@ export default function ComparablesDatabase() {
                               </div>
                             </TableCell>
                             <TableCell className="text-right">
-                              {isAdmin && (
+                              {canPerformDestructiveActions && (
                                 <Button
                                   size="sm"
                                   variant="ghost"
                                   onClick={() => deleteComparableMutation.mutate(comp.id)}
+                                  className="text-destructive hover:text-destructive hover:bg-destructive/10"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </Button>
@@ -555,7 +638,7 @@ export default function ComparablesDatabase() {
                         ))}
                         {comparables?.length === 0 && (
                           <TableRow>
-                            <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                            <TableCell colSpan={canPerformDestructiveActions ? 9 : 8} className="text-center py-8 text-muted-foreground">
                               No comparables found. Start by scraping some sites!
                             </TableCell>
                           </TableRow>
