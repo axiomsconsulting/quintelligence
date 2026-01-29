@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,20 +7,68 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { Download, FileText, Search, Filter, Calendar, Loader2 } from 'lucide-react';
-import html2canvas from 'html2canvas';
+import { Download, FileText, Search, Calendar, Loader2, ArrowUpDown, ChevronDown, ChevronUp } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { format } from 'date-fns';
+
+interface BusData {
+  make?: string;
+  brand?: string;
+  model?: string;
+  year?: number;
+  mileage?: number;
+  vin?: string;
+  euroNorm?: string;
+  conditionRating?: number;
+  scrapFlg?: boolean;
+  kw?: number;
+  height?: number;
+}
+
+interface InputData {
+  busData?: BusData;
+  // Legacy format - flat structure
+  make?: string;
+  brand?: string;
+  model?: string;
+  year?: number;
+  mileage?: number;
+  vin?: string;
+  euroNorm?: string;
+  conditionRating?: number;
+}
 
 interface ValuationLog {
   id: string;
   created_at: string;
   recommended_price: number;
   confidence_score: number | null;
-  input_data: Record<string, unknown>;
+  input_data: InputData;
   output_data: Record<string, unknown>;
   reasoning: string | null;
+}
+
+type SortField = 'created_at' | 'make' | 'model' | 'year' | 'recommended_price' | 'confidence_score';
+type SortDirection = 'asc' | 'desc';
+
+// Helper to extract bus data from either nested or flat structure
+function extractBusData(inputData: InputData): BusData {
+  if (inputData?.busData) {
+    return inputData.busData;
+  }
+  // Legacy flat format
+  return {
+    make: inputData?.make || inputData?.brand,
+    brand: inputData?.brand || inputData?.make,
+    model: inputData?.model,
+    year: inputData?.year,
+    mileage: inputData?.mileage,
+    vin: inputData?.vin,
+    euroNorm: inputData?.euroNorm,
+    conditionRating: inputData?.conditionRating,
+  };
 }
 
 export function ValuationReports() {
@@ -28,6 +76,9 @@ export function ValuationReports() {
   const [dateFilter, setDateFilter] = useState<string>('all');
   const [exportingId, setExportingId] = useState<string | null>(null);
   const [isExportingAll, setIsExportingAll] = useState(false);
+  const [sortField, setSortField] = useState<SortField>('created_at');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
 
   const { data: valuations, isLoading } = useQuery({
     queryKey: ['valuation-reports'],
@@ -36,42 +87,113 @@ export function ValuationReports() {
         .from('valuation_logs')
         .select('*')
         .order('created_at', { ascending: false })
-        .limit(100);
+        .limit(500);
       if (error) throw error;
       return data as ValuationLog[];
     },
   });
 
-  const filteredValuations = valuations?.filter((v) => {
-    const inputData = v.input_data as Record<string, unknown>;
-    const matchesSearch = 
-      (inputData?.brand as string || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (inputData?.model as string || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-      (inputData?.vin as string || '').toLowerCase().includes(searchTerm.toLowerCase());
+  const filteredAndSortedValuations = useMemo(() => {
+    if (!valuations) return [];
     
-    if (dateFilter === 'all') return matchesSearch;
-    
-    const date = new Date(v.created_at);
-    const now = new Date();
-    switch (dateFilter) {
-      case 'today':
-        return matchesSearch && date.toDateString() === now.toDateString();
-      case 'week':
-        const weekAgo = new Date(now.setDate(now.getDate() - 7));
-        return matchesSearch && date >= weekAgo;
-      case 'month':
-        const monthAgo = new Date(now.setMonth(now.getMonth() - 1));
-        return matchesSearch && date >= monthAgo;
-      default:
-        return matchesSearch;
+    let filtered = valuations.filter((v) => {
+      const busData = extractBusData(v.input_data);
+      const searchLower = searchTerm.toLowerCase();
+      const matchesSearch = 
+        (busData.make || '').toLowerCase().includes(searchLower) ||
+        (busData.brand || '').toLowerCase().includes(searchLower) ||
+        (busData.model || '').toLowerCase().includes(searchLower) ||
+        (busData.vin || '').toLowerCase().includes(searchLower);
+      
+      if (dateFilter === 'all') return matchesSearch;
+      
+      const date = new Date(v.created_at);
+      const now = new Date();
+      switch (dateFilter) {
+        case 'today':
+          return matchesSearch && date.toDateString() === now.toDateString();
+        case 'week':
+          const weekAgo = new Date();
+          weekAgo.setDate(weekAgo.getDate() - 7);
+          return matchesSearch && date >= weekAgo;
+        case 'month':
+          const monthAgo = new Date();
+          monthAgo.setMonth(monthAgo.getMonth() - 1);
+          return matchesSearch && date >= monthAgo;
+        default:
+          return matchesSearch;
+      }
+    });
+
+    // Sort
+    filtered.sort((a, b) => {
+      const busDataA = extractBusData(a.input_data);
+      const busDataB = extractBusData(b.input_data);
+      
+      let comparison = 0;
+      switch (sortField) {
+        case 'created_at':
+          comparison = new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+          break;
+        case 'make':
+          comparison = (busDataA.make || busDataA.brand || '').localeCompare(busDataB.make || busDataB.brand || '');
+          break;
+        case 'model':
+          comparison = (busDataA.model || '').localeCompare(busDataB.model || '');
+          break;
+        case 'year':
+          comparison = (busDataA.year || 0) - (busDataB.year || 0);
+          break;
+        case 'recommended_price':
+          comparison = a.recommended_price - b.recommended_price;
+          break;
+        case 'confidence_score':
+          comparison = (a.confidence_score || 0) - (b.confidence_score || 0);
+          break;
+      }
+      return sortDirection === 'asc' ? comparison : -comparison;
+    });
+
+    return filtered;
+  }, [valuations, searchTerm, dateFilter, sortField, sortDirection]);
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('desc');
     }
-  });
+  };
+
+  const toggleRowExpansion = (id: string) => {
+    setExpandedRows(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const SortableHeader = ({ field, children }: { field: SortField; children: React.ReactNode }) => (
+    <TableHead 
+      className="cursor-pointer hover:bg-muted/50 select-none"
+      onClick={() => toggleSort(field)}
+    >
+      <div className="flex items-center gap-1">
+        {children}
+        <ArrowUpDown className={`h-3 w-3 ${sortField === field ? 'text-primary' : 'text-muted-foreground'}`} />
+      </div>
+    </TableHead>
+  );
 
   const exportSingleValuation = async (valuation: ValuationLog) => {
     setExportingId(valuation.id);
     try {
-      const inputData = valuation.input_data as Record<string, unknown>;
-      const outputData = valuation.output_data as Record<string, unknown>;
+      const busData = extractBusData(valuation.input_data);
       
       const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
       const pdfWidth = 210;
@@ -82,14 +204,18 @@ export function ValuationReports() {
       pdf.text('Valuation Report', pdfWidth / 2, 20, { align: 'center' });
       
       // Vehicle details
+      const make = busData.make || busData.brand || 'Unknown';
+      const model = busData.model || 'Unknown';
+      const year = busData.year || 'N/A';
+      
       pdf.setFontSize(14);
       pdf.setTextColor(60, 60, 60);
-      pdf.text(`${inputData?.year || 'N/A'} ${inputData?.brand || 'Unknown'} ${inputData?.model || 'Unknown'}`, pdfWidth / 2, 30, { align: 'center' });
+      pdf.text(`${year} ${make} ${model}`, pdfWidth / 2, 30, { align: 'center' });
       
-      if (inputData?.vin) {
+      if (busData.vin) {
         pdf.setFontSize(10);
         pdf.setTextColor(100, 100, 100);
-        pdf.text(`VIN: ${inputData.vin}`, pdfWidth / 2, 38, { align: 'center' });
+        pdf.text(`VIN: ${busData.vin}`, pdfWidth / 2, 38, { align: 'center' });
       }
       
       // Date
@@ -122,12 +248,13 @@ export function ValuationReports() {
       pdf.setTextColor(60, 60, 60);
       
       const details = [
-        ['Brand', inputData?.brand || 'N/A'],
-        ['Model', inputData?.model || 'N/A'],
-        ['Year', inputData?.year || 'N/A'],
-        ['Mileage', inputData?.mileage ? `${Number(inputData.mileage).toLocaleString()} km` : 'N/A'],
-        ['Euro Norm', inputData?.euroNorm || 'N/A'],
-        ['Condition', inputData?.conditionRating || 'N/A'],
+        ['Make', make],
+        ['Model', model],
+        ['Year', String(year)],
+        ['Mileage', busData.mileage ? `${Number(busData.mileage).toLocaleString()} km` : 'N/A'],
+        ['Euro Norm', busData.euroNorm || 'N/A'],
+        ['Condition', busData.conditionRating ? `${busData.conditionRating}/10` : 'N/A'],
+        ['VIN', busData.vin || 'N/A'],
       ];
       
       details.forEach(([label, value]) => {
@@ -154,7 +281,7 @@ export function ValuationReports() {
       pdf.setTextColor(100, 100, 100);
       pdf.text('ML-Powered Valuation • BusValue Platform', pdfWidth / 2, 285, { align: 'center' });
       
-      pdf.save(`valuation-${inputData?.brand || 'unknown'}-${valuation.id.slice(0, 8)}.pdf`);
+      pdf.save(`valuation-${make}-${valuation.id.slice(0, 8)}.pdf`);
       toast.success('Report exported successfully');
     } catch (error) {
       console.error('Export error:', error);
@@ -165,7 +292,7 @@ export function ValuationReports() {
   };
 
   const exportAllValuations = async () => {
-    if (!filteredValuations?.length) {
+    if (!filteredAndSortedValuations?.length) {
       toast.error('No valuations to export');
       return;
     }
@@ -180,7 +307,7 @@ export function ValuationReports() {
       pdf.text('Valuation Reports Summary', pdfWidth / 2, 80, { align: 'center' });
       pdf.setFontSize(12);
       pdf.setTextColor(100, 100, 100);
-      pdf.text(`${filteredValuations.length} valuations • Generated ${format(new Date(), 'PPpp')}`, pdfWidth / 2, 95, { align: 'center' });
+      pdf.text(`${filteredAndSortedValuations.length} valuations • Generated ${format(new Date(), 'PPpp')}`, pdfWidth / 2, 95, { align: 'center' });
       
       // Table header
       pdf.addPage();
@@ -189,35 +316,37 @@ export function ValuationReports() {
       pdf.setTextColor(0, 0, 0);
       pdf.setFont('helvetica', 'bold');
       pdf.text('Date', 15, yPos);
-      pdf.text('Vehicle', 55, yPos);
-      pdf.text('Year', 130, yPos);
-      pdf.text('Mileage', 155, yPos);
-      pdf.text('Price (€)', 195, yPos);
-      pdf.text('Confidence', 240, yPos);
+      pdf.text('Make', 50, yPos);
+      pdf.text('Model', 100, yPos);
+      pdf.text('Year', 150, yPos);
+      pdf.text('Mileage', 175, yPos);
+      pdf.text('Price (€)', 210, yPos);
+      pdf.text('Confidence', 250, yPos);
       
       pdf.setFont('helvetica', 'normal');
       yPos += 8;
       
-      filteredValuations.forEach((v, index) => {
+      filteredAndSortedValuations.forEach((v) => {
         if (yPos > 190) {
           pdf.addPage();
           yPos = 20;
         }
         
-        const inputData = v.input_data as Record<string, unknown>;
+        const busData = extractBusData(v.input_data);
         pdf.setFontSize(9);
         pdf.text(format(new Date(v.created_at), 'dd/MM/yy'), 15, yPos);
-        pdf.text(`${inputData?.brand || 'N/A'} ${inputData?.model || 'N/A'}`.slice(0, 30), 55, yPos);
-        pdf.text(String(inputData?.year || 'N/A'), 130, yPos);
-        pdf.text(inputData?.mileage ? `${Number(inputData.mileage).toLocaleString()}` : 'N/A', 155, yPos);
-        pdf.text(v.recommended_price.toLocaleString(), 195, yPos);
-        pdf.text(v.confidence_score ? `${(v.confidence_score * 100).toFixed(0)}%` : 'N/A', 240, yPos);
+        pdf.text((busData.make || busData.brand || 'Unknown').slice(0, 20), 50, yPos);
+        pdf.text((busData.model || 'Unknown').slice(0, 20), 100, yPos);
+        pdf.text(String(busData.year || 'N/A'), 150, yPos);
+        pdf.text(busData.mileage ? `${Number(busData.mileage).toLocaleString()}` : 'N/A', 175, yPos);
+        pdf.text(v.recommended_price.toLocaleString(), 210, yPos);
+        pdf.text(v.confidence_score ? `${(v.confidence_score * 100).toFixed(0)}%` : 'N/A', 250, yPos);
         
         yPos += 7;
       });
       
       pdf.save(`valuation-summary-${format(new Date(), 'yyyy-MM-dd')}.pdf`);
-      toast.success(`Exported ${filteredValuations.length} valuations`);
+      toast.success(`Exported ${filteredAndSortedValuations.length} valuations`);
     } catch (error) {
       console.error('Export error:', error);
       toast.error('Failed to export reports');
@@ -230,11 +359,7 @@ export function ValuationReports() {
     return (
       <div className="space-y-4">
         <Skeleton className="h-10 w-full max-w-md" />
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Skeleton key={i} className="h-48" />
-          ))}
-        </div>
+        <Skeleton className="h-[400px] w-full" />
       </div>
     );
   }
@@ -246,7 +371,7 @@ export function ValuationReports() {
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="Search by brand, model, or VIN..."
+            placeholder="Search by make, model, or VIN..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="pl-10"
@@ -267,7 +392,7 @@ export function ValuationReports() {
         <Button 
           variant="outline" 
           onClick={exportAllValuations}
-          disabled={isExportingAll || !filteredValuations?.length}
+          disabled={isExportingAll || !filteredAndSortedValuations?.length}
           className="gap-2"
         >
           {isExportingAll ? (
@@ -275,68 +400,136 @@ export function ValuationReports() {
           ) : (
             <Download className="w-4 h-4" />
           )}
-          Export All ({filteredValuations?.length || 0})
+          Export All ({filteredAndSortedValuations?.length || 0})
         </Button>
       </div>
 
       {/* Results */}
-      {!filteredValuations?.length ? (
+      {!filteredAndSortedValuations?.length ? (
         <Card className="p-12 text-center">
           <FileText className="w-12 h-12 mx-auto text-muted-foreground mb-4" />
           <h3 className="text-lg font-medium">No valuations found</h3>
           <p className="text-muted-foreground">Try adjusting your search or date filters</p>
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredValuations.map((valuation) => {
-            const inputData = valuation.input_data as Record<string, unknown>;
-            return (
-              <Card key={valuation.id} className="hover:shadow-md transition-shadow">
-                <CardHeader className="pb-3">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <CardTitle className="text-base">
-                        {String(inputData?.brand || 'Unknown')} {String(inputData?.model || 'Unknown')}
-                      </CardTitle>
-                      <CardDescription>
-                        {String(inputData?.year || 'N/A')} • {inputData?.mileage ? `${Number(inputData.mileage).toLocaleString()} km` : 'N/A'}
-                      </CardDescription>
-                    </div>
-                    {valuation.confidence_score && (
-                      <Badge variant={valuation.confidence_score > 0.8 ? 'default' : valuation.confidence_score > 0.6 ? 'secondary' : 'outline'}>
-                        {(valuation.confidence_score * 100).toFixed(0)}%
-                      </Badge>
-                    )}
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div>
-                    <p className="text-2xl font-bold text-primary">
-                      €{valuation.recommended_price.toLocaleString()}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {format(new Date(valuation.created_at), 'PPp')}
-                    </p>
-                  </div>
-                  <Button 
-                    variant="outline" 
-                    size="sm" 
-                    className="w-full gap-2"
-                    onClick={() => exportSingleValuation(valuation)}
-                    disabled={exportingId === valuation.id}
-                  >
-                    {exportingId === valuation.id ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Download className="w-4 h-4" />
-                    )}
-                    Export PDF
-                  </Button>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Valuation History</CardTitle>
+            <CardDescription>
+              {filteredAndSortedValuations.length} valuations • Click a row to expand details
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-muted/50">
+                    <TableHead className="w-10"></TableHead>
+                    <SortableHeader field="created_at">Date</SortableHeader>
+                    <SortableHeader field="make">Make</SortableHeader>
+                    <SortableHeader field="model">Model</SortableHeader>
+                    <SortableHeader field="year">Year</SortableHeader>
+                    <TableHead>Mileage</TableHead>
+                    <SortableHeader field="recommended_price">Price</SortableHeader>
+                    <SortableHeader field="confidence_score">Confidence</SortableHeader>
+                    <TableHead className="w-24">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredAndSortedValuations.map((valuation) => {
+                    const busData = extractBusData(valuation.input_data);
+                    const isExpanded = expandedRows.has(valuation.id);
+                    const make = busData.make || busData.brand || 'Unknown';
+                    const model = busData.model || 'Unknown';
+                    
+                    return (
+                      <>
+                        <TableRow 
+                          key={valuation.id}
+                          className="cursor-pointer hover:bg-muted/50"
+                          onClick={() => toggleRowExpansion(valuation.id)}
+                        >
+                          <TableCell className="py-2">
+                            {isExpanded ? (
+                              <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                            )}
+                          </TableCell>
+                          <TableCell className="py-2 text-sm">
+                            {format(new Date(valuation.created_at), 'dd MMM yyyy')}
+                          </TableCell>
+                          <TableCell className="py-2 font-medium">{make}</TableCell>
+                          <TableCell className="py-2">{model}</TableCell>
+                          <TableCell className="py-2">{busData.year || 'N/A'}</TableCell>
+                          <TableCell className="py-2">
+                            {busData.mileage ? `${Number(busData.mileage).toLocaleString()} km` : 'N/A'}
+                          </TableCell>
+                          <TableCell className="py-2 font-semibold text-primary">
+                            €{valuation.recommended_price.toLocaleString()}
+                          </TableCell>
+                          <TableCell className="py-2">
+                            {valuation.confidence_score ? (
+                              <Badge variant={valuation.confidence_score > 0.8 ? 'default' : valuation.confidence_score > 0.6 ? 'secondary' : 'outline'}>
+                                {(valuation.confidence_score * 100).toFixed(0)}%
+                              </Badge>
+                            ) : (
+                              <span className="text-muted-foreground">N/A</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="py-2">
+                            <Button 
+                              variant="ghost" 
+                              size="sm"
+                              className="gap-1 h-7 text-xs"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                exportSingleValuation(valuation);
+                              }}
+                              disabled={exportingId === valuation.id}
+                            >
+                              {exportingId === valuation.id ? (
+                                <Loader2 className="w-3 h-3 animate-spin" />
+                              ) : (
+                                <Download className="w-3 h-3" />
+                              )}
+                              PDF
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                        {isExpanded && (
+                          <TableRow key={`${valuation.id}-details`} className="bg-muted/30">
+                            <TableCell colSpan={9} className="py-4">
+                              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 px-4">
+                                <div>
+                                  <h4 className="font-medium text-sm mb-2">Vehicle Details</h4>
+                                  <div className="space-y-1 text-sm text-muted-foreground">
+                                    <p>VIN: {busData.vin || 'N/A'}</p>
+                                    <p>Euro Norm: {busData.euroNorm || 'N/A'}</p>
+                                    <p>Condition: {busData.conditionRating ? `${busData.conditionRating}/10` : 'N/A'}</p>
+                                    {busData.scrapFlg && (
+                                      <Badge variant="destructive" className="mt-1">Scrap</Badge>
+                                    )}
+                                  </div>
+                                </div>
+                                <div className="md:col-span-2">
+                                  <h4 className="font-medium text-sm mb-2">AI Analysis</h4>
+                                  <p className="text-sm text-muted-foreground">
+                                    {valuation.reasoning || 'No analysis available'}
+                                  </p>
+                                </div>
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
       )}
     </div>
   );
