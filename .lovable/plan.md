@@ -1,155 +1,173 @@
 
-# Fix Valuation History Navigation and Remove Simulated Data
+# Implementation Plan: Fleequid Data Alignment & Fleet Valuation Feature
 
-## Summary
-Two interconnected issues need resolution:
-1. **"View Details" leads to "Valuation Not Found"** - Navigation uses wrong ID (bus_id instead of valuation log id)
-2. **Simulated/fake data present in codebase** - Multiple components use mocked data instead of real database values
-
----
-
-## Issue 1: Valuation History Navigation Bug
-
-### Root Cause
-In `ValuationHistory.tsx` line 309, the "View Details" button navigates to:
-```javascript
-navigate(`/valuation/${valuation.bus_id}`)
-```
-
-But `ValuationDetail.tsx` queries `valuation_logs` table using the URL parameter as the valuation log ID:
-```javascript
-.eq("id", id)  // Expects valuation log ID, not bus_id
-```
-
-### Fix
-Change the navigation to use the valuation log ID:
-```javascript
-navigate(`/valuation/${valuation.id}`)  // Use valuation log id, not bus_id
-```
+## Overview
+This plan addresses two key requirements:
+1. **Data Schema Alignment**: Ensure the app correctly handles Fleequid's data semantics as clarified in the Q&A
+2. **Fleet/Group Valuation**: Enable multi-bus selection for combined fleet valuations
 
 ---
 
-## Issue 2: Simulated/Fake Data Audit
+## Part 1: Data Schema Improvements
 
-Based on codebase analysis, here are all locations with simulated or fake data:
+### 1.1 Add Missing Database Columns
+Add columns to properly track Fleequid's data distinctions:
 
-### 2a. ScheduledReports.tsx (Lines 63-76)
-**Problem:** Uses `mockSchedules` state with hardcoded sample data
-**Resolution:** Remove mock data, start with empty array. The component should show an empty state prompting users to create their first schedule. This is acceptable since scheduled reports functionality is UI-complete but awaiting database table implementation.
+**auction_history table:**
+- `sale_event_type` (text) - 'auction' or 'buynow' to distinguish pricing semantics
 
-### 2b. calculator.ts - findComps() (Lines 414-465)
-**Problem:** Generates randomized fake comparable sales with random prices, dates, makes/models
-**Resolution:** This function is a fallback when real comparables aren't available. However, `ValuationResult.tsx` already fetches real comparables via `fetchRealComparables()`. The `findComps()` function is only called in `ValuationDetail.tsx` for historical records. 
+**buses table:**
+- `to_be_scrapped` (boolean) - Legal scrap requirement (distinct from `scrap_flg` which means actually sold to scrapyard)
+- `seats` (integer) - Driver + passenger seats (seatsFromS1)
+- `standing_places` (integer) - Standing capacity (StandingPlacesFromS2)
+- `total_capacity` (integer) - Computed sum of seats + standing
+- `window_type` (text) - 'single' or 'double' glazing
 
-**Fix approach:**
-- Modify `ValuationDetail.tsx` to use `fetchRealComparables()` instead of `findComps()`
-- Keep `findComps()` but add clear documentation that it's deprecated/fallback only
+### 1.2 Update Valuation Engine Logic
+Modify `src/lib/valuation-engine/calculator.ts`:
+- Differentiate `toBeScrapped` (legal flag) from `scrapFlg` (actual scrap sale)
+- Only use `scrapFlg === true` for scrap pricing regime
+- Treat `toBeScrapped === true` as a negative factor (-15% "legal scrap pending") but not flat-rate pricing
 
-### 2c. AIValuationEnhancer.tsx (Lines 114-153)
-**Problem:** Returns `mockResult` when AI edge function fails
-**Resolution:** Modify fallback to show a clear error message instead of fake data. Users should be informed when AI enhancement fails rather than receiving fabricated insights.
-
-### 2d. PredictorBubbleChart.tsx (Lines 79-106)
-**Problem:** Generates "simulated performance metrics" using `Math.random()`
-**Resolution:** Remove randomness from success rate and performance calculations. Use deterministic values based solely on factor weight and impact. If actual ML performance metrics aren't available, show appropriate empty/pending state.
-
-### 2e. BulkTrainingUpload.tsx SAMPLE_CSV (Lines 64-69)
-**Status:** KEEP - This is a template/example for user guidance, not fake production data
-
----
-
-## Technical Implementation
-
-### File 1: src/components/valuation/ValuationHistory.tsx
-Change line 309 from:
-```javascript
-navigate(`/valuation/${valuation.bus_id}`);
-```
-To:
-```javascript
-navigate(`/valuation/${valuation.id}`);
-```
-
-### File 2: src/components/reports/ScheduledReports.tsx
-Replace mock initialization (lines 65-76) with empty array:
-```javascript
-const [mockSchedules, setMockSchedules] = useState<ScheduledReport[]>([]);
-```
-
-### File 3: src/pages/ValuationDetail.tsx
-Replace `findComps()` call with async `fetchRealComparables()`:
-- Import `fetchRealComparables` from `@/lib/valuation-engine/comparables`
-- Use `useQuery` or `useEffect` to fetch real comparables
-- Pass fetched comparables to the result object
-
-### File 4: src/components/valuation/AIValuationEnhancer.tsx
-Replace mock fallback with error state:
-- Instead of returning `mockResult`, show error toast
-- Set `enhancementResult` to null
-- Display "AI enhancement unavailable" message in UI
-
-### File 5: src/components/valuation/PredictorBubbleChart.tsx
-Remove randomness from metrics:
-```javascript
-// Remove: Math.random() * 10 - 5
-const successRate = Math.min(95, Math.max(5, baseSuccessRate + weightBonus));
-const performance = maxContribution > 0 
-  ? 50 + (absContribution / maxContribution) * 40
-  : 50;
-```
-
-Add empty state when no factors have contributions:
-```javascript
-{filteredData.length === 0 && (
-  <div className="h-[400px] flex items-center justify-center">
-    <div className="text-center text-muted-foreground">
-      <Activity className="w-12 h-12 mx-auto mb-3 opacity-50" />
-      <p>No predictor data available</p>
-      <p className="text-sm">Run a new valuation to see metrics</p>
-    </div>
-  </div>
-)}
-```
-
-### File 6: src/lib/valuation-engine/calculator.ts
-Add deprecation comment to `findComps()`:
-```javascript
-/**
- * @deprecated Use fetchRealComparables() from comparables.ts for production use.
- * This function generates synthetic data for demonstration/fallback only.
- */
-```
+### 1.3 Update Import Logic
+Modify `src/pages/UnifiedImport.tsx` to parse:
+- `sale_event_type` from CSV
+- `seatsFromS1`, `StandingPlacesFromS2`, `totalCapacity` columns
+- `glasses` column for window type
+- Proper mapping of `toBeScrapped` vs `scrap_flg`
 
 ---
 
-## Version Update
-Add **v2.6.3** entry to VersionHistory.tsx:
-- Title: "Data Integrity & Navigation Fixes"
-- Changes:
-  - Fixed Valuation History "View Details" navigation error
-  - Removed mock scheduled reports initialization
-  - Replaced synthetic comparables with real database queries
-  - Removed AI enhancement fallback mock data
-  - Made predictor metrics deterministic (no randomness)
-  - Added empty states for components without data
+## Part 2: Fleet/Group Valuation Feature
+
+### 2.1 New Component: FleetBusSelector
+Create `src/components/valuation/FleetBusSelector.tsx`:
+- Multi-select capability with checkboxes
+- Filter by make/model/year to find similar fleet vehicles
+- Auto-grouping suggestion when buses have same make/model/year
+- Display selected count and combined summary
+
+### 2.2 New Component: FleetValuationSummary
+Create `src/components/valuation/FleetValuationSummary.tsx`:
+- Shows individual valuation cards for each selected bus
+- Displays combined total valuation
+- Average per-unit price
+- Fleet discount suggestions (bulk selling typically commands -5% to -10%)
+- Export combined report as PDF
+
+### 2.3 Update Valuation Page
+Modify `src/pages/ListMyBus.tsx`:
+- Add toggle: "Single Bus" vs "Fleet Valuation"
+- When Fleet mode active, use FleetBusSelector
+- Show FleetValuationSummary instead of single ValuationResult
+
+### 2.4 Update Valuation Engine
+Add to `src/lib/valuation-engine/calculator.ts`:
+
+```text
+interface FleetValuationResult {
+  buses: Array<{
+    busId: string;
+    busData: BusData;
+    individualValuation: ValuationResult;
+  }>;
+  fleetSummary: {
+    totalReservePrice: number;
+    totalStartingPrice: number;
+    averagePricePerUnit: number;
+    busCount: number;
+    fleetDiscount: number; // Suggested discount for bulk sale
+    fleetDiscountedTotal: number;
+    confidenceScore: number;
+    reasoning: string;
+  };
+}
+```
+
+Add function `calculateFleetValuation()`:
+- Calculates individual valuations
+- Sums totals
+- Applies fleet discount based on quantity (3-5 buses: -3%, 6-10: -5%, 10+: -8%)
+- Generates combined reasoning
 
 ---
 
-## Files to Modify
-1. `src/components/valuation/ValuationHistory.tsx` - Fix navigation ID
-2. `src/components/reports/ScheduledReports.tsx` - Remove mock schedules
-3. `src/pages/ValuationDetail.tsx` - Use real comparables
-4. `src/components/valuation/AIValuationEnhancer.tsx` - Remove mock fallback
-5. `src/components/valuation/PredictorBubbleChart.tsx` - Remove randomness, add empty state
-6. `src/lib/valuation-engine/calculator.ts` - Add deprecation notice
-7. `src/components/settings/VersionHistory.tsx` - Add v2.6.3
+## Part 3: Database Migration
+
+```sql
+-- Add sale_event_type to auction_history
+ALTER TABLE auction_history 
+ADD COLUMN IF NOT EXISTS sale_event_type text DEFAULT 'auction';
+
+-- Add detailed capacity and scrap fields to buses
+ALTER TABLE buses 
+ADD COLUMN IF NOT EXISTS to_be_scrapped boolean DEFAULT false,
+ADD COLUMN IF NOT EXISTS seats integer,
+ADD COLUMN IF NOT EXISTS standing_places integer,
+ADD COLUMN IF NOT EXISTS total_capacity integer,
+ADD COLUMN IF NOT EXISTS window_type text;
+
+-- Create computed column trigger for total_capacity
+CREATE OR REPLACE FUNCTION calculate_total_capacity()
+RETURNS TRIGGER AS $$
+BEGIN
+  NEW.total_capacity := COALESCE(NEW.seats, 0) + COALESCE(NEW.standing_places, 0);
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_calculate_capacity
+  BEFORE INSERT OR UPDATE ON buses
+  FOR EACH ROW
+  EXECUTE FUNCTION calculate_total_capacity();
+```
 
 ---
 
-## Expected Outcomes
-1. "View Details" correctly opens the full valuation report
-2. Scheduled Reports shows empty state until user creates first schedule
-3. All comparable sales in reports come from actual database records
-4. AI enhancement shows clear error when service unavailable (no fake insights)
-5. Predictor chart shows consistent, reproducible metrics
-6. Clear separation between factual data and any fallback/demo modes
+## Technical Details
+
+### Files to Create:
+1. `src/components/valuation/FleetBusSelector.tsx` - Multi-select bus picker with grouping
+2. `src/components/valuation/FleetValuationSummary.tsx` - Combined fleet valuation display
+3. `src/lib/valuation-engine/fleet-calculator.ts` - Fleet valuation logic
+
+### Files to Modify:
+1. `src/lib/valuation-engine/calculator.ts` - Differentiate toBeScrapped vs scrapFlg
+2. `src/pages/UnifiedImport.tsx` - Parse new columns
+3. `src/pages/ListMyBus.tsx` - Add fleet mode toggle
+4. `src/integrations/supabase/types.ts` - Will auto-update after migration
+
+### UI Flow for Fleet Valuation:
+1. User toggles "Fleet Valuation" mode
+2. FleetBusSelector shows with multi-select enabled
+3. Filters help find similar buses (same make/model/year)
+4. Selected buses appear in summary panel
+5. Individual valuations calculated and displayed as cards
+6. Fleet total shown with:
+   - Sum of individual reserves
+   - Suggested fleet discount
+   - Final recommended fleet price
+   - Per-unit average
+7. Export generates multi-page PDF with individual + summary pages
+
+---
+
+## Implementation Order
+
+1. **Database migration** (schema changes)
+2. **Update valuation engine** (toBeScrapped logic)
+3. **Create FleetBusSelector** component
+4. **Create FleetValuationSummary** component
+5. **Create fleet-calculator.ts** logic
+6. **Integrate into ListMyBus page**
+7. **Update UnifiedImport** for new columns
+8. **Testing with sample fleet data**
+
+---
+
+## Success Criteria
+- Fleequid data imports with correct semantic handling
+- Users can select 2+ buses for combined valuation
+- Fleet totals calculated with appropriate bulk discounts
+- PDF export includes all individual valuations plus fleet summary
+- toBeScrapped buses treated as "pending legal disposal" not "scrap pricing"
