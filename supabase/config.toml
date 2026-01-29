@@ -3,6 +3,9 @@ project_id = "pxptwiyivqebqpkrakvw"
 [functions.ai-valuation-enhance]
 verify_jwt = false
 
+[functions.valuate-bus]
+verify_jwt = false
+
 [functions.scrape-bus-listings]
 verify_jwt = false
 
