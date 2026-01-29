@@ -1007,8 +1007,11 @@ export type Database = {
         Row: {
           changes: string[]
           created_at: string
+          credits_used: number | null
+          cumulative_credits: number | null
           id: string
           is_current: boolean
+          prompt_summary: string | null
           release_date: string
           title: string
           version: string
@@ -1016,8 +1019,11 @@ export type Database = {
         Insert: {
           changes?: string[]
           created_at?: string
+          credits_used?: number | null
+          cumulative_credits?: number | null
           id?: string
           is_current?: boolean
+          prompt_summary?: string | null
           release_date?: string
           title: string
           version: string
@@ -1025,8 +1031,11 @@ export type Database = {
         Update: {
           changes?: string[]
           created_at?: string
+          credits_used?: number | null
+          cumulative_credits?: number | null
           id?: string
           is_current?: boolean
+          prompt_summary?: string | null
           release_date?: string
           title?: string
           version?: string

@@ -3,7 +3,7 @@ import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Use
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
-import { VersionHistory } from "@/components/settings/VersionHistory";
+import { DevelopmentLog } from "@/components/settings/DevelopmentLog";
 import { FeaturesList } from "@/components/settings/FeaturesList";
 import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
 import { useAuth } from "@/contexts/AuthContext";
@@ -304,8 +304,8 @@ export default function Settings() {
         {/* Versions Tab */}
         <TabsContent value="versions">
           <div className="space-y-6">
+            <DevelopmentLog />
             <FeaturesList onRefresh={handleRefresh} isRefreshing={isRefreshing} />
-            <VersionHistory onRefresh={handleRefresh} isRefreshing={isRefreshing} />
           </div>
         </TabsContent>
       </Tabs>
