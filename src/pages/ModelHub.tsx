@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Brain, BarChart3, Upload, Calculator } from 'lucide-react';
+import { Brain, BarChart3, Upload, Calculator, BookOpen } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BulkRecalculationPanel } from '@/components/admin/BulkRecalculationPanel';
+import { AlgorithmDocumentation } from '@/components/training/AlgorithmDocumentation';
 
 const ModelTraining = lazy(() => import('./ModelTraining'));
 const MLDashboard = lazy(() => import('./MLDashboard'));
@@ -72,6 +73,10 @@ export default function ModelHub() {
             <Calculator className="h-4 w-4" />
             Recalculate
           </TabsTrigger>
+          <TabsTrigger value="algorithm" className="gap-2">
+            <BookOpen className="h-4 w-4" />
+            Algorithm
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="training">
@@ -94,6 +99,10 @@ export default function ModelHub() {
 
         <TabsContent value="recalc">
           <BulkRecalculationPanel />
+        </TabsContent>
+
+        <TabsContent value="algorithm">
+          <AlgorithmDocumentation />
         </TabsContent>
       </Tabs>
     </div>

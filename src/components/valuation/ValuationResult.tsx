@@ -25,6 +25,7 @@ import {
 import { toast } from "sonner";
 import { fetchRealComparables, getTrainingDataCount, calculateDataConfidence } from "@/lib/valuation-engine/comparables";
 import { AIValuationEnhancer, AIEnhancedBadge, PolarisIcon, type AIEnhancementResult } from "./AIValuationEnhancer";
+import { ModelVersionBadge } from "./ModelVersionBadge";
 
 import { PredictorBubbleChart } from "./PredictorBubbleChart";
 import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
@@ -216,6 +217,12 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
 
   return (
     <div className="space-y-8 animate-scale-in" ref={reportRef}>
+      {/* Model Version Badge - Shows which model generated this valuation */}
+      <div className="flex items-center justify-between">
+        <ModelVersionBadge showDetails />
+        {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
+      </div>
+
       {/* Header Stats Row - Two Price Cards */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Reserve Price Card */}
