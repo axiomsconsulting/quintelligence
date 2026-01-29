@@ -1338,7 +1338,8 @@ export default function ListMyBus() {
               </CardContent>
             </Card>
           </div>
-        )}
+        </div>
+      )}
     </div>
   );
 }
