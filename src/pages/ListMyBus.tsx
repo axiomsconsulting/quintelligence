@@ -1067,11 +1067,36 @@ export default function ListMyBus() {
 
                   {/* Action Buttons */}
                   <div className="space-y-3 pt-2">
+                    {/* Primary Action: Value Now */}
+                    <Button 
+                      type="button"
+                      variant="default"
+                      size="lg"
+                      className="w-full bg-primary hover:bg-primary/90"
+                      disabled={isCalculating || !watchedValues.brand || !watchedValues.model}
+                      onClick={() => calculateValuation(form.getValues())}
+                    >
+                      {isCalculating ? (
+                        <>
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                          Calculating...
+                        </>
+                      ) : (
+                        <>
+                          <Calculator className="mr-2 h-4 w-4" />
+                          Value Now
+                        </>
+                      )}
+                    </Button>
+                    
+                    <Separator className="my-2" />
+                    
+                    {/* Secondary Actions */}
                     <div className="grid grid-cols-2 gap-3">
                       <Button 
                         type="button"
                         variant="outline"
-                        size="lg"
+                        size="default"
                         disabled={isSavingToHistory || !valuation || isSubmitting}
                         onClick={() => saveToHistoryOnly(form.getValues())}
                       >
@@ -1090,7 +1115,7 @@ export default function ListMyBus() {
                       
                       <Button 
                         type="submit" 
-                        size="lg"
+                        size="default"
                         disabled={isSubmitting || !valuation || isSavingToHistory}
                       >
                         {isSubmitting ? (
@@ -1107,7 +1132,7 @@ export default function ListMyBus() {
                       </Button>
                     </div>
                     <p className="text-xs text-muted-foreground text-center">
-                      "Save Valuation" stores to history only. "Add to Inventory" creates a bus record.
+                      <span className="font-medium">Value Now</span> updates the valuation card. <span className="font-medium">Save</span> stores to history. <span className="font-medium">Add to Inventory</span> creates a bus record.
                     </p>
                   </div>
                 </form>
