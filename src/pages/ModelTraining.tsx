@@ -184,6 +184,14 @@ export default function ModelTraining() {
   // Delete model version mutation
   const deleteModelVersionMutation = useMutation({
     mutationFn: async (versionId: string) => {
+      // First delete related training_jobs to avoid FK constraint violation
+      const { error: jobsError } = await supabase
+        .from('training_jobs')
+        .delete()
+        .eq('model_version_id', versionId);
+      if (jobsError) throw jobsError;
+
+      // Then delete the model version
       const { error } = await supabase
         .from('model_versions')
         .delete()
