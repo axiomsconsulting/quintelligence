@@ -388,6 +388,57 @@ export type Database = {
         }
         Relationships: []
       }
+      original_selling_prices: {
+        Row: {
+          confidence_score: number
+          created_at: string
+          currency_original: string | null
+          id: string
+          make: string
+          model: string
+          original_price_eur: number
+          price_type: string | null
+          source: string
+          source_details: string | null
+          updated_at: string
+          variant: string | null
+          year_from: number | null
+          year_to: number | null
+        }
+        Insert: {
+          confidence_score?: number
+          created_at?: string
+          currency_original?: string | null
+          id?: string
+          make: string
+          model: string
+          original_price_eur: number
+          price_type?: string | null
+          source?: string
+          source_details?: string | null
+          updated_at?: string
+          variant?: string | null
+          year_from?: number | null
+          year_to?: number | null
+        }
+        Update: {
+          confidence_score?: number
+          created_at?: string
+          currency_original?: string | null
+          id?: string
+          make?: string
+          model?: string
+          original_price_eur?: number
+          price_type?: string | null
+          source?: string
+          source_details?: string | null
+          updated_at?: string
+          variant?: string | null
+          year_from?: number | null
+          year_to?: number | null
+        }
+        Relationships: []
+      }
       profiles: {
         Row: {
           avatar_url: string | null

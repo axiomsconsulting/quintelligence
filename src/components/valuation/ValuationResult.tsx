@@ -269,7 +269,7 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
       </div>
 
       {/* Confidence & Data Points Row */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
         {/* AI Enhancement Button */}
         {busData && (
           <div className="flex items-center justify-center bg-card rounded-xl border border-border px-5 py-4">
@@ -316,6 +316,30 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             )}
           </div>
         </div>
+        
+        {/* Baseline Price Info */}
+        {result.baselineInfo && (
+          <div className="flex items-center gap-3 bg-card rounded-xl border border-border px-5 py-4">
+            <div className="p-2 rounded-lg bg-blue-500/10">
+              <Scale className="w-5 h-5 text-blue-500" />
+            </div>
+            <div className="flex-1">
+              <p className="text-xs text-muted-foreground">Original MSRP</p>
+              <p className="text-sm font-semibold">€{result.baselineInfo.originalPrice.toLocaleString()}</p>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <Badge 
+                  variant={result.baselineInfo.source === 'database' ? 'default' : result.baselineInfo.source === 'ai' ? 'secondary' : 'outline'} 
+                  className="text-[10px] px-1.5 py-0"
+                >
+                  {result.baselineInfo.source === 'database' ? 'DB' : result.baselineInfo.source === 'ai' ? 'AI' : 'Est'}
+                </Badge>
+                <span className="text-[10px] text-muted-foreground">
+                  {(result.baselineInfo.confidence * 100).toFixed(0)}% conf
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
         
         {/* Market Insights */}
         <div className="bg-card rounded-xl border border-border p-4">
