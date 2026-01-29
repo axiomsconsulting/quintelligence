@@ -1167,10 +1167,23 @@ export default function ListMyBus() {
                         </TooltipProvider>
                       </div>
 
-                      {/* Base Price Indicator */}
-                      <div className="text-center text-sm text-muted-foreground mb-2">
-                        <span>Starting from base price: </span>
-                        <span className="font-mono font-medium">€150,000</span>
+                      {/* Dynamic MSRP Baseline */}
+                      <div className="text-center text-sm mb-3 p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20">
+                        <div className="flex items-center justify-center gap-2">
+                          <span className="text-muted-foreground">Original MSRP:</span>
+                          <span className="font-mono font-semibold text-blue-600 dark:text-blue-400">
+                            €{(valuation.baselineInfo?.originalPrice || 280000).toLocaleString()}
+                          </span>
+                          <Badge 
+                            variant={valuation.baselineInfo?.source === 'database' ? 'default' : valuation.baselineInfo?.source === 'ai' ? 'secondary' : 'outline'}
+                            className="text-[10px] h-5"
+                          >
+                            {valuation.baselineInfo?.source === 'database' ? 'DB' : valuation.baselineInfo?.source === 'ai' ? 'AI' : 'Est'}
+                          </Badge>
+                          <span className="text-xs text-muted-foreground">
+                            ({((valuation.baselineInfo?.confidence || 0.5) * 100).toFixed(0)}%)
+                          </span>
+                        </div>
                       </div>
 
                       <div className="bg-muted/50 rounded-lg p-4 text-center">

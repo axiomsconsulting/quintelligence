@@ -1,5 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
-import { type ValuationResult, type ReasonablenessScore, type ComparableSale, type BusData, calculateReservePrice, type SellerPersona, type BuyerPersona } from "@/lib/valuation-engine";
+import { type ValuationResult, type ReasonablenessScore, type ComparableSale, type BusData, calculateReservePrice, type SellerPersona, type BuyerPersona, DEFAULT_BASELINE_PRICE } from "@/lib/valuation-engine";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import html2canvas from "html2canvas";
@@ -240,7 +240,7 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             </div>
           </div>
           <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-blue-600 dark:text-blue-400">
-            €{(result.baselineInfo?.originalPrice || 150000).toLocaleString()}
+            €{(result.baselineInfo?.originalPrice || DEFAULT_BASELINE_PRICE).toLocaleString()}
           </p>
           <div className="flex items-center gap-2 mt-3">
             <Badge 
@@ -317,7 +317,7 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             <div className="space-y-1.5 text-sm">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">Original MSRP</span>
-                <span className="font-mono font-medium">€{(result.baselineInfo?.originalPrice || 150000).toLocaleString()}</span>
+                <span className="font-mono font-medium">€{(result.baselineInfo?.originalPrice || DEFAULT_BASELINE_PRICE).toLocaleString()}</span>
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground">Source</span>

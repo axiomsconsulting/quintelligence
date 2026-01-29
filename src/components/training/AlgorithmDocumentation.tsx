@@ -41,7 +41,6 @@ const ALGORITHM_DETAILS = {
   name: "Multiplicative Factor Regression Model",
   version: "2.0",
   type: "Ensemble (Rule-Based + ML Calibrated)",
-  basePrice: 150000,
   description: "A hybrid valuation model combining expert-defined pricing rules with machine learning calibration from historical auction data.",
   
   factors: [
@@ -58,7 +57,7 @@ const ALGORITHM_DETAILS = {
   ],
   
   formula: `
-Reserve Price = Base Price 
+Reserve Price = Original MSRP (Make/Model Specific) 
   × Euro Norm Multiplier 
   × (1 - Age × 0.065)
   × Height Premium (if applicable)
@@ -210,13 +209,15 @@ export function AlgorithmDocumentation() {
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 rounded-lg bg-muted/50 border">
+                <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
                   <div className="flex items-center gap-2 mb-2">
-                    <Scale className="h-5 w-5 text-primary" />
+                    <Scale className="h-5 w-5 text-blue-500" />
                     <span className="font-medium">Base Price</span>
                   </div>
-                  <p className="text-2xl font-bold font-mono">€{ALGORITHM_DETAILS.basePrice.toLocaleString()}</p>
-                  <p className="text-xs text-muted-foreground mt-1">Market baseline from training data</p>
+                  <p className="text-lg font-bold">Dynamic MSRP</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Make/Model specific from DB or AI lookup
+                  </p>
                 </div>
                 
                 <div className="p-4 rounded-lg bg-muted/50 border">
