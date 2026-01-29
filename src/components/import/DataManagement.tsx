@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Separator } from '@/components/ui/separator';
 import {
   Dialog,
   DialogContent,
@@ -27,51 +28,84 @@ import {
   Loader2,
   FileDown,
   History,
-  CheckCircle2
+  CheckCircle2,
+  RefreshCw,
+  BarChart3,
+  FileText,
+  Bus
 } from 'lucide-react';
+import { useRolePermissions } from '@/hooks/useRolePermissions';
 
 interface DataCounts {
   buses: number;
   auctionHistory: number;
   trainingData: number;
   valuationLogs: number;
+  comparables: number;
+  modelVersions: number;
+  scheduledReports: number;
 }
+
+type FlushType = 'historical' | 'training' | 'comparables' | 'models' | 'reports' | 'all';
 
 export function DataManagement() {
   const queryClient = useQueryClient();
   const [flushDialogOpen, setFlushDialogOpen] = useState(false);
-  const [flushType, setFlushType] = useState<'historical' | 'training' | null>(null);
+  const [flushType, setFlushType] = useState<FlushType | null>(null);
   const [confirmationText, setConfirmationText] = useState('');
   const [isExporting, setIsExporting] = useState(false);
+  const { canPerformDestructiveActions } = useRolePermissions();
 
   // Fetch data counts
   const { data: counts, isLoading: countsLoading } = useQuery({
     queryKey: ['data-counts'],
     queryFn: async (): Promise<DataCounts> => {
-      const [buses, auctionHistory, trainingData, valuationLogs] = await Promise.all([
+      const [buses, auctionHistory, trainingData, valuationLogs, comparables, modelVersions, scheduledReports] = await Promise.all([
         supabase.from('buses').select('id', { count: 'exact', head: true }),
         supabase.from('auction_history').select('id', { count: 'exact', head: true }),
         supabase.from('training_data').select('id', { count: 'exact', head: true }),
         supabase.from('valuation_logs').select('id', { count: 'exact', head: true }),
+        supabase.from('scraped_comparables').select('id', { count: 'exact', head: true }),
+        supabase.from('model_versions').select('id', { count: 'exact', head: true }),
+        supabase.from('scheduled_reports').select('id', { count: 'exact', head: true }),
       ]);
       return {
         buses: buses.count || 0,
         auctionHistory: auctionHistory.count || 0,
         trainingData: trainingData.count || 0,
         valuationLogs: valuationLogs.count || 0,
+        comparables: comparables.count || 0,
+        modelVersions: modelVersions.count || 0,
+        scheduledReports: scheduledReports.count || 0,
       };
     }
   });
 
   const flushMutation = useMutation({
-    mutationFn: async (type: 'historical' | 'training') => {
+    mutationFn: async (type: FlushType) => {
       if (type === 'historical') {
         // Delete in order due to foreign keys
         await supabase.from('valuation_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         await supabase.from('auction_history').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         await supabase.from('buses').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-      } else {
+      } else if (type === 'training') {
         await supabase.from('training_data').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      } else if (type === 'comparables') {
+        await supabase.from('scraped_comparables').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      } else if (type === 'models') {
+        // Only delete non-active models
+        await supabase.from('model_versions').delete().eq('is_active', false);
+      } else if (type === 'reports') {
+        await supabase.from('scheduled_reports').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      } else if (type === 'all') {
+        // Global reset - delete everything in order
+        await supabase.from('valuation_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        await supabase.from('training_data').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        await supabase.from('auction_history').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        await supabase.from('buses').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        await supabase.from('scraped_comparables').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+        await supabase.from('model_versions').delete().eq('is_active', false);
+        await supabase.from('scheduled_reports').delete().neq('id', '00000000-0000-0000-0000-000000000000');
       }
     },
     onSuccess: () => {
@@ -79,7 +113,19 @@ export function DataManagement() {
       queryClient.invalidateQueries({ queryKey: ['buses'] });
       queryClient.invalidateQueries({ queryKey: ['training-data'] });
       queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
-      toast.success(`${flushType === 'historical' ? 'Historical' : 'Training'} data cleared successfully`);
+      queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
+      queryClient.invalidateQueries({ queryKey: ['model-versions'] });
+      queryClient.invalidateQueries({ queryKey: ['scheduled-reports'] });
+      
+      const typeLabels: Record<FlushType, string> = {
+        historical: 'Historical',
+        training: 'Training',
+        comparables: 'Comparables',
+        models: 'Inactive model versions',
+        reports: 'Scheduled reports',
+        all: 'All',
+      };
+      toast.success(`${typeLabels[flushType!]} data cleared successfully`);
       setFlushDialogOpen(false);
       setConfirmationText('');
       setFlushType(null);
@@ -153,13 +199,25 @@ export function DataManagement() {
     }
   };
 
-  const openFlushDialog = (type: 'historical' | 'training') => {
+  const openFlushDialog = (type: FlushType) => {
     setFlushType(type);
     setConfirmationText('');
     setFlushDialogOpen(true);
   };
 
-  const expectedConfirmation = flushType === 'historical' ? 'DELETE HISTORICAL' : 'DELETE TRAINING';
+  const getExpectedConfirmation = (type: FlushType | null): string => {
+    const confirmations: Record<FlushType, string> = {
+      historical: 'DELETE HISTORICAL',
+      training: 'DELETE TRAINING',
+      comparables: 'DELETE COMPARABLES',
+      models: 'DELETE MODELS',
+      reports: 'DELETE REPORTS',
+      all: 'DELETE ALL DATA',
+    };
+    return type ? confirmations[type] : '';
+  };
+
+  const expectedConfirmation = getExpectedConfirmation(flushType);
   const canConfirmFlush = confirmationText === expectedConfirmation;
 
   return (
@@ -176,7 +234,7 @@ export function DataManagement() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Current Data Counts */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
             <div className="p-4 rounded-lg bg-muted/50 text-center">
               <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.buses || 0}</p>
               <p className="text-sm text-muted-foreground">Buses</p>
@@ -187,13 +245,27 @@ export function DataManagement() {
             </div>
             <div className="p-4 rounded-lg bg-muted/50 text-center">
               <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.trainingData || 0}</p>
-              <p className="text-sm text-muted-foreground">Training Records</p>
+              <p className="text-sm text-muted-foreground">Training Data</p>
             </div>
             <div className="p-4 rounded-lg bg-muted/50 text-center">
               <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.valuationLogs || 0}</p>
               <p className="text-sm text-muted-foreground">Valuations</p>
             </div>
+            <div className="p-4 rounded-lg bg-muted/50 text-center">
+              <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.comparables || 0}</p>
+              <p className="text-sm text-muted-foreground">Comparables</p>
+            </div>
+            <div className="p-4 rounded-lg bg-muted/50 text-center">
+              <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.modelVersions || 0}</p>
+              <p className="text-sm text-muted-foreground">Model Versions</p>
+            </div>
+            <div className="p-4 rounded-lg bg-muted/50 text-center">
+              <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.scheduledReports || 0}</p>
+              <p className="text-sm text-muted-foreground">Reports</p>
+            </div>
           </div>
+
+          <Separator />
 
           {/* Historical Data Section */}
           <div className="p-4 border rounded-lg space-y-3">
@@ -215,15 +287,17 @@ export function DataManagement() {
                   {isExporting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <FileDown className="w-4 h-4 mr-1" />}
                   Export
                 </Button>
-                <Button 
-                  variant="destructive" 
-                  size="sm"
-                  onClick={() => openFlushDialog('historical')}
-                  disabled={!counts?.buses}
-                >
-                  <Trash2 className="w-4 h-4 mr-1" />
-                  Clear All
-                </Button>
+                {canPerformDestructiveActions && (
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => openFlushDialog('historical')}
+                    disabled={!counts?.buses}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    Clear All
+                  </Button>
+                )}
               </div>
             </div>
           </div>
@@ -248,18 +322,118 @@ export function DataManagement() {
                   {isExporting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <FileDown className="w-4 h-4 mr-1" />}
                   Export
                 </Button>
-                <Button 
-                  variant="destructive" 
-                  size="sm"
-                  onClick={() => openFlushDialog('training')}
-                  disabled={!counts?.trainingData}
-                >
-                  <Trash2 className="w-4 h-4 mr-1" />
-                  Clear All
-                </Button>
+                {canPerformDestructiveActions && (
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => openFlushDialog('training')}
+                    disabled={!counts?.trainingData}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    Clear All
+                  </Button>
+                )}
               </div>
             </div>
           </div>
+
+          {/* Comparables Section */}
+          <div className="p-4 border rounded-lg space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <BarChart3 className="w-5 h-5 text-green-500" />
+                <div>
+                  <h4 className="font-medium">Scraped Comparables</h4>
+                  <p className="text-sm text-muted-foreground">Bus listings scraped from external sources</p>
+                </div>
+              </div>
+              {canPerformDestructiveActions && (
+                <Button 
+                  variant="destructive" 
+                  size="sm"
+                  onClick={() => openFlushDialog('comparables')}
+                  disabled={!counts?.comparables}
+                >
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  Clear All ({counts?.comparables || 0})
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Model Versions Section */}
+          <div className="p-4 border rounded-lg space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <RefreshCw className="w-5 h-5 text-orange-500" />
+                <div>
+                  <h4 className="font-medium">Model Versions</h4>
+                  <p className="text-sm text-muted-foreground">Inactive ML model versions (active models are preserved)</p>
+                </div>
+              </div>
+              {canPerformDestructiveActions && (
+                <Button 
+                  variant="destructive" 
+                  size="sm"
+                  onClick={() => openFlushDialog('models')}
+                  disabled={!counts?.modelVersions || counts?.modelVersions <= 1}
+                >
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  Clear Inactive
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Scheduled Reports Section */}
+          <div className="p-4 border rounded-lg space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <FileText className="w-5 h-5 text-cyan-500" />
+                <div>
+                  <h4 className="font-medium">Scheduled Reports</h4>
+                  <p className="text-sm text-muted-foreground">All scheduled email report configurations</p>
+                </div>
+              </div>
+              {canPerformDestructiveActions && (
+                <Button 
+                  variant="destructive" 
+                  size="sm"
+                  onClick={() => openFlushDialog('reports')}
+                  disabled={!counts?.scheduledReports}
+                >
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  Clear All ({counts?.scheduledReports || 0})
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Global Reset Section */}
+          {canPerformDestructiveActions && (
+            <>
+              <Separator />
+              <div className="p-4 border border-destructive/50 rounded-lg bg-destructive/5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle className="w-5 h-5 text-destructive" />
+                    <div>
+                      <h4 className="font-medium text-destructive">Global Reset</h4>
+                      <p className="text-sm text-muted-foreground">Delete all data from the system (except active model)</p>
+                    </div>
+                  </div>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => openFlushDialog('all')}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    Reset Everything
+                  </Button>
+                </div>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 
@@ -272,7 +446,7 @@ export function DataManagement() {
               Confirm Data Deletion
             </DialogTitle>
             <DialogDescription>
-              This action is permanent and cannot be undone. All {flushType === 'historical' ? 'buses, auction history, and valuation logs' : 'training data records'} will be permanently deleted.
+              This action is permanent and cannot be undone.
             </DialogDescription>
           </DialogHeader>
           
@@ -280,10 +454,12 @@ export function DataManagement() {
             <Shield className="w-4 h-4" />
             <AlertTitle>Critical Warning</AlertTitle>
             <AlertDescription>
-              You are about to delete {flushType === 'historical' ? 
-                `${counts?.buses || 0} buses, ${counts?.auctionHistory || 0} auction records, and ${counts?.valuationLogs || 0} valuations` : 
-                `${counts?.trainingData || 0} training records`
-              }. Export your data first if you need a backup.
+              {flushType === 'all' && `All data will be deleted: ${counts?.buses || 0} buses, ${counts?.trainingData || 0} training records, ${counts?.comparables || 0} comparables, and ${counts?.scheduledReports || 0} scheduled reports.`}
+              {flushType === 'historical' && `${counts?.buses || 0} buses, ${counts?.auctionHistory || 0} auction records, and ${counts?.valuationLogs || 0} valuations will be deleted.`}
+              {flushType === 'training' && `${counts?.trainingData || 0} training records will be deleted.`}
+              {flushType === 'comparables' && `${counts?.comparables || 0} comparables will be deleted.`}
+              {flushType === 'models' && `All inactive model versions will be deleted. The active model will be preserved.`}
+              {flushType === 'reports' && `${counts?.scheduledReports || 0} scheduled reports will be deleted.`}
             </AlertDescription>
           </Alert>
 
