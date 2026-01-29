@@ -20,7 +20,8 @@ import {
   Scale,
   Download,
   Loader2,
-  Sparkles
+  Sparkles,
+  Calculator
 } from "lucide-react";
 import { toast } from "sonner";
 import { fetchRealComparables, getTrainingDataCount, calculateDataConfidence } from "@/lib/valuation-engine/comparables";
@@ -223,53 +224,165 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
         {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
       </div>
 
-      {/* Header Stats Row - Two Price Cards */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Header Stats Row - Three Price Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Original MSRP / Baseline Card */}
+        <div className="bg-gradient-to-br from-blue-500/5 to-blue-500/10 rounded-2xl border border-blue-500/20 p-6">
+          <div className="flex items-center gap-3 mb-3">
+            <div className="p-2 rounded-lg bg-blue-500/20">
+              <Scale className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">
+                Original MSRP (Baseline)
+              </p>
+              <p className="text-xs text-muted-foreground">New vehicle list price</p>
+            </div>
+          </div>
+          <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-blue-600 dark:text-blue-400">
+            €{(result.baselineInfo?.originalPrice || 150000).toLocaleString()}
+          </p>
+          <div className="flex items-center gap-2 mt-3">
+            <Badge 
+              variant={result.baselineInfo?.source === 'database' ? 'default' : result.baselineInfo?.source === 'ai' ? 'secondary' : 'outline'} 
+              className="text-xs"
+            >
+              {result.baselineInfo?.source === 'database' ? 'Database' : result.baselineInfo?.source === 'ai' ? 'AI Estimate' : 'Fallback'}
+            </Badge>
+            <span className="text-xs text-muted-foreground">
+              {((result.baselineInfo?.confidence || 0.5) * 100).toFixed(0)}% confidence
+            </span>
+          </div>
+        </div>
+
         {/* Reserve Price Card */}
-        <div className="bg-card rounded-2xl border border-border p-8">
-          <div className="flex items-center gap-3 mb-4">
+        <div className="bg-card rounded-2xl border border-border p-6">
+          <div className="flex items-center gap-3 mb-3">
             <div className="p-2 rounded-lg bg-primary/10">
               <Lock className="w-5 h-5 text-primary" />
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                Recommended Reserve Price
+                Recommended Reserve
               </p>
-              <p className="text-xs text-muted-foreground">Hidden minimum (not visible to bidders)</p>
+              <p className="text-xs text-muted-foreground">Hidden minimum</p>
             </div>
           </div>
-          <p className="text-4xl lg:text-5xl font-bold font-mono tracking-tight text-foreground">
+          <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-foreground">
             €{adjustedReservePrice.toLocaleString()}
           </p>
-          <p className="text-sm text-muted-foreground mt-3">
+          <p className="text-xs text-muted-foreground mt-3">
             Range: €{result.priceRange.low.toLocaleString()} – €{result.priceRange.high.toLocaleString()}
           </p>
         </div>
 
         {/* Starting Price Card */}
-        <div className="bg-gradient-to-br from-amber-500/5 to-amber-500/10 rounded-2xl border border-amber-500/20 p-8">
-          <div className="flex items-center gap-3 mb-4">
+        <div className="bg-gradient-to-br from-amber-500/5 to-amber-500/10 rounded-2xl border border-amber-500/20 p-6">
+          <div className="flex items-center gap-3 mb-3">
             <div className="p-2 rounded-lg bg-amber-500/20">
               <Gavel className="w-5 h-5 text-amber-600 dark:text-amber-400" />
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                Recommended Starting Price
+                Starting Price
               </p>
-              <p className="text-xs text-muted-foreground">Public opening bid to drive momentum</p>
+              <p className="text-xs text-muted-foreground">Public opening bid</p>
             </div>
           </div>
-          <p className="text-4xl lg:text-5xl font-bold font-mono tracking-tight text-amber-600 dark:text-amber-400">
+          <p className="text-3xl lg:text-4xl font-bold font-mono tracking-tight text-amber-600 dark:text-amber-400">
             €{adjustedStartingPrice.toLocaleString()}
           </p>
-          <p className="text-sm text-muted-foreground mt-3">
+          <p className="text-xs text-muted-foreground mt-3">
             {(startingPriceRatio * 100).toFixed(0)}% of reserve price
           </p>
         </div>
       </div>
 
+      {/* Price Calculation Breakdown */}
+      <div className="bg-card rounded-2xl border border-border p-6">
+        <div className="flex items-center gap-3 mb-4">
+          <div className="p-2 rounded-lg bg-primary/10">
+            <Calculator className="w-5 h-5 text-primary" />
+          </div>
+          <h3 className="text-lg font-semibold">Price Calculation Breakdown</h3>
+        </div>
+        
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {/* Step 1: Baseline */}
+          <div className="space-y-3 p-4 bg-muted/30 rounded-xl">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-xs">Step 1</Badge>
+              <span className="text-sm font-medium">Baseline Price</span>
+            </div>
+            <div className="space-y-1.5 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Original MSRP</span>
+                <span className="font-mono font-medium">€{(result.baselineInfo?.originalPrice || 150000).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Source</span>
+                <Badge variant="outline" className="text-[10px]">
+                  {result.baselineInfo?.source === 'database' ? 'DB' : result.baselineInfo?.source === 'ai' ? 'AI' : 'Est'}
+                </Badge>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 2: Adjustments */}
+          <div className="space-y-3 p-4 bg-muted/30 rounded-xl">
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="text-xs">Step 2</Badge>
+              <span className="text-sm font-medium">Apply Adjustments</span>
+            </div>
+            <div className="space-y-1.5 text-xs">
+              {result.factors.slice(0, 4).map((factor, i) => (
+                <div key={i} className="flex justify-between items-center">
+                  <span className="text-muted-foreground truncate mr-2">{factor.name}</span>
+                  <span className={`font-mono ${factor.impact === 'positive' ? 'text-emerald-600' : factor.impact === 'negative' ? 'text-red-600' : 'text-muted-foreground'}`}>
+                    {factor.impact === 'positive' ? '+' : factor.impact === 'negative' ? '-' : ''}
+                    {factor.currencyContribution ? `€${Math.abs(factor.currencyContribution).toLocaleString()}` : `${Math.round(factor.weight * 100)}%`}
+                  </span>
+                </div>
+              ))}
+              {result.factors.length > 4 && (
+                <p className="text-[10px] text-muted-foreground italic">+{result.factors.length - 4} more factors</p>
+              )}
+            </div>
+          </div>
+
+          {/* Step 3: Final Prices */}
+          <div className="space-y-3 p-4 bg-primary/5 rounded-xl border border-primary/20">
+            <div className="flex items-center gap-2">
+              <Badge variant="default" className="text-xs">Result</Badge>
+              <span className="text-sm font-medium">Final Prices</span>
+            </div>
+            <div className="space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">Reserve Price</span>
+                <span className="font-mono font-bold">€{adjustedReservePrice.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Starting ({(startingPriceRatio * 100).toFixed(0)}%)</span>
+                <span className="font-mono font-medium text-amber-600">€{adjustedStartingPrice.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-xs">
+                <span className="text-muted-foreground">Buy Now (est.)</span>
+                <span className="font-mono font-medium text-emerald-600">€{(Math.round(adjustedReservePrice * 1.15 / 500) * 500).toLocaleString()}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+        
+        {/* Depreciation Formula */}
+        <div className="mt-4 pt-4 border-t border-border">
+          <p className="text-xs text-muted-foreground">
+            <span className="font-medium">Formula:</span> Reserve = MSRP × Age Factor × Mileage Factor × Condition × Euro Standard × Market Adjustments
+          </p>
+        </div>
+      </div>
+
       {/* Confidence & Data Points Row */}
-      <div className="grid grid-cols-1 md:grid-cols-5 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
         {/* AI Enhancement Button */}
         {busData && (
           <div className="flex items-center justify-center bg-card rounded-xl border border-border px-5 py-4">
@@ -316,30 +429,6 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             )}
           </div>
         </div>
-        
-        {/* Baseline Price Info */}
-        {result.baselineInfo && (
-          <div className="flex items-center gap-3 bg-card rounded-xl border border-border px-5 py-4">
-            <div className="p-2 rounded-lg bg-blue-500/10">
-              <Scale className="w-5 h-5 text-blue-500" />
-            </div>
-            <div className="flex-1">
-              <p className="text-xs text-muted-foreground">Original MSRP</p>
-              <p className="text-sm font-semibold">€{result.baselineInfo.originalPrice.toLocaleString()}</p>
-              <div className="flex items-center gap-1.5 mt-0.5">
-                <Badge 
-                  variant={result.baselineInfo.source === 'database' ? 'default' : result.baselineInfo.source === 'ai' ? 'secondary' : 'outline'} 
-                  className="text-[10px] px-1.5 py-0"
-                >
-                  {result.baselineInfo.source === 'database' ? 'DB' : result.baselineInfo.source === 'ai' ? 'AI' : 'Est'}
-                </Badge>
-                <span className="text-[10px] text-muted-foreground">
-                  {(result.baselineInfo.confidence * 100).toFixed(0)}% conf
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
         
         {/* Market Insights */}
         <div className="bg-card rounded-xl border border-border p-4">
