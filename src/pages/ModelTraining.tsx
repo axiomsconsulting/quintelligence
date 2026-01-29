@@ -131,8 +131,17 @@ export default function ModelTraining() {
       return data;
     },
     onSuccess: (data) => {
+      // Invalidate model-related queries
       queryClient.invalidateQueries({ queryKey: ["model-versions"] });
       queryClient.invalidateQueries({ queryKey: ["training-jobs"] });
+      
+      // CRITICAL: Invalidate all valuation caches so new valuations use the updated model
+      queryClient.invalidateQueries({ queryKey: ["valuation_logs"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-valuations"] });
+      queryClient.invalidateQueries({ queryKey: ["valuation-recalc-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["valuation-history"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-valuations"] });
+      
       setTrainingInsights(data.insights || []);
       toast.success(`Model v${data.modelVersion.version_number}.0 trained successfully`);
       setIsTraining(false);
@@ -154,7 +163,15 @@ export default function ModelTraining() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["model-versions"] });
-      toast.success("Model version activated");
+      
+      // Invalidate valuation caches when model version changes
+      queryClient.invalidateQueries({ queryKey: ["valuation_logs"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-valuations"] });
+      queryClient.invalidateQueries({ queryKey: ["valuation-recalc-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["valuation-history"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-valuations"] });
+      
+      toast.success("Model version activated - valuations will now use the new model");
     },
     onError: (error) => {
       toast.error("Failed to activate version");

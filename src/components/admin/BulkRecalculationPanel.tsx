@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -30,6 +30,7 @@ interface RecalculationStats {
 export function BulkRecalculationPanel() {
   const { toast } = useToast();
   const { logEvent } = useAuditLog();
+  const queryClient = useQueryClient();
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [progress, setProgress] = useState({ processed: 0, total: 0, errors: 0 });
   const [lastResult, setLastResult] = useState<{ success: number; errors: number; total: number } | null>(null);
@@ -100,6 +101,12 @@ export function BulkRecalculationPanel() {
         description: `Updated ${result.success} valuations. ${result.errors} errors.`,
       });
 
+      // Invalidate all valuation-related caches to reflect recalculated values
+      queryClient.invalidateQueries({ queryKey: ['valuation_logs'] });
+      queryClient.invalidateQueries({ queryKey: ['recent-valuations'] });
+      queryClient.invalidateQueries({ queryKey: ['valuation-history'] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard-valuations'] });
+      
       refetch();
     } catch (error) {
       console.error('Bulk recalculation failed:', error);
