@@ -59,3 +59,14 @@ export {
   type FleetBusEntry,
   type FleetValuationResult,
 } from './fleet-calculator';
+
+// Dynamic baseline pricing
+export {
+  getOriginalSellingPrice,
+  getOriginalSellingPriceSync,
+  preloadPrices,
+  clearPriceCache,
+  getMakeFallbackPrice,
+  DEFAULT_BASELINE_PRICE,
+  type BaselinePriceResult,
+} from './baseline-pricing';

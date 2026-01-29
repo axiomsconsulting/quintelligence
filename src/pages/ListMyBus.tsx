@@ -37,8 +37,9 @@ import {
   SellerPersona, 
   BuyerPersona, 
   ValuationResult,
-  categorizeAsset
-} from "@/lib/valuation-engine/calculator";
+  categorizeAsset,
+  getOriginalSellingPrice
+} from "@/lib/valuation-engine";
 import { FetchProgressTracker, FetchStage } from "@/components/import/FetchProgressTracker";
 
 const formSchema = z.object({
@@ -288,6 +289,14 @@ export default function ListMyBus() {
     setIsCalculating(true);
     
     try {
+      // First, look up the original selling price for this make/model
+      const baselineResult = await getOriginalSellingPrice(
+        values.brand,
+        values.model,
+        undefined, // variant
+        values.year
+      );
+      
       const busData: BusData = {
         make: values.brand,
         model: values.model,
@@ -302,6 +311,10 @@ export default function ListMyBus() {
         scrapFlg: values.scrapFlg,
         vehicleCondition: values.vehicleCondition,
         brand: values.brand,
+        // Inject dynamic baseline price
+        _baselinePrice: baselineResult.originalPrice,
+        _baselineSource: baselineResult.source,
+        _baselineConfidence: baselineResult.confidence,
       };
 
       const sellerPersona: SellerPersona = {

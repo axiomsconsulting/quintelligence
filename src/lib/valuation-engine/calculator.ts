@@ -60,6 +60,14 @@ export interface BusData {
   leatherSeats?: boolean;
   coffeeMachine?: boolean;
   monitor?: boolean;
+  
+  // === DYNAMIC BASELINE PRICING (internal) ===
+  /** Original selling price from database/AI lookup */
+  _baselinePrice?: number;
+  /** Source of baseline price: 'database' | 'ai' | 'fallback' | 'cache' */
+  _baselineSource?: string;
+  /** Confidence in baseline price (0-1) */
+  _baselineConfidence?: number;
 }
 
 export interface SellerPersona {
@@ -152,11 +160,50 @@ export interface ValuationResult {
     recommendedBundleSize: number;
     reason: string;
   };
+  /** Baseline price information */
+  baselineInfo?: {
+    originalPrice: number;
+    source: 'database' | 'ai' | 'fallback' | 'cache' | 'make-fallback';
+    confidence: number;
+    make: string;
+    model: string;
+  };
   /** @deprecated Use recommendedReservePrice instead */
   recommendedPrice: number;
 }
 
 // ============= CONSTANTS =============
+
+// Default baseline price (European coach average)
+const DEFAULT_BASELINE_PRICE = 280000;
+
+// Make-based fallback prices for quick sync calculations
+const MAKE_BASELINE_PRICES: Record<string, number> = {
+  'mercedes-benz': 320000,
+  'mercedes': 320000,
+  'setra': 400000,
+  'man': 290000,
+  'volvo': 320000,
+  'scania': 300000,
+  'iveco': 250000,
+  'irisbus': 240000,
+  'vdl': 300000,
+  'solaris': 280000,
+  'neoplan': 380000,
+  'van hool': 400000,
+  'irizar': 380000,
+  'temsa': 250000,
+  'yutong': 200000,
+  'byd': 380000,
+};
+
+/**
+ * Get default baseline price for a make/model (synchronous fallback)
+ */
+function getDefaultBaselinePrice(make: string, _model?: string): number {
+  const normalizedMake = make.toLowerCase().trim();
+  return MAKE_BASELINE_PRICES[normalizedMake] || DEFAULT_BASELINE_PRICE;
+}
 
 // Premium brands with 20% premium
 const PREMIUM_BRANDS = ['Van Hool', 'Neoplan', 'Irizar', 'Setra'];
@@ -602,10 +649,15 @@ export function calculateReservePrice(
   
   // ============= ACTIVE ASSET PRICING =============
   
-  // Base price calculation (starting point)
-  const basePrice = 150000;
+  // Base price calculation - now uses dynamic baseline from original selling prices
+  // The baselinePrice will be set by the caller or looked up from the database
+  // For sync calculations, we use a make-based fallback
+  const basePrice = busData._baselinePrice || getDefaultBaselinePrice(busData.make, busData.model);
   let currentPrice = basePrice;
   let priceBeforeFactor: number;
+  
+  // Track that we're using a dynamic baseline
+  const baselineSource = busData._baselineSource || 'make-fallback';
   
   // 1. AGE DEPRECIATION (6.5% per year, correlation: -0.46)
   const age = calculateBusAge(busData.registrationDate, busData.year);
@@ -1013,7 +1065,7 @@ export function calculateReservePrice(
     reasoning,
     factors,
     marketInsights: {
-      demandLevel: buyerPersona.region === 'Western Europe' ? 'high' : 'medium',
+      demandLevel: buyerPersona?.region === 'Western Europe' ? 'high' : 'medium',
       competitionLevel: 'medium',
       seasonalAdjustment: 1.0,
     },
@@ -1021,7 +1073,14 @@ export function calculateReservePrice(
     comparables,
     timestamp: new Date(),
     assetCategory: 'active',
-    bundleRecommendation: undefined
+    bundleRecommendation: undefined,
+    baselineInfo: {
+      originalPrice: basePrice,
+      source: (busData._baselineSource as 'database' | 'ai' | 'fallback' | 'cache' | 'make-fallback') || 'make-fallback',
+      confidence: busData._baselineConfidence || 0.60,
+      make: busData.make,
+      model: busData.model,
+    },
   };
 }
 
