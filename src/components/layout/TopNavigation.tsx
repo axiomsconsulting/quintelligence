@@ -27,12 +27,12 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
-  { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
-  { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
+  { titleKey: "nav.dashboard", fallback: "Home", url: "/", icon: LayoutDashboard },
+  { titleKey: "nav.valuation", fallback: "Value", url: "/valuation", icon: ListPlus },
+  { titleKey: "nav.comparables", fallback: "Comps", url: "/comparables", icon: Database },
   { titleKey: "nav.docs", fallback: "Docs", url: "/documentation", icon: FileText },
   { titleKey: "nav.reports", fallback: "Reports", url: "/reports", icon: Layers },
-  { titleKey: "nav.model", fallback: "Model Hub", url: "/model-hub", icon: Brain, adminOnly: true },
+  { titleKey: "nav.model", fallback: "Model", url: "/model-hub", icon: Brain, adminOnly: true },
   { titleKey: "nav.settings", fallback: "Settings", url: "/settings", icon: Settings },
 ];
 
@@ -74,20 +74,21 @@ export function TopNavigation() {
             </span>
           </div>
 
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-1">
+          {/* Desktop Navigation - compact with responsive labels */}
+          <nav className="hidden md:flex items-center gap-0.5">
             {visibleNavItems.map((item) => (
               <NavLink
                 key={item.fallback}
                 to={item.url}
                 className={cn(
-                  "flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
+                  "flex items-center gap-1.5 px-2 lg:px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
                   "text-muted-foreground hover:bg-accent hover:text-foreground",
                   isActive(item) && "bg-primary/10 text-primary"
                 )}
+                title={t(item.titleKey, item.fallback)}
               >
-                <item.icon className="w-4 h-4" />
-                <span>{t(item.titleKey, item.fallback)}</span>
+                <item.icon className="w-4 h-4 flex-shrink-0" />
+                <span className="hidden lg:inline">{t(item.titleKey, item.fallback)}</span>
               </NavLink>
             ))}
           </nav>
