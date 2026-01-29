@@ -329,15 +329,27 @@ export function calculateFeatureScore(busData: BusData): { score: number; count:
 }
 
 /**
- * Categorize bus as 'active' or 'scrap' based on flags and condition
+ * Categorize bus as 'active', 'scrap', or 'pending_scrap' based on flags and condition
+ * 
+ * IMPORTANT DISTINCTION (per Fleequid Q&A):
+ * - scrapFlg = true: Bus was ACTUALLY sold to a scrapyard - use flat scrap pricing
+ * - toBeScrapped = true: Bus is LEGALLY required to be scrapped but not yet sold - apply -15% penalty but not flat scrap pricing
+ * 
+ * The toBeScrapped flag is a legal/regulatory marker, not a sale outcome.
  */
-export function categorizeAsset(busData: BusData): 'active' | 'scrap' {
-  // Check scrap flags first
-  if (busData.scrapFlg === true || busData.toBeScrapped === true) {
+export function categorizeAsset(busData: BusData): 'active' | 'scrap' | 'pending_scrap' {
+  // scrapFlg = true means actually sold to scrapyard - flat rate pricing
+  if (busData.scrapFlg === true) {
     return 'scrap';
   }
   
-  // Check vehicle condition
+  // toBeScrapped = true means legally required to be scrapped but not yet sold
+  // This should get a penalty but NOT flat scrap pricing
+  if (busData.toBeScrapped === true) {
+    return 'pending_scrap';
+  }
+  
+  // Check vehicle condition for scrap indicators
   const scrapConditions = ['scrap', 'blocked', 'write-off', 'damaged', 'salvage'];
   if (busData.vehicleCondition && 
       scrapConditions.some(c => busData.vehicleCondition?.toLowerCase().includes(c))) {
@@ -539,6 +551,7 @@ export function calculateReservePrice(
   const assetCategory = categorizeAsset(busData);
   
   // ============= SCRAP ASSET PRICING (SEPARATE REGIME) =============
+  // Only applies to scrapFlg = true (actually sold to scrapyard)
   if (assetCategory === 'scrap') {
     // Use average scrap price with small variance
     const basePrice = 150000; // Reference base for contribution tracking
@@ -581,6 +594,11 @@ export function calculateReservePrice(
       }
     };
   }
+  
+  // ============= PENDING SCRAP PRICING =============
+  // For toBeScrapped = true (legally required to be scrapped but not yet sold)
+  // Apply -15% penalty but continue with normal valuation logic
+  const pendingScrapPenalty = assetCategory === 'pending_scrap' ? 0.85 : 1.0;
   
   // ============= ACTIVE ASSET PRICING =============
   
@@ -929,6 +947,23 @@ export function calculateReservePrice(
   // If we have last listing price from failed auctions, price 10% below it
   if (lastListingPrice && currentPrice > lastListingPrice * 0.9) {
     currentPrice = lastListingPrice * 0.9;
+  }
+  
+  // 17. PENDING SCRAP PENALTY (-15% for legally required to be scrapped)
+  if (assetCategory === 'pending_scrap') {
+    priceBeforeFactor = currentPrice;
+    currentPrice *= pendingScrapPenalty; // 0.85 = -15%
+    const pendingScrapContribution = currentPrice - priceBeforeFactor;
+    
+    factors.push({
+      name: 'Pending Legal Scrap',
+      impact: 'negative',
+      weight: 0.15,
+      description: 'Vehicle is legally required to be scrapped (toBeScrapped flag) - 15% discount applied. Not yet sold to scrapyard.',
+      currencyContribution: pendingScrapContribution,
+      priceBeforeFactor,
+      priceAfterFactor: currentPrice,
+    });
   }
   
   // Round to nearest 500

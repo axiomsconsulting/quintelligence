@@ -49,3 +49,13 @@ export {
   type ReasonCodeCategory,
   type ExtendedPredictionResponse,
 } from './reason-codes';
+
+// Fleet valuation
+export {
+  calculateFleetValuation,
+  getFleetDiscountPercent,
+  groupBusesForFleet,
+  getFleetSuggestions,
+  type FleetBusEntry,
+  type FleetValuationResult,
+} from './fleet-calculator';

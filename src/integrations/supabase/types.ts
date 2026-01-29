@@ -24,6 +24,7 @@ export type Database = {
           listing_price: number | null
           price_per_unit: number | null
           sale_event_id: string | null
+          sale_event_type: string | null
           sold: boolean | null
           source: string | null
           total_price: number | null
@@ -39,6 +40,7 @@ export type Database = {
           listing_price?: number | null
           price_per_unit?: number | null
           sale_event_id?: string | null
+          sale_event_type?: string | null
           sold?: boolean | null
           source?: string | null
           total_price?: number | null
@@ -54,6 +56,7 @@ export type Database = {
           listing_price?: number | null
           price_per_unit?: number | null
           sale_event_id?: string | null
+          sale_event_type?: string | null
           sold?: boolean | null
           source?: string | null
           total_price?: number | null
@@ -151,12 +154,17 @@ export type Database = {
           model: string
           registration_date: string | null
           scrap_flg: boolean | null
+          seats: number | null
           service_history_type: string | null
+          standing_places: number | null
           status: string | null
+          to_be_scrapped: boolean | null
+          total_capacity: number | null
           updated_at: string
           user_id: string | null
           vehicle_condition: string | null
           vin: string | null
+          window_type: string | null
           year: number
         }
         Insert: {
@@ -172,12 +180,17 @@ export type Database = {
           model: string
           registration_date?: string | null
           scrap_flg?: boolean | null
+          seats?: number | null
           service_history_type?: string | null
+          standing_places?: number | null
           status?: string | null
+          to_be_scrapped?: boolean | null
+          total_capacity?: number | null
           updated_at?: string
           user_id?: string | null
           vehicle_condition?: string | null
           vin?: string | null
+          window_type?: string | null
           year: number
         }
         Update: {
@@ -193,12 +206,17 @@ export type Database = {
           model?: string
           registration_date?: string | null
           scrap_flg?: boolean | null
+          seats?: number | null
           service_history_type?: string | null
+          standing_places?: number | null
           status?: string | null
+          to_be_scrapped?: boolean | null
+          total_capacity?: number | null
           updated_at?: string
           user_id?: string | null
           vehicle_condition?: string | null
           vin?: string | null
+          window_type?: string | null
           year?: number
         }
         Relationships: []

@@ -348,9 +348,16 @@ export default function UnifiedImport() {
           const height = parseFloat(row.height || row.Height || '0') || undefined;
           const kw = parseInt(row.kw || row.Kw || row.KW || '0') || undefined;
           const isScrap = parseBoolean(row.scrap_flg || row.scrapFlg || row.blocked);
+          const toBeScrapped = parseBoolean(row.to_be_scrapped || row.toBeScrapped);
           const vin = row.vin || row.VIN || row.Vin || null;
           const conditionRating = parseInt(row.condition_rating || row.conditionRating || '7') || 7;
           const serviceHistory = (row.service_history || row.serviceHistory || 'partial').toLowerCase();
+          
+          // New Fleequid-specific fields
+          const seats = parseInt(row.seatsFromS1 || row.seats || row.Seats || '0') || undefined;
+          const standingPlaces = parseInt(row.StandingPlacesFromS2 || row.standing_places || row.standingPlaces || '0') || undefined;
+          const windowType = row.glasses || row.window_type || row.windowType || undefined;
+          const saleEventType = row.sale_event_type || row.saleEventType || (row.event_type?.toLowerCase().includes('buy') ? 'buynow' : 'auction');
           
           // Auction-specific fields
           const saleEventId = row.sale_event_id || row.saleEventId || row.auction_id || row.auctionId || row.lot_id || null;
@@ -397,6 +404,10 @@ export default function UnifiedImport() {
                 height,
                 kw,
                 scrap_flg: isScrap,
+                to_be_scrapped: toBeScrapped,
+                seats,
+                standing_places: standingPlaces,
+                window_type: windowType,
                 brand,
                 condition_rating: conditionRating,
                 service_history_type: serviceHistory === 'full' ? 'full' : serviceHistory === 'partial' ? 'partial' : 'none',
@@ -429,6 +440,7 @@ export default function UnifiedImport() {
             const auctionPayload = {
               vin,
               sale_event_id: saleEventId,
+              sale_event_type: saleEventType,
               total_price: totalPrice || null,
               assets_in_sale_event: assetsInEvent,
               auction_date: auctionDate,
@@ -476,6 +488,9 @@ export default function UnifiedImport() {
               height,
               kw,
               scrapFlg: isScrap,
+              toBeScrapped,
+              seats,
+              standingPlaces,
               brand,
             };
 

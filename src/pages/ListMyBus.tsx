@@ -23,11 +23,13 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History, Users } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { ValuationExport } from "@/components/valuation/ValuationExport";
 import { ValuationHistory } from "@/components/valuation/ValuationHistory";
+import { FleetBusSelector } from "@/components/valuation/FleetBusSelector";
+import { FleetValuationSummary } from "@/components/valuation/FleetValuationSummary";
 import { toast } from "sonner";
 import { 
   calculateReservePrice, 
@@ -245,6 +247,10 @@ export default function ListMyBus() {
   const [fetchStartTime, setFetchStartTime] = useState<Date | undefined>();
   const [fetchError, setFetchError] = useState<string | undefined>();
   const [lastSavedValuationId, setLastSavedValuationId] = useState<string | null>(null);
+  
+  // Fleet valuation mode
+  const [isFleetMode, setIsFleetMode] = useState(false);
+  const [selectedFleetBusIds, setSelectedFleetBusIds] = useState<string[]>([]);
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -611,11 +617,31 @@ export default function ListMyBus() {
               Valuation
             </h1>
             <p className="text-muted-foreground mt-2">
-              Enter your bus details to get an instant ML-powered valuation
+              {isFleetMode 
+                ? "Select multiple buses for combined fleet pricing" 
+                : "Enter your bus details to get an instant ML-powered valuation"}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            {valuation && (
+            {/* Fleet Mode Toggle */}
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg border bg-muted/50">
+              <Switch
+                id="fleet-mode"
+                checked={isFleetMode}
+                onCheckedChange={(checked) => {
+                  setIsFleetMode(checked);
+                  if (!checked) {
+                    setSelectedFleetBusIds([]);
+                  }
+                }}
+              />
+              <Label htmlFor="fleet-mode" className="flex items-center gap-2 cursor-pointer">
+                <Users className="h-4 w-4" />
+                Fleet Mode
+              </Label>
+            </div>
+            
+            {!isFleetMode && valuation && (
               <ValuationExport 
                 targetRef={valuationRef}
                 valuation={valuation}
@@ -628,77 +654,105 @@ export default function ListMyBus() {
               />
             )}
           
-            <Dialog open={fetchDialogOpen} onOpenChange={setFetchDialogOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <LinkIcon className="w-4 h-4" />
-                Fetch from URL
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:max-w-md">
-              <DialogHeader>
-                <DialogTitle>Import from Listing URL</DialogTitle>
-                <DialogDescription>
-                  Paste a URL from Fleequid, Mobile.de, AutoScout24, TruckScout24, or similar platforms to auto-fill the form.
-                </DialogDescription>
-              </DialogHeader>
-              <div className="space-y-4 py-4">
-                <div className="space-y-2">
-                  <Label htmlFor="listing-url">Listing URL</Label>
-                  <Input
-                    id="listing-url"
-                    placeholder="https://fleequid.com/en/buy-now/dp/..."
-                    value={fetchUrl}
-                    onChange={(e) => setFetchUrl(e.target.value)}
-                    disabled={isFetching}
+            {!isFleetMode && (
+              <Dialog open={fetchDialogOpen} onOpenChange={setFetchDialogOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="gap-2">
+                  <LinkIcon className="w-4 h-4" />
+                  Fetch from URL
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                  <DialogTitle>Import from Listing URL</DialogTitle>
+                  <DialogDescription>
+                    Paste a URL from Fleequid, Mobile.de, AutoScout24, TruckScout24, or similar platforms to auto-fill the form.
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-4 py-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="listing-url">Listing URL</Label>
+                    <Input
+                      id="listing-url"
+                      placeholder="https://fleequid.com/en/buy-now/dp/..."
+                      value={fetchUrl}
+                      onChange={(e) => setFetchUrl(e.target.value)}
+                      disabled={isFetching}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Supported: Fleequid, Mobile.de, AutoScout24, TruckScout24, Autoline
+                  </p>
+                  
+                  {/* Progress Tracker */}
+                  <FetchProgressTracker 
+                    stage={fetchStage} 
+                    startTime={fetchStartTime}
+                    error={fetchError}
                   />
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  Supported: Fleequid, Mobile.de, AutoScout24, TruckScout24, Autoline
-                </p>
-                
-                {/* Progress Tracker */}
-                <FetchProgressTracker 
-                  stage={fetchStage} 
-                  startTime={fetchStartTime}
-                  error={fetchError}
-                />
-              </div>
-              <DialogFooter>
-                <Button 
-                  variant="outline" 
-                  onClick={() => {
-                    setFetchDialogOpen(false);
-                    setFetchStage('idle');
-                    setFetchError(undefined);
-                  }}
-                  disabled={isFetching && fetchStage !== 'error'}
-                >
-                  {fetchStage === 'error' ? 'Close' : 'Cancel'}
-                </Button>
-                <Button 
-                  onClick={handleFetchFromUrl} 
-                  disabled={isFetching || !fetchUrl.trim() || fetchStage === 'complete'}
-                >
-                  {isFetching ? (
-                    <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      Fetching...
-                    </>
-                  ) : fetchStage === 'error' ? (
-                    "Retry"
-                  ) : (
-                    "Fetch Data"
-                  )}
-                </Button>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
+                <DialogFooter>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => {
+                      setFetchDialogOpen(false);
+                      setFetchStage('idle');
+                      setFetchError(undefined);
+                    }}
+                    disabled={isFetching && fetchStage !== 'error'}
+                  >
+                    {fetchStage === 'error' ? 'Close' : 'Cancel'}
+                  </Button>
+                  <Button 
+                    onClick={handleFetchFromUrl} 
+                    disabled={isFetching || !fetchUrl.trim() || fetchStage === 'complete'}
+                  >
+                    {isFetching ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        Fetching...
+                      </>
+                    ) : fetchStage === 'error' ? (
+                      "Retry"
+                    ) : (
+                      "Fetch Data"
+                    )}
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+            )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+      {/* Fleet Mode UI */}
+      {isFleetMode ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Users className="h-5 w-5" />
+                Select Fleet Buses
+              </CardTitle>
+              <CardDescription>
+                Choose multiple buses from your inventory for combined fleet valuation
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FleetBusSelector
+                selectedBusIds={selectedFleetBusIds}
+                onSelectionChange={setSelectedFleetBusIds}
+              />
+            </CardContent>
+          </Card>
+          
+          <div className="space-y-6">
+            <FleetValuationSummary selectedBusIds={selectedFleetBusIds} />
+          </div>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
         {/* Left: Form */}
         <Card>
           <CardHeader>
@@ -1283,8 +1337,8 @@ export default function ListMyBus() {
                 </div>
               </CardContent>
             </Card>
-        </div>
-      </div>
+          </div>
+        )}
     </div>
   );
 }
