@@ -47,25 +47,31 @@ export default function Auth() {
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
 
-  // Check if user arrived via password reset link and wait for session
+  // Check if user arrived via password reset or invite link and wait for session
   useEffect(() => {
     const isReset = searchParams.get('reset') === 'true';
     const hashParams = new URLSearchParams(window.location.hash.substring(1));
     const accessToken = hashParams.get('access_token');
     const type = hashParams.get('type');
     
-    if (isReset || (type === 'recovery' && accessToken)) {
+    // Handle both recovery (password reset) and invite (new user) flows
+    const isPasswordSetupFlow = isReset || 
+      (type === 'recovery' && accessToken) || 
+      (type === 'invite' && accessToken) ||
+      (type === 'signup' && accessToken);
+    
+    if (isPasswordSetupFlow) {
       setIsRecoveryFlow(true);
       
-      // Listen for the session to be established from the recovery tokens
+      // Listen for the session to be established from the recovery/invite tokens
       const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-        if (event === 'PASSWORD_RECOVERY' || (event === 'SIGNED_IN' && session)) {
+        if (event === 'PASSWORD_RECOVERY' || event === 'SIGNED_IN' || (session && (type === 'invite' || type === 'signup'))) {
           setShowNewPasswordForm(true);
           setIsRecoveryFlow(false);
         }
       });
       
-      // Also check if session already exists
+      // Also check if session already exists (tokens may have been processed)
       supabase.auth.getSession().then(({ data: { session } }) => {
         if (session) {
           setShowNewPasswordForm(true);
