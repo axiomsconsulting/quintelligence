@@ -165,7 +165,7 @@ function addMetricsSummary(pdf: jsPDF, valuation: ValuationResult, startY: numbe
     yPos += 6;
     pdf.setFontSize(11);
     pdf.setTextColor(0, 0, 0);
-    pdf.text('Price Factor Contributions (from €150,000 base)', 20, yPos);
+    pdf.text('Price Factor Contributions (from Original MSRP)', 20, yPos);
     
     pdf.setFontSize(9);
     yPos += 6;

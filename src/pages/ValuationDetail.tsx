@@ -258,7 +258,8 @@ export default function ValuationDetail() {
   const comparables = comparablesData?.comparables || [];
 
   // Enhance stored factors with currency contributions if missing (for legacy records)
-  const BASE_PRICE = 150000; // Standard base price for calculations
+  // Use baseline from output_data if available, otherwise use a reasonable default
+  const BASE_PRICE = (outputData?.baselineInfo as { originalPrice?: number })?.originalPrice || 280000;
   const storedFactors = outputData?.factors as Array<{
     name: string;
     weight: number;
