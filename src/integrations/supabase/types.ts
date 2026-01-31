@@ -103,6 +103,7 @@ export type Database = {
       }
       branding_settings: {
         Row: {
+          api_display_url: string | null
           app_name: string
           client_name: string | null
           created_at: string
@@ -115,6 +116,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          api_display_url?: string | null
           app_name?: string
           client_name?: string | null
           created_at?: string
@@ -127,6 +129,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          api_display_url?: string | null
           app_name?: string
           client_name?: string | null
           created_at?: string

@@ -28,7 +28,8 @@ import {
   FileText,
   Languages,
   Shield,
-  Lock
+  Lock,
+  Code
 } from 'lucide-react';
 
 // Italian translations for default text
@@ -124,6 +125,7 @@ export function BrandingSettings() {
     tagline: branding?.tagline || 'Secure Access Portal',
     login_description: branding?.login_description || '',
     default_language: branding?.default_language || 'en',
+    api_display_url: branding?.api_display_url || '',
   });
 
   const [uploadingLogo, setUploadingLogo] = useState(false);
@@ -435,6 +437,39 @@ export function BrandingSettings() {
           </div>
 
           <Separator />
+
+          {/* API Branding */}
+          <div className="space-y-4">
+            <div>
+              <Label className="flex items-center gap-2 text-base">
+                <Code className="h-4 w-4" />
+                API Branding
+              </Label>
+              <p className="text-sm text-muted-foreground mt-1">
+                Configure how the API endpoint appears in documentation
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="api_display_url">Branded API URL</Label>
+              <Input
+                id="api_display_url"
+                value={formData.api_display_url}
+                onChange={(e) => setFormData(prev => ({ ...prev, api_display_url: e.target.value }))}
+                placeholder="https://api.yourcompany.com"
+                disabled={isDisabled}
+              />
+              <p className="text-xs text-muted-foreground">
+                This URL is displayed in API documentation for branding purposes. Actual API requests use the backend URL.
+              </p>
+              {formData.api_display_url && (
+                <div className="p-3 rounded-lg bg-muted/50 border">
+                  <p className="text-xs text-muted-foreground mb-1">Preview:</p>
+                  <code className="text-sm font-mono">{formData.api_display_url}/v1/valuate-bus</code>
+                </div>
+              )}
+            </div>
+          </div>
 
           {/* Language Settings */}
           <div className="space-y-4">

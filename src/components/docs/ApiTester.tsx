@@ -28,6 +28,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
+import { useBranding } from '@/contexts/BrandingContext';
 
 const API_BASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
@@ -198,6 +199,7 @@ interface ApiResponse {
 }
 
 export function ApiTester() {
+  const { branding } = useBranding();
   const [selectedTemplate, setSelectedTemplate] = useState<TemplateKey>('singleBus');
   const [requestBody, setRequestBody] = useState(JSON.stringify(TEMPLATES.singleBus.request, null, 2));
   const [response, setResponse] = useState<ApiResponse | null>(null);
@@ -205,6 +207,10 @@ export function ApiTester() {
   const [responseTime, setResponseTime] = useState<number | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [apiKeyInput, setApiKeyInput] = useState('');
+
+  const brandedApiUrl = branding?.api_display_url 
+    ? `${branding.api_display_url}/v1/valuate-bus`
+    : null;
 
   const handleTemplateChange = (template: TemplateKey) => {
     setSelectedTemplate(template);
@@ -273,14 +279,18 @@ export function ApiTester() {
   };
 
   const getCurlCommand = () => {
-    return `curl -X POST "${API_BASE_URL}/functions/v1/valuate-bus" \\
+    const comment = brandedApiUrl ? `# API Endpoint: ${brandedApiUrl}\n# Direct URL (use this for requests):\n` : '';
+    return `${comment}curl -X POST "${API_BASE_URL}/functions/v1/valuate-bus" \\
   -H "Authorization: Bearer YOUR_API_KEY" \\
   -H "Content-Type: application/json" \\
   -d '${requestBody.replace(/\n/g, '').replace(/\s+/g, ' ')}'`;
   };
 
   const getJavaScriptCode = () => {
-    return `const response = await fetch(
+    const comment = brandedApiUrl 
+      ? `// API Endpoint: ${brandedApiUrl}\n// Direct URL (use this for requests):\n` 
+      : '';
+    return `${comment}const response = await fetch(
   "${API_BASE_URL}/functions/v1/valuate-bus",
   {
     method: "POST",
@@ -297,7 +307,10 @@ console.log(result);`;
   };
 
   const getPythonCode = () => {
-    return `import requests
+    const comment = brandedApiUrl 
+      ? `# API Endpoint: ${brandedApiUrl}\n# Direct URL (use this for requests):\n` 
+      : '';
+    return `${comment}import requests
 
 response = requests.post(
     "${API_BASE_URL}/functions/v1/valuate-bus",
