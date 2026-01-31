@@ -11,7 +11,6 @@ interface BrandingSettings {
   logo_url: string | null;
   favicon_url: string | null;
   default_language: string;
-  api_display_url: string | null;
 }
 
 interface ThemeColors {

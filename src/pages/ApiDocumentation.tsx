@@ -25,7 +25,6 @@ import {
   ChevronDown
 } from 'lucide-react';
 import { ApiTester } from '@/components/docs/ApiTester';
-import { BrandedApiEndpoint } from '@/components/docs/BrandedApiEndpoint';
 import {
   Collapsible,
   CollapsibleContent,
@@ -294,9 +293,6 @@ print(f"Per Unit: €{fleet['fleetSummary']['fleetDiscountedPerUnit']:,}")`;
           Complete reference for the Valuation API with interactive testing and code examples.
         </p>
       </header>
-
-      {/* Branded API Endpoint */}
-      <BrandedApiEndpoint endpoint="valuate-bus" />
 
       {/* Quick Start Alert */}
       <Alert className="border-primary/50 bg-primary/5">
