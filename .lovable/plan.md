@@ -1,173 +1,125 @@
 
-# Implementation Plan: Fleequid Data Alignment & Fleet Valuation Feature
+# Plan: Branded API URL Display for API Documentation
 
-## ✅ IMPLEMENTED
-This plan addresses two key requirements:
-1. **Data Schema Alignment**: Ensure the app correctly handles Fleequid's data semantics as clarified in the Q&A
-2. **Fleet/Group Valuation**: Enable multi-bus selection for combined fleet valuations
+## Overview
+Implement a professional branded API URL display in the API documentation that shows a user-friendly endpoint (e.g., `https://api.fleequid.decisioning.uk/v1/valuate-bus`) while clarifying that the actual backend URL is used for requests. This provides a cleaner developer experience without requiring any infrastructure changes.
 
----
+## Current State
+- The API documentation at `/api-docs` displays raw backend URLs like `https://pxptwiyivqebqpkrakvw.supabase.co/functions/v1/valuate-bus`
+- This URL appears in:
+  - `ApiTester.tsx` - code examples (cURL, JavaScript, Python)
+  - `ApiDocumentation.tsx` - documentation examples and code snippets
+- The branding context already exists for customizing app appearance
 
-## Part 1: Data Schema Improvements
+## Solution Design
 
-### 1.1 Add Missing Database Columns
-Add columns to properly track Fleequid's data distinctions:
+### Approach: Branded Display with Backend Explanation
+Create a visually prominent "Branded Endpoint" display at the top of the API documentation that shows a cleaner URL format, with a collapsible section explaining that requests should use the actual backend URL. This provides a professional appearance while being transparent about the technical implementation.
 
-**auction_history table:**
-- `sale_event_type` (text) - 'auction' or 'buynow' to distinguish pricing semantics
-
-**buses table:**
-- `to_be_scrapped` (boolean) - Legal scrap requirement (distinct from `scrap_flg` which means actually sold to scrapyard)
-- `seats` (integer) - Driver + passenger seats (seatsFromS1)
-- `standing_places` (integer) - Standing capacity (StandingPlacesFromS2)
-- `total_capacity` (integer) - Computed sum of seats + standing
-- `window_type` (text) - 'single' or 'double' glazing
-
-### 1.2 Update Valuation Engine Logic
-Modify `src/lib/valuation-engine/calculator.ts`:
-- Differentiate `toBeScrapped` (legal flag) from `scrapFlg` (actual scrap sale)
-- Only use `scrapFlg === true` for scrap pricing regime
-- Treat `toBeScrapped === true` as a negative factor (-15% "legal scrap pending") but not flat-rate pricing
-
-### 1.3 Update Import Logic
-Modify `src/pages/UnifiedImport.tsx` to parse:
-- `sale_event_type` from CSV
-- `seatsFromS1`, `StandingPlacesFromS2`, `totalCapacity` columns
-- `glasses` column for window type
-- Proper mapping of `toBeScrapped` vs `scrap_flg`
-
----
-
-## Part 2: Fleet/Group Valuation Feature
-
-### 2.1 New Component: FleetBusSelector
-Create `src/components/valuation/FleetBusSelector.tsx`:
-- Multi-select capability with checkboxes
-- Filter by make/model/year to find similar fleet vehicles
-- Auto-grouping suggestion when buses have same make/model/year
-- Display selected count and combined summary
-
-### 2.2 New Component: FleetValuationSummary
-Create `src/components/valuation/FleetValuationSummary.tsx`:
-- Shows individual valuation cards for each selected bus
-- Displays combined total valuation
-- Average per-unit price
-- Fleet discount suggestions (bulk selling typically commands -5% to -10%)
-- Export combined report as PDF
-
-### 2.3 Update Valuation Page
-Modify `src/pages/ListMyBus.tsx`:
-- Add toggle: "Single Bus" vs "Fleet Valuation"
-- When Fleet mode active, use FleetBusSelector
-- Show FleetValuationSummary instead of single ValuationResult
-
-### 2.4 Update Valuation Engine
-Add to `src/lib/valuation-engine/calculator.ts`:
-
+### Visual Design
 ```text
-interface FleetValuationResult {
-  buses: Array<{
-    busId: string;
-    busData: BusData;
-    individualValuation: ValuationResult;
-  }>;
-  fleetSummary: {
-    totalReservePrice: number;
-    totalStartingPrice: number;
-    averagePricePerUnit: number;
-    busCount: number;
-    fleetDiscount: number; // Suggested discount for bulk sale
-    fleetDiscountedTotal: number;
-    confidenceScore: number;
-    reasoning: string;
-  };
-}
++----------------------------------------------------------+
+|  API Endpoint                                             |
+|  ========================================================|
+|                                                          |
+|  https://api.decisioning.uk/v1/valuate-bus              |
+|  [Copy]                                                  |
+|                                                          |
+|  ▼ Technical Details                                     |
+|  --------------------------------------------------------|
+|  Actual endpoint (for API calls):                        |
+|  https://pxptwiyivqebqpkrakvw.supabase.co/...           |
+|  [Copy]                                                  |
++----------------------------------------------------------+
 ```
 
-Add function `calculateFleetValuation()`:
-- Calculates individual valuations
-- Sums totals
-- Applies fleet discount based on quantity (3-5 buses: -3%, 6-10: -5%, 10+: -8%)
-- Generates combined reasoning
+## Implementation Tasks
 
----
+### 1. Add API URL Configuration to Branding Settings
+**File:** Database migration
 
-## Part 3: Database Migration
+Add a new column `api_display_url` to the `branding_settings` table to allow admins to configure the branded API URL (e.g., `https://api.decisioning.uk`).
 
-```sql
--- Add sale_event_type to auction_history
-ALTER TABLE auction_history 
-ADD COLUMN IF NOT EXISTS sale_event_type text DEFAULT 'auction';
+### 2. Update BrandingContext
+**File:** `src/contexts/BrandingContext.tsx`
 
--- Add detailed capacity and scrap fields to buses
-ALTER TABLE buses 
-ADD COLUMN IF NOT EXISTS to_be_scrapped boolean DEFAULT false,
-ADD COLUMN IF NOT EXISTS seats integer,
-ADD COLUMN IF NOT EXISTS standing_places integer,
-ADD COLUMN IF NOT EXISTS total_capacity integer,
-ADD COLUMN IF NOT EXISTS window_type text;
+Add the new `api_display_url` field to the `BrandingSettings` interface so it's available throughout the app.
 
--- Create computed column trigger for total_capacity
-CREATE OR REPLACE FUNCTION calculate_total_capacity()
-RETURNS TRIGGER AS $$
-BEGIN
-  NEW.total_capacity := COALESCE(NEW.seats, 0) + COALESCE(NEW.standing_places, 0);
-  RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
+### 3. Create BrandedApiEndpoint Component
+**File:** `src/components/docs/BrandedApiEndpoint.tsx` (new)
 
-CREATE TRIGGER trg_calculate_capacity
-  BEFORE INSERT OR UPDATE ON buses
-  FOR EACH ROW
-  EXECUTE FUNCTION calculate_total_capacity();
-```
+Create a reusable component that displays:
+- Primary branded URL (large, prominent)
+- Copy button for branded URL
+- Collapsible "Technical Details" section showing actual backend URL
+- Info alert explaining that both URLs work (if proxy is implemented) or actual URL must be used
+- Visual indicator (badge) showing "Production Endpoint"
 
----
+### 4. Update API Documentation Page
+**File:** `src/pages/ApiDocumentation.tsx`
+
+- Import and display `BrandedApiEndpoint` at the top of the page
+- Update the Quick Start alert to reference the branded URL
+- Keep existing code examples using the actual backend URL (with explanatory note)
+
+### 5. Update ApiTester Component
+**File:** `src/components/docs/ApiTester.tsx`
+
+- Add branded URL display at the top of the tester
+- Show both branded and actual URLs with clear labeling
+- Update code snippet generators to include comments explaining the URL mapping:
+  ```javascript
+  // API Endpoint: https://api.decisioning.uk/v1/valuate-bus
+  // Direct URL: https://pxptwiyivqebqpkrakvw.supabase.co/functions/v1/valuate-bus
+  const response = await fetch(DIRECT_URL, {...});
+  ```
+
+### 6. Add Branding Settings UI
+**File:** `src/components/settings/BrandingSettings.tsx`
+
+Add a new section under "Branding Settings" for API branding:
+- Input field for "Branded API URL" (e.g., `https://api.decisioning.uk`)
+- Preview of how it will appear
+- Helper text explaining this is for documentation display only
 
 ## Technical Details
 
-### Files to Create:
-1. `src/components/valuation/FleetBusSelector.tsx` - Multi-select bus picker with grouping
-2. `src/components/valuation/FleetValuationSummary.tsx` - Combined fleet valuation display
-3. `src/lib/valuation-engine/fleet-calculator.ts` - Fleet valuation logic
+### Database Migration SQL
+```sql
+ALTER TABLE public.branding_settings 
+ADD COLUMN api_display_url TEXT DEFAULT NULL;
 
-### Files to Modify:
-1. `src/lib/valuation-engine/calculator.ts` - Differentiate toBeScrapped vs scrapFlg
-2. `src/pages/UnifiedImport.tsx` - Parse new columns
-3. `src/pages/ListMyBus.tsx` - Add fleet mode toggle
-4. `src/integrations/supabase/types.ts` - Will auto-update after migration
+COMMENT ON COLUMN public.branding_settings.api_display_url IS 
+  'Branded API URL displayed in documentation (e.g., https://api.company.com)';
+```
 
-### UI Flow for Fleet Valuation:
-1. User toggles "Fleet Valuation" mode
-2. FleetBusSelector shows with multi-select enabled
-3. Filters help find similar buses (same make/model/year)
-4. Selected buses appear in summary panel
-5. Individual valuations calculated and displayed as cards
-6. Fleet total shown with:
-   - Sum of individual reserves
-   - Suggested fleet discount
-   - Final recommended fleet price
-   - Per-unit average
-7. Export generates multi-page PDF with individual + summary pages
+### URL Formatting Logic
+The component will intelligently format URLs:
+- If `api_display_url` is set: `{api_display_url}/v1/valuate-bus`
+- Fallback: Show actual backend URL
+- Always show actual backend URL in technical details
 
----
+### Component Props
+```typescript
+interface BrandedApiEndpointProps {
+  endpoint?: string; // e.g., "valuate-bus"
+  showTechnicalDetails?: boolean;
+}
+```
 
-## Implementation Order
+## Files to Create/Modify
 
-1. **Database migration** (schema changes)
-2. **Update valuation engine** (toBeScrapped logic)
-3. **Create FleetBusSelector** component
-4. **Create FleetValuationSummary** component
-5. **Create fleet-calculator.ts** logic
-6. **Integrate into ListMyBus page**
-7. **Update UnifiedImport** for new columns
-8. **Testing with sample fleet data**
+| File | Action | Description |
+|------|--------|-------------|
+| Database migration | Create | Add `api_display_url` column |
+| `src/contexts/BrandingContext.tsx` | Modify | Add `api_display_url` to interface |
+| `src/components/docs/BrandedApiEndpoint.tsx` | Create | New branded URL display component |
+| `src/pages/ApiDocumentation.tsx` | Modify | Add branded endpoint section |
+| `src/components/docs/ApiTester.tsx` | Modify | Update URL display and code examples |
+| `src/components/settings/BrandingSettings.tsx` | Modify | Add API URL configuration field |
 
----
-
-## Success Criteria
-- Fleequid data imports with correct semantic handling
-- Users can select 2+ buses for combined valuation
-- Fleet totals calculated with appropriate bulk discounts
-- PDF export includes all individual valuations plus fleet summary
-- toBeScrapped buses treated as "pending legal disposal" not "scrap pricing"
+## User Experience
+1. Admins configure their branded API URL in Settings → Branding
+2. API documentation displays the professional branded URL prominently
+3. Developers can copy either URL, with clear explanation of usage
+4. Code examples include helpful comments about the URL mapping
