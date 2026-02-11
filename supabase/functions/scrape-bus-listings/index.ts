@@ -304,6 +304,43 @@ Deno.serve(async (req) => {
         .eq('id', jobId);
     }
 
+    // Check if this is an RB Auction crawl and we have credentials
+    const isRBAuction = siteId === 'rbauction' || targetUrl.toLowerCase().includes('rbauction');
+    const rbEmail = Deno.env.get('RBAUCTION_EMAIL');
+    const rbPassword = Deno.env.get('RBAUCTION_PASSWORD');
+    const useRBAuth = isRBAuction && rbEmail && rbPassword;
+
+    if (useRBAuth) {
+      console.log('RB Auction crawl — using authenticated scraping with stored credentials');
+    }
+
+    // Build crawl options
+    const crawlOptions: any = {
+      url: targetUrl,
+      limit: Math.min(maxPages, 100),
+      maxDepth: 10,
+      scrapeOptions: {
+        formats: ['markdown'],
+        onlyMainContent: true,
+        ...(useRBAuth ? { waitFor: 5000 } : {}),
+      },
+    };
+
+    // Add login actions for RB Auction authenticated crawling
+    if (useRBAuth) {
+      crawlOptions.scrapeOptions.actions = [
+        { type: 'wait', milliseconds: 2000 },
+        { type: 'click', selector: 'a[href*="login"], a[href*="signin"], button[data-testid="login"], .login-btn, [class*="sign-in"], [class*="login"]' },
+        { type: 'wait', milliseconds: 2000 },
+        { type: 'fill', selector: 'input[type="email"], input[name="email"], input[name="username"], input[id*="email"], input[id*="username"]', value: rbEmail },
+        { type: 'wait', milliseconds: 500 },
+        { type: 'fill', selector: 'input[type="password"], input[name="password"], input[id*="password"]', value: rbPassword },
+        { type: 'wait', milliseconds: 500 },
+        { type: 'click', selector: 'button[type="submit"], input[type="submit"], button[class*="login"], button[class*="sign"]' },
+        { type: 'wait', milliseconds: 3000 },
+      ];
+    }
+
     // Use Firecrawl to crawl the site
     // Note: maxDepth increased to 10 to handle deep URL paths like auction category pages
     const crawlResponse = await fetch('https://api.firecrawl.dev/v1/crawl', {
@@ -312,15 +349,7 @@ Deno.serve(async (req) => {
         'Authorization': `Bearer ${firecrawlApiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        url: targetUrl,
-        limit: Math.min(maxPages, 100), // Hard limit of 100 pages
-        maxDepth: 10, // Increased from 2 to handle deep URL paths
-        scrapeOptions: {
-          formats: ['markdown'],
-          onlyMainContent: true,
-        },
-      }),
+      body: JSON.stringify(crawlOptions),
     });
 
     const crawlData = await crawlResponse.json();
