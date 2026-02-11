@@ -1273,6 +1273,25 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source };
 }
 
+// Build Firecrawl actions for RB Auction authentication
+function getRBAuctionLoginActions(email: string, password: string): any[] {
+  return [
+    { type: 'wait', milliseconds: 2000 },
+    // Click login/sign-in button if visible
+    { type: 'click', selector: 'a[href*="login"], a[href*="signin"], button[data-testid="login"], .login-btn, [class*="sign-in"], [class*="login"]' },
+    { type: 'wait', milliseconds: 2000 },
+    // Fill email
+    { type: 'fill', selector: 'input[type="email"], input[name="email"], input[name="username"], input[id*="email"], input[id*="username"]', value: email },
+    { type: 'wait', milliseconds: 500 },
+    // Fill password
+    { type: 'fill', selector: 'input[type="password"], input[name="password"], input[id*="password"]', value: password },
+    { type: 'wait', milliseconds: 500 },
+    // Submit
+    { type: 'click', selector: 'button[type="submit"], input[type="submit"], button[class*="login"], button[class*="sign"]' },
+    { type: 'wait', milliseconds: 3000 },
+  ];
+}
+
 async function scrapeWithFirecrawl(url: string, forceAI = false): Promise<{ success: boolean; data?: ScrapedBusData; error?: string }> {
   const apiKey = Deno.env.get('FIRECRAWL_API_KEY');
   
@@ -1282,6 +1301,28 @@ async function scrapeWithFirecrawl(url: string, forceAI = false): Promise<{ succ
   }
   
   console.log('Attempting scrape with Firecrawl...');
+
+  // Check if this is an RB Auction URL and we have credentials
+  const isRBAuction = url.toLowerCase().includes('rbauction');
+  const rbEmail = Deno.env.get('RBAUCTION_EMAIL');
+  const rbPassword = Deno.env.get('RBAUCTION_PASSWORD');
+  const useRBAuth = isRBAuction && rbEmail && rbPassword;
+
+  if (useRBAuth) {
+    console.log('RB Auction URL detected — using authenticated scraping with stored credentials');
+  }
+
+  const scrapeOptions: any = {
+    url,
+    formats: ['markdown'],
+    onlyMainContent: true,
+    waitFor: useRBAuth ? 5000 : 2000,
+  };
+
+  // Add login actions for RB Auction
+  if (useRBAuth) {
+    scrapeOptions.actions = getRBAuctionLoginActions(rbEmail!, rbPassword!);
+  }
   
   try {
     const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
@@ -1290,12 +1331,7 @@ async function scrapeWithFirecrawl(url: string, forceAI = false): Promise<{ succ
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        url,
-        formats: ['markdown'],
-        onlyMainContent: true,
-        waitFor: 2000,
-      }),
+      body: JSON.stringify(scrapeOptions),
     });
     
     const result = await response.json();
