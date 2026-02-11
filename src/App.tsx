@@ -9,7 +9,6 @@ import { TranslationProvider } from "@/contexts/TranslationContext";
 import { LayoutProvider } from "@/contexts/LayoutContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
-import Home from "./pages/Home";
 import Dashboard from "./pages/Dashboard";
 import BulkUpload from "./pages/BulkUpload";
 import ListMyBus from "./pages/ListMyBus";
@@ -43,8 +42,7 @@ function App() {
                 {/* Protected routes */}
                 <Route element={<ProtectedRoute />}>
                   <Route element={<MainLayout />}>
-                    <Route path="/" element={<Home />} />
-                    <Route path="/dashboard" element={<Dashboard />} />
+                    <Route path="/" element={<Dashboard />} />
                     <Route path="/valuation" element={<ListMyBus />} />
                     <Route path="/list-my-bus" element={<Navigate to="/valuation" replace />} />
                     <Route path="/comparables" element={<ComparablesDatabase />} />
