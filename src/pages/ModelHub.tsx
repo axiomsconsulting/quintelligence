@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Brain, BarChart3, Upload, Calculator, BookOpen } from 'lucide-react';
+import { Brain, BarChart3, Upload, Calculator, BookOpen, LayoutGrid } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 import { BulkRecalculationPanel } from '@/components/admin/BulkRecalculationPanel';
 import { AlgorithmDocumentation } from '@/components/training/AlgorithmDocumentation';
+import { useDashboardConfig } from '@/hooks/useDashboardConfig';
+import { DashboardGrid } from '@/components/home/DashboardGrid';
+import { DashboardLayoutItem } from '@/lib/card-registry';
 
 const ModelTraining = lazy(() => import('./ModelTraining'));
 const MLDashboard = lazy(() => import('./MLDashboard'));
@@ -22,28 +25,33 @@ function LoadingFallback() {
 export default function ModelHub() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { layout, saveLayout, isSaving } = useDashboardConfig("model-hub");
   
-  // Determine initial tab based on route
   const getInitialTab = () => {
     if (location.pathname === '/ml-dashboard') return 'analytics';
     if (location.pathname === '/import') return 'import';
-    return 'training';
+    return 'overview';
   };
   
   const [activeTab, setActiveTab] = useState(getInitialTab());
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
-    // Update URL for bookmarking
     if (value === 'analytics') {
       navigate('/ml-dashboard', { replace: true });
     } else if (value === 'import') {
       navigate('/import', { replace: true });
     } else if (value === 'recalc') {
       navigate('/model-hub', { replace: true });
-    } else {
+    } else if (value === 'training') {
       navigate('/model-training', { replace: true });
+    } else {
+      navigate('/model-hub', { replace: true });
     }
+  };
+
+  const handleLayoutChange = (newLayout: DashboardLayoutItem[]) => {
+    saveLayout(newLayout);
   };
 
   return (
@@ -57,6 +65,10 @@ export default function ModelHub() {
 
       <Tabs value={activeTab} onValueChange={handleTabChange} className="space-y-6">
         <TabsList className="flex-wrap">
+          <TabsTrigger value="overview" className="gap-2">
+            <LayoutGrid className="h-4 w-4" />
+            Overview
+          </TabsTrigger>
           <TabsTrigger value="training" className="gap-2">
             <Brain className="h-4 w-4" />
             Training
@@ -78,6 +90,15 @@ export default function ModelHub() {
             Algorithm
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="overview">
+          <DashboardGrid
+            layout={layout}
+            onLayoutChange={handleLayoutChange}
+            isSaving={isSaving}
+            section="model-hub"
+          />
+        </TabsContent>
 
         <TabsContent value="training">
           <Suspense fallback={<LoadingFallback />}>
