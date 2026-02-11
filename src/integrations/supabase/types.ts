@@ -103,6 +103,7 @@ export type Database = {
       }
       branding_settings: {
         Row: {
+          api_display_url: string | null
           app_name: string
           client_name: string | null
           created_at: string
@@ -115,6 +116,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          api_display_url?: string | null
           app_name?: string
           client_name?: string | null
           created_at?: string
@@ -127,6 +129,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          api_display_url?: string | null
           app_name?: string
           client_name?: string | null
           created_at?: string
@@ -535,6 +538,45 @@ export type Database = {
           price_impact_max?: number
           price_impact_min?: number
           updated_at?: string
+        }
+        Relationships: []
+      }
+      research_analyses: {
+        Row: {
+          created_at: string | null
+          created_by: string | null
+          data_limitations: string[] | null
+          description: string | null
+          feature_correlations: Json | null
+          feature_importance: Json | null
+          id: string
+          model_metrics: Json | null
+          name: string
+          source: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          created_by?: string | null
+          data_limitations?: string[] | null
+          description?: string | null
+          feature_correlations?: Json | null
+          feature_importance?: Json | null
+          id?: string
+          model_metrics?: Json | null
+          name: string
+          source?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          created_by?: string | null
+          data_limitations?: string[] | null
+          description?: string | null
+          feature_correlations?: Json | null
+          feature_importance?: Json | null
+          id?: string
+          model_metrics?: Json | null
+          name?: string
+          source?: string | null
         }
         Relationships: []
       }

@@ -19,7 +19,8 @@ import {
   Upload,
   Filter,
   Sparkles,
-  Trash2
+  Trash2,
+  FlaskConical
 } from "lucide-react";
 import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { DeleteButton } from '@/components/admin/AdminDeleteControls';
@@ -63,6 +64,7 @@ import {
 // BulkTrainingUpload removed - use Import Data tab in Model Hub instead
 import { DataQualityFilter } from "@/components/training/DataQualityFilter";
 import { BulkApplyCorrectionsDialog } from "@/components/training/BulkApplyCorrectionsDialog";
+import { ResearchInsightsPanel } from "@/components/training/ResearchInsightsPanel";
 import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } from "@/lib/data-quality/validator";
 
 export default function ModelTraining() {
@@ -476,6 +478,10 @@ export default function ModelTraining() {
             Data Quality
           </TabsTrigger>
           <TabsTrigger value="history">Training History</TabsTrigger>
+          <TabsTrigger value="research" className="gap-2">
+            <FlaskConical className="w-4 h-4" />
+            Research
+          </TabsTrigger>
         </TabsList>
 
         {/* Model Versions Tab */}
@@ -793,6 +799,11 @@ export default function ModelTraining() {
               </div>
             )}
           </div>
+        </TabsContent>
+
+        {/* Research Tab */}
+        <TabsContent value="research">
+          <ResearchInsightsPanel />
         </TabsContent>
       </Tabs>
 
