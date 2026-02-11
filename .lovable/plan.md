@@ -1,125 +1,152 @@
 
-# Plan: Branded API URL Display for API Documentation
 
-## Overview
-Implement a professional branded API URL display in the API documentation that shows a user-friendly endpoint (e.g., `https://api.fleequid.decisioning.uk/v1/valuate-bus`) while clarifying that the actual backend URL is used for requests. This provides a cleaner developer experience without requiring any infrastructure changes.
+# Review: External Data Analysis vs Current Valuation Engine
 
-## Current State
-- The API documentation at `/api-docs` displays raw backend URLs like `https://pxptwiyivqebqpkrakvw.supabase.co/functions/v1/valuate-bus`
-- This URL appears in:
-  - `ApiTester.tsx` - code examples (cURL, JavaScript, Python)
-  - `ApiDocumentation.tsx` - documentation examples and code snippets
-- The branding context already exists for customizing app appearance
+## Executive Summary
 
-## Solution Design
+Your colleague performed a standard ML pipeline (EDA, encoding, feature selection, correlation analysis, model training) on 5,834 records from Fleequid auction data. After thorough review, **I recommend incorporating key insights as a supplementary "Research Analytics" section in the Model Hub**, rather than replacing the current engine. Here is why, and what specifically to implement.
 
-### Approach: Branded Display with Backend Explanation
-Create a visually prominent "Branded Endpoint" display at the top of the API documentation that shows a cleaner URL format, with a collapsible section explaining that requests should use the actual backend URL. This provides a professional appearance while being transparent about the technical implementation.
+---
 
-### Visual Design
-```text
-+----------------------------------------------------------+
-|  API Endpoint                                             |
-|  ========================================================|
-|                                                          |
-|  https://api.decisioning.uk/v1/valuate-bus              |
-|  [Copy]                                                  |
-|                                                          |
-|  ▼ Technical Details                                     |
-|  --------------------------------------------------------|
-|  Actual endpoint (for API calls):                        |
-|  https://pxptwiyivqebqpkrakvw.supabase.co/...           |
-|  [Copy]                                                  |
-+----------------------------------------------------------+
-```
+## Key Findings from the External Analysis
 
-## Implementation Tasks
+### What the colleague did (Notebooks 1-5):
+1. **Data Analysis**: Explored 129 columns of raw auction data, checked missing values and distributions
+2. **One-Hot Encoding**: Converted categorical features (fuel type, euro norm, vehicle condition, gearbox type, etc.) into 180 binary columns
+3. **Stratified Train/Test Split**: Split 5,834 rows into 80/20 folds preserving price distribution
+4. **Correlation Analysis**: Identified highly correlated feature groups (correlation > 0.8)
+5. **Feature Selection**: Used variance threshold, univariate tests (SelectKBest with 80 features), and Lasso regression, then trained Linear Regression and Random Forest models with grid search
 
-### 1. Add API URL Configuration to Branding Settings
-**File:** Database migration
+### Important Limitations (as you noted):
+- Bundled sales (multiple buses in one lot) were NOT separated or grouped -- prices are inflated/misleading for those records
+- The `assets_in_sale_event` field was not used to derive per-unit prices
+- Notebook 5 failed to run (FileNotFoundError) so final model metrics are unavailable
+- Lasso regression showed convergence warnings, suggesting the feature space may still be noisy
 
-Add a new column `api_display_url` to the `branding_settings` table to allow admins to configure the branded API URL (e.g., `https://api.decisioning.uk`).
+---
 
-### 2. Update BrandingContext
-**File:** `src/contexts/BrandingContext.tsx`
+## Comparison: External Analysis vs Current Engine
 
-Add the new `api_display_url` field to the `BrandingSettings` interface so it's available throughout the app.
+| Aspect | Current Engine (calculator.ts) | External Analysis (Notebooks) |
+|--------|-------------------------------|-------------------------------|
+| **Approach** | Rule-based multiplicative factors with 17 sequential adjustments | Statistical ML (Linear Regression + Random Forest) |
+| **Features used** | 10 core factors (Euro Norm, Age, Brand, Mileage, Height, etc.) | 80 selected features after filtering from 180 |
+| **Bundle handling** | Properly derives per-unit price via `assets_in_sale_event` | Does NOT handle bundles -- raw prices used |
+| **Scrap handling** | Separate pricing regime (flat rate) for scrap assets | No scrap segregation |
+| **Temporal bias** | Exponential decay weighting for recent sales | Not addressed |
+| **Data size** | Dynamic (grows with database) | Static snapshot of 5,834 records |
+| **Transparency** | Full factor-by-factor breakdown with currency contributions | Black-box model output |
 
-### 3. Create BrandedApiEndpoint Component
-**File:** `src/components/docs/BrandedApiEndpoint.tsx` (new)
+### Key Differences:
+1. **Your engine uses 10 carefully weighted factors** -- the external analysis suggests 80 features matter, but many are noisy or redundant (e.g., `wheelsSizeAxle3` correlating 1.0 with `batteryPower` is clearly a data artifact)
+2. **Your engine handles data quality** -- scrap flags, unknown mileage placeholders (9,999,999), pending scrap vs actual scrap distinction
+3. **The external analysis reveals features your engine does NOT use** -- e.g., `seats`, `standingPlaces`, `doubleDecker`, `retarder`, `breathalyzer`, `wheelchair ramp type`, `luggage capacity`, `body builder`
 
-Create a reusable component that displays:
-- Primary branded URL (large, prominent)
-- Copy button for branded URL
-- Collapsible "Technical Details" section showing actual backend URL
-- Info alert explaining that both URLs work (if proxy is implemented) or actual URL must be used
-- Visual indicator (badge) showing "Production Endpoint"
+---
 
-### 4. Update API Documentation Page
-**File:** `src/pages/ApiDocumentation.tsx`
+## Recommendation: Selective Integration
 
-- Import and display `BrandedApiEndpoint` at the top of the page
-- Update the Quick Start alert to reference the branded URL
-- Keep existing code examples using the actual backend URL (with explanatory note)
+**Do NOT replace the current engine.** Instead, use the external analysis to:
 
-### 5. Update ApiTester Component
-**File:** `src/components/docs/ApiTester.tsx`
+### What to add:
 
-- Add branded URL display at the top of the tester
-- Show both branded and actual URLs with clear labeling
-- Update code snippet generators to include comments explaining the URL mapping:
-  ```javascript
-  // API Endpoint: https://api.decisioning.uk/v1/valuate-bus
-  // Direct URL: https://pxptwiyivqebqpkrakvw.supabase.co/functions/v1/valuate-bus
-  const response = await fetch(DIRECT_URL, {...});
-  ```
+1. **New "Research Insights" tab in Model Hub** -- Display the correlation findings and feature importance rankings from the external analysis as reference charts, clearly labeled as "External Research (unfiltered data)"
 
-### 6. Add Branding Settings UI
-**File:** `src/components/settings/BrandingSettings.tsx`
+2. **Feature gap analysis panel** -- Show which features the external analysis found significant that your engine currently ignores. Candidates worth investigating:
+   - `seats` / `standingPlaces` / `totalCapacity` (capacity correlations)
+   - `doubleDecker` (premium indicator)
+   - `retarder` (safety/value indicator for coaches)
+   - `wheelchairRamp` type (accessibility compliance value)
+   - `luggageCapacity` (touring coach indicator)
+   - `bodyBuilder` (manufacturer quality signal)
 
-Add a new section under "Branding Settings" for API branding:
-- Input field for "Branded API URL" (e.g., `https://api.decisioning.uk`)
-- Preview of how it will appear
-- Helper text explaining this is for documentation display only
+3. **Correlation heatmap visualization** -- Show the high-correlation groups from the external analysis so data scientists can identify redundant features
 
-## Technical Details
+4. **Side-by-side model comparison chart** -- When training a new model version, show how the current multiplicative engine compares to what a Random Forest would predict on the same data
 
-### Database Migration SQL
+### What NOT to do:
+- Do not use the raw model outputs as they include bundle-polluted prices
+- Do not add all 80 features to the calculator -- most are noise
+- Do not replace the transparent factor-by-factor approach with a black-box model
+
+---
+
+## Implementation Plan
+
+### 1. Database: Store external research metadata
+Add a table to store research analysis results that can be displayed in the UI.
+
 ```sql
-ALTER TABLE public.branding_settings 
-ADD COLUMN api_display_url TEXT DEFAULT NULL;
-
-COMMENT ON COLUMN public.branding_settings.api_display_url IS 
-  'Branded API URL displayed in documentation (e.g., https://api.company.com)';
+CREATE TABLE public.research_analyses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  description TEXT,
+  source TEXT DEFAULT 'external',
+  feature_correlations JSONB,
+  feature_importance JSONB,
+  model_metrics JSONB,
+  data_limitations TEXT[],
+  created_at TIMESTAMPTZ DEFAULT now(),
+  created_by UUID REFERENCES auth.users(id)
+);
 ```
 
-### URL Formatting Logic
-The component will intelligently format URLs:
-- If `api_display_url` is set: `{api_display_url}/v1/valuate-bus`
-- Fallback: Show actual backend URL
-- Always show actual backend URL in technical details
+### 2. New Component: ResearchInsightsPanel
+**File:** `src/components/training/ResearchInsightsPanel.tsx`
 
-### Component Props
-```typescript
-interface BrandedApiEndpointProps {
-  endpoint?: string; // e.g., "valuate-bus"
-  showTechnicalDetails?: boolean;
-}
-```
+A new tab in the Model Hub showing:
+- Correlation heatmap (top 20 feature pairs from the external analysis)
+- Feature importance ranking bar chart
+- Data limitations callout (bundle bias warning)
+- "Suggested Features to Investigate" checklist based on gaps between current engine and external findings
+
+### 3. New Component: FeatureGapAnalysis
+**File:** `src/components/training/FeatureGapAnalysis.tsx`
+
+Shows a comparison table:
+- Left column: Features currently used in the valuation engine (10 factors)
+- Right column: Top features from external analysis ranked by importance
+- Highlights: Features found significant externally but missing from current engine
+- Action buttons: "Flag for investigation" to track which features to add in future model versions
+
+### 4. New Component: CorrelationHeatmap
+**File:** `src/components/training/CorrelationHeatmap.tsx`
+
+Interactive visualization using Recharts showing:
+- Top correlated feature pairs from the external analysis data
+- Color-coded by correlation strength
+- Tooltip with correlation coefficient and interpretation
+
+### 5. Update Model Hub page
+**File:** `src/pages/ModelTraining.tsx`
+
+Add a new "Research" tab alongside existing tabs containing:
+- ResearchInsightsPanel
+- FeatureGapAnalysis
+- CorrelationHeatmap
+- Clear banner: "This analysis is from external research on unfiltered data (includes bundle sales). Use as directional guidance only."
+
+### 6. Seed the research data
+Pre-populate the `research_analyses` table with the correlation data from `Feature_Correlations.docx` and the feature selection results from the notebooks.
+
+---
 
 ## Files to Create/Modify
 
 | File | Action | Description |
 |------|--------|-------------|
-| Database migration | Create | Add `api_display_url` column |
-| `src/contexts/BrandingContext.tsx` | Modify | Add `api_display_url` to interface |
-| `src/components/docs/BrandedApiEndpoint.tsx` | Create | New branded URL display component |
-| `src/pages/ApiDocumentation.tsx` | Modify | Add branded endpoint section |
-| `src/components/docs/ApiTester.tsx` | Modify | Update URL display and code examples |
-| `src/components/settings/BrandingSettings.tsx` | Modify | Add API URL configuration field |
+| Database migration | Create | `research_analyses` table with RLS |
+| `src/components/training/ResearchInsightsPanel.tsx` | Create | Main research display component |
+| `src/components/training/FeatureGapAnalysis.tsx` | Create | Feature comparison analysis |
+| `src/components/training/CorrelationHeatmap.tsx` | Create | Correlation visualization |
+| `src/pages/ModelTraining.tsx` | Modify | Add "Research" tab |
 
-## User Experience
-1. Admins configure their branded API URL in Settings → Branding
-2. API documentation displays the professional branded URL prominently
-3. Developers can copy either URL, with clear explanation of usage
-4. Code examples include helpful comments about the URL mapping
+---
+
+## Impact Assessment
+
+- **Low risk**: No changes to the production valuation engine
+- **High value**: Makes the external research accessible and actionable within the platform
+- **Future benefit**: The feature gap analysis creates a roadmap for gradually adding validated features to the engine (after proper bundle-filtered retraining)
+- **Transparency**: Clearly labels external research limitations so users do not mistake unfiltered analysis for validated model output
+
