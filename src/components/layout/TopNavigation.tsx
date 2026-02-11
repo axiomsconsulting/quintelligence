@@ -27,7 +27,8 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { titleKey: "nav.dashboard", fallback: "Home", url: "/", icon: LayoutDashboard },
+  { titleKey: "nav.home", fallback: "Home", url: "/", icon: LayoutDashboard },
+  { titleKey: "nav.dashboard", fallback: "Fleet", url: "/dashboard", icon: Bus },
   { titleKey: "nav.valuation", fallback: "Value", url: "/valuation", icon: ListPlus },
   { titleKey: "nav.comparables", fallback: "Comps", url: "/comparables", icon: Database },
   { titleKey: "nav.docs", fallback: "Docs", url: "/documentation", icon: FileText },

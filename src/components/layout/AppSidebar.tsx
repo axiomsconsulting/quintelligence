@@ -34,7 +34,8 @@ interface NavItem {
 // - Settings (includes User Management as tab)
 const navItems: NavItem[] = [
   // Core Features
-  { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
+  { titleKey: "nav.home", fallback: "Home", url: "/", icon: LayoutDashboard },
+  { titleKey: "nav.dashboard", fallback: "Fleet Dashboard", url: "/dashboard", icon: Bus },
   { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
   { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
   
