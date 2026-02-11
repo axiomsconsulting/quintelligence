@@ -54,6 +54,7 @@ const EU_BUS_SITES = [
   { id: 'euro_auctions', name: 'Euro Auctions', url: 'https://www.euroauctions.com/en/equipment-search/commercial-vehicles/buses', region: 'EU' },
   { id: 'tradus', name: 'Tradus', url: 'https://www.tradus.com/en/buses', region: 'EU' },
   { id: 'belgian_bus_sales', name: 'Belgian Bus Sales', url: 'https://www.belgianbussales.com/en/vehicles', region: 'BE' },
+  { id: 'rbauction', name: 'Ritchie Bros (RB Auction)', url: 'https://www.rbauction.eu/search?categories=buses&rbaLocationLevelOne=EUR', region: 'EU' },
 ];
 
 interface ScrapedComparable {
@@ -104,6 +105,7 @@ export default function ComparablesDatabase() {
   const [showResetDialog, setShowResetDialog] = useState(false);
   const [minQualityScore, setMinQualityScore] = useState(50);
   const [selectedComparables, setSelectedComparables] = useState<string[]>([]);
+  const [aiDeepScan, setAiDeepScan] = useState(false);
   const { canPerformDestructiveActions } = useRolePermissions();
 
   // Fetch comparables
@@ -706,6 +708,26 @@ export default function ComparablesDatabase() {
                   </Select>
                 </div>
 
+                {/* AI Options */}
+                <div className="flex flex-col gap-3 p-4 rounded-lg border bg-muted/30">
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="ai-deep-scan"
+                      checked={aiDeepScan}
+                      onCheckedChange={(checked) => setAiDeepScan(checked === true)}
+                    />
+                    <div className="grid gap-0.5 leading-none">
+                      <label htmlFor="ai-deep-scan" className="flex items-center gap-1.5 text-sm font-medium cursor-pointer">
+                        <Sparkles className="h-3.5 w-3.5 text-primary" />
+                        Smart Extraction (AI-Powered)
+                      </label>
+                      <p className="text-xs text-muted-foreground">
+                        Uses AI to deeply scan each listing for missing attributes. Recommended for new or unfamiliar sites.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
                 <Button 
                   onClick={handleStartScrape}
                   disabled={startScrapeMutation.isPending || (!selectedSite && !customUrl)}
@@ -754,6 +776,33 @@ export default function ComparablesDatabase() {
                       </CardContent>
                     </Card>
                   ))}
+                </div>
+                
+                {/* AI Site Discovery */}
+                <div className="mt-4 p-4 border border-dashed rounded-lg flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium flex items-center gap-1.5">
+                      <Brain className="h-4 w-4 text-primary" />
+                      Discover New Bus Sites
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Use AI to find and suggest additional bus listing sites to add as scrapers
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() => {
+                      toast({
+                        title: 'Coming soon',
+                        description: 'AI-powered site discovery will be available in a future update.',
+                      });
+                    }}
+                  >
+                    <Sparkles className="h-3.5 w-3.5" />
+                    Discover Sites
+                  </Button>
                 </div>
               </CardContent>
             </Card>

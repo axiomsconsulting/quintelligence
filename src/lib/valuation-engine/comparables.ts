@@ -173,6 +173,7 @@ function mapSource(source: string | null): ComparableSale['source'] {
   if (lower.includes('autoscout')) return 'AutoScout24';
   if (lower.includes('fleequid')) return 'Fleequid';
   if (lower.includes('autoline') || lower.includes('scraped')) return 'Scraped Listing';
+  if (lower.includes('rbauction') || lower.includes('ritchie')) return 'Historical Auction';
   return 'Historical Auction';
 }
 

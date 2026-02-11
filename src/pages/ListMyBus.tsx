@@ -5,6 +5,7 @@ import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
 import * as z from "zod";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Form, FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -248,6 +249,7 @@ export default function ListMyBus() {
   const [fetchStartTime, setFetchStartTime] = useState<Date | undefined>();
   const [fetchError, setFetchError] = useState<string | undefined>();
   const [lastSavedValuationId, setLastSavedValuationId] = useState<string | null>(null);
+  const [forceAIParsing, setForceAIParsing] = useState(false);
   
   // Fleet valuation mode
   const [isFleetMode, setIsFleetMode] = useState(false);
@@ -515,7 +517,7 @@ export default function ListMyBus() {
       }, 1500);
       
       const { data: response, error } = await supabase.functions.invoke('fetch-bus-data', {
-        body: { url: fetchUrl.trim() }
+        body: { url: fetchUrl.trim(), forceAI: forceAIParsing }
       });
 
       if (error) {
@@ -694,8 +696,26 @@ export default function ListMyBus() {
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Supported: Fleequid, Mobile.de, AutoScout24, TruckScout24, Autoline
+                    Supported: Fleequid, Mobile.de, AutoScout24, TruckScout24, Autoline, RB Auction
                   </p>
+                  
+                  {/* AI-Enhanced Extraction Toggle */}
+                  <div className="flex items-center space-x-2 p-3 rounded-lg border bg-muted/30">
+                    <Checkbox
+                      id="force-ai-parsing"
+                      checked={forceAIParsing}
+                      onCheckedChange={(checked) => setForceAIParsing(checked === true)}
+                    />
+                    <div className="grid gap-0.5 leading-none">
+                      <Label htmlFor="force-ai-parsing" className="flex items-center gap-1.5 text-sm font-medium cursor-pointer">
+                        <Sparkles className="h-3.5 w-3.5 text-primary" />
+                        Smart Extraction (AI-Powered)
+                      </Label>
+                      <p className="text-xs text-muted-foreground">
+                        Enable for unsupported sites or when standard extraction returns incomplete data
+                      </p>
+                    </div>
+                  </div>
                   
                   {/* Progress Tracker */}
                   <FetchProgressTracker 

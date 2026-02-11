@@ -988,6 +988,112 @@ async function enhanceWithAI(markdown: string, regexData: ScrapedBusData & { eur
   return regexData;
 }
 
+function parseRBAuctionMarkdown(markdown: string, url: string): ScrapedBusData {
+  console.log('Parsing RB Auction (Ritchie Bros) markdown content...');
+  
+  let make: string | null = null;
+  let model: string | null = null;
+  let year: number | null = null;
+  let mileage: number | null = null;
+  let price: number | null = null;
+  let currency = 'EUR';
+  let vin: string | null = null;
+  let service_history_type: string | null = null;
+  let condition_rating: number | null = null;
+
+  // RB Auction titles follow: "YYYY Make Model Details - Bus"
+  // e.g., "2012 Mercedes-Benz Vito 9 Seat Bus (Inoperable)"
+  const titleMatch = markdown.match(/(?:^|\n)#{1,4}\s*\[?(\d{4})\s+([A-Za-z-]+(?:\s+[A-Za-z-]+)?)\s+(.+?)(?:\s*-\s*Bus|\s*\])/m);
+  if (titleMatch) {
+    year = parseInt(titleMatch[1]);
+    make = titleMatch[2].trim();
+    model = titleMatch[3].replace(/\s*\(.*?\)\s*/g, '').replace(/\d+\s*(?:seat|passenger)/i, '').trim();
+  }
+
+  // Fallback: extract from URL slug e.g., /2012-mercedes-benz-vito-9-seat-bus-
+  if (!make) {
+    const urlMatch = url.match(/\/(\d{4})-([a-z-]+?)\/\d+/i);
+    if (urlMatch) {
+      year = parseInt(urlMatch[1]);
+      const slug = urlMatch[2].replace(/-/g, ' ');
+      const knownMakes = ['mercedes benz', 'man', 'volvo', 'scania', 'iveco', 'setra', 'neoplan', 'renault', 'fiat', 'ford', 'vdl', 'van hool'];
+      for (const km of knownMakes) {
+        if (slug.toLowerCase().startsWith(km)) {
+          make = km.split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+          if (make === 'Mercedes Benz') make = 'Mercedes-Benz';
+          model = slug.substring(km.length).trim().split(' ').slice(0, 3).join(' ');
+          // Clean model: remove "seat bus", "passenger bus", etc.
+          model = model.replace(/\b\d+\s*seat\b/i, '').replace(/\bbus\b/i, '').replace(/\binoperable\b/i, '').trim();
+          if (model) model = model.charAt(0).toUpperCase() + model.slice(1);
+          break;
+        }
+      }
+    }
+  }
+
+  // Mileage: RB Auction shows "118,088 mi" or "xxx km"
+  const mileagePatterns = [
+    /([\d,]+)\s*mi\b/i,
+    /([\d,]+)\s*km\b/i,
+  ];
+  for (const pattern of mileagePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/,/g, '');
+      let parsed = parseInt(cleaned);
+      if (parsed > 0 && parsed < 2000000) {
+        // Convert miles to km if needed
+        if (pattern.source.includes('mi')) {
+          parsed = Math.round(parsed * 1.60934);
+        }
+        mileage = parsed;
+        break;
+      }
+    }
+  }
+
+  // Price: RB Auction shows sold prices (may require login)
+  const pricePatterns = [
+    /(?:sold|hammer|final|winning)\s*(?:price)?[:\s]*([\d,.']+)\s*(?:€|EUR)/i,
+    /€\s*([\d,.']+)/,
+    /([\d,.]+)\s*€/,
+  ];
+  for (const pattern of pricePatterns) {
+    const match = markdown.match(pattern);
+    if (match && match[1]) {
+      const cleaned = match[1].replace(/[,.']/g, '');
+      const parsed = parseInt(cleaned);
+      if (parsed > 500 && parsed < 1000000) {
+        price = parsed;
+        break;
+      }
+    }
+  }
+
+  // Seats/passengers from title
+  const seatsMatch = markdown.match(/(\d+)\s*(?:passenger|seat)/i);
+  
+  // VIN / Serial number
+  const vinMatch = markdown.match(/(?:serial|VIN|chassis)[:\s#]*([A-HJ-NPR-Z0-9]{17})/i);
+  if (vinMatch) {
+    vin = vinMatch[1].toUpperCase();
+  }
+
+  // Condition: check for "inoperable" or other condition indicators
+  if (/inoperable|not\s*running|non[\s-]*runner/i.test(markdown)) {
+    condition_rating = 2;
+  } else if (/good\s*condition|running/i.test(markdown)) {
+    condition_rating = 6;
+  }
+
+  // Location/country
+  const locationMatch = markdown.match(/([A-Z]{3})\s*$/m); // e.g., "NLD", "ITA", "ESP"
+
+  console.log('RB Auction extracted:', { make, model, year, mileage, price, vin, condition_rating });
+  
+  return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source: 'rbauction' };
+}
+
 function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   console.log('Parsing markdown content from Firecrawl...');
   
@@ -1008,6 +1114,9 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   }
   if (urlLower.includes('autoline')) {
     return parseAutolineMarkdown(markdown, url);
+  }
+  if (urlLower.includes('rbauction')) {
+    return parseRBAuctionMarkdown(markdown, url);
   }
   
   const lines = markdown.split('\n').filter(l => l.trim());
@@ -1164,7 +1273,7 @@ function parseMarkdownContent(markdown: string, url: string): ScrapedBusData {
   return { make, model, year, mileage, currency, price, vin, service_history_type, condition_rating, source_url: url, source };
 }
 
-async function scrapeWithFirecrawl(url: string): Promise<{ success: boolean; data?: ScrapedBusData; error?: string }> {
+async function scrapeWithFirecrawl(url: string, forceAI = false): Promise<{ success: boolean; data?: ScrapedBusData; error?: string }> {
   const apiKey = Deno.env.get('FIRECRAWL_API_KEY');
   
   if (!apiKey) {
@@ -1216,7 +1325,7 @@ async function scrapeWithFirecrawl(url: string): Promise<{ success: boolean; dat
     const isFleequid = url.toLowerCase().includes('fleequid.com');
     const hasCriticalMissing = !data.vin || !data.price || !data.make || !data.model;
     
-    if (isFleequid && hasCriticalMissing) {
+    if ((isFleequid && hasCriticalMissing) || forceAI) {
       console.log('Critical fields missing, attempting AI enhancement...');
       const enhanced = await enhanceWithAI(markdown, data as ScrapedBusData & { euro_norm?: string | null; kw?: number | null; height?: number | null });
       data = enhanced;
@@ -1455,6 +1564,8 @@ const ALLOWED_DOMAINS = [
   'autoline.info',
   'agorastore.fr',
   'fleequid.com',
+  'rbauction.eu',
+  'rbauction.com',
 ];
 
 function isAllowedDomain(url: string): boolean {
@@ -1477,7 +1588,7 @@ serve(async (req) => {
   }
 
   try {
-    const { url } = await req.json();
+    const { url, forceAI } = await req.json();
     
     if (!url) {
       return new Response(
@@ -1509,7 +1620,7 @@ serve(async (req) => {
     console.log('Fetching URL:', url);
     
     // Try Firecrawl first (more reliable for anti-bot protected sites)
-    const firecrawlResult = await scrapeWithFirecrawl(url);
+    const firecrawlResult = await scrapeWithFirecrawl(url, forceAI);
     
     if (firecrawlResult.success && firecrawlResult.data) {
       console.log('Firecrawl scrape successful:', firecrawlResult.data);
