@@ -71,6 +71,14 @@ const EU_BUS_SITES = [
     region: 'BE',
     isAuction: false,
   },
+  {
+    id: 'rbauction',
+    name: 'Ritchie Bros (RB Auction)',
+    url: 'https://www.rbauction.eu',
+    busListingUrl: 'https://www.rbauction.eu/search?listingStatuses=Sold&categories=buses&rbaLocationLevelOne=EUR',
+    region: 'EU',
+    isAuction: true,
+  },
 ];
 
 interface ScrapeRequest {
