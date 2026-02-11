@@ -10,7 +10,11 @@ export interface CardDefinition {
   minSize?: { w: number; h: number };
   route?: string; // page this card links to for "full view"
   adminOnly?: boolean;
+  /** Which section pages this card can appear on (empty = home only) */
+  sections?: SectionPage[];
 }
+
+export type SectionPage = "dashboard" | "reports" | "model-hub";
 
 export type CardCategory =
   | "overview"
@@ -43,7 +47,8 @@ export const CARD_REGISTRY: CardDefinition[] = [
     category: "overview",
     icon: "BarChart3",
     defaultSize: { w: 4, h: 2 },
-    route: "/",
+    route: "/dashboard",
+    sections: ["dashboard"],
   },
   {
     id: "data-quality",
@@ -52,7 +57,8 @@ export const CARD_REGISTRY: CardDefinition[] = [
     category: "overview",
     icon: "PieChart",
     defaultSize: { w: 4, h: 3 },
-    route: "/",
+    route: "/dashboard",
+    sections: ["dashboard"],
   },
   {
     id: "recent-valuations",
@@ -61,7 +67,8 @@ export const CARD_REGISTRY: CardDefinition[] = [
     category: "overview",
     icon: "Clock",
     defaultSize: { w: 6, h: 3 },
-    route: "/",
+    route: "/dashboard",
+    sections: ["dashboard"],
   },
   {
     id: "model-accuracy",
@@ -72,6 +79,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     defaultSize: { w: 6, h: 3 },
     route: "/model-hub",
     adminOnly: true,
+    sections: ["model-hub"],
   },
 
   // === Valuation ===
@@ -92,6 +100,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "TrendingUp",
     defaultSize: { w: 4, h: 3 },
     route: "/valuation",
+    sections: ["dashboard"],
   },
   {
     id: "reserve-pricing",
@@ -110,6 +119,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "Truck",
     defaultSize: { w: 8, h: 2 },
     route: "/valuation",
+    sections: ["dashboard"],
   },
 
   // === Data ===
@@ -121,6 +131,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "Database",
     defaultSize: { w: 6, h: 3 },
     route: "/comparables",
+    sections: ["dashboard"],
   },
   {
     id: "import-data",
@@ -131,6 +142,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     defaultSize: { w: 4, h: 2 },
     route: "/import",
     adminOnly: true,
+    sections: ["model-hub"],
   },
   {
     id: "auction-history",
@@ -140,6 +152,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "History",
     defaultSize: { w: 6, h: 3 },
     route: "/comparables",
+    sections: ["dashboard"],
   },
 
   // === Model ===
@@ -152,6 +165,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     defaultSize: { w: 4, h: 2 },
     route: "/model-hub",
     adminOnly: true,
+    sections: ["model-hub"],
   },
   {
     id: "training-data-stats",
@@ -162,6 +176,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     defaultSize: { w: 4, h: 2 },
     route: "/model-hub",
     adminOnly: true,
+    sections: ["model-hub"],
   },
   {
     id: "research-insights",
@@ -172,6 +187,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     defaultSize: { w: 6, h: 3 },
     route: "/model-hub",
     adminOnly: true,
+    sections: ["model-hub"],
   },
   {
     id: "feature-influence",
@@ -182,6 +198,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     defaultSize: { w: 4, h: 3 },
     route: "/model-hub",
     adminOnly: true,
+    sections: ["model-hub"],
   },
 
   // === Reports ===
@@ -193,6 +210,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "FileText",
     defaultSize: { w: 4, h: 2 },
     route: "/reports",
+    sections: ["reports"],
   },
   {
     id: "scheduled-reports",
@@ -202,6 +220,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "CalendarClock",
     defaultSize: { w: 4, h: 2 },
     route: "/reports",
+    sections: ["reports"],
   },
   {
     id: "analytics-reports",
@@ -211,6 +230,7 @@ export const CARD_REGISTRY: CardDefinition[] = [
     icon: "LineChart",
     defaultSize: { w: 6, h: 3 },
     route: "/reports",
+    sections: ["reports"],
   },
 
   // === Settings ===
@@ -280,6 +300,34 @@ export const DEFAULT_LAYOUTS: Record<string, DashboardLayoutItem[]> = {
 };
 
 /**
+ * Default layouts for section pages.
+ */
+export const SECTION_DEFAULT_LAYOUTS: Record<SectionPage, DashboardLayoutItem[]> = {
+  dashboard: [
+    { cardId: "fleet-summary", x: 0, y: 0, w: 4, h: 2 },
+    { cardId: "market-position", x: 4, y: 0, w: 4, h: 3 },
+    { cardId: "recent-valuations", x: 0, y: 2, w: 6, h: 3 },
+    { cardId: "fleet-valuation", x: 0, y: 5, w: 8, h: 2 },
+    { cardId: "data-quality", x: 8, y: 0, w: 4, h: 3 },
+    { cardId: "comparables-overview", x: 0, y: 7, w: 6, h: 3 },
+    { cardId: "auction-history", x: 6, y: 7, w: 6, h: 3 },
+  ],
+  reports: [
+    { cardId: "valuation-reports", x: 0, y: 0, w: 4, h: 2 },
+    { cardId: "analytics-reports", x: 4, y: 0, w: 6, h: 3 },
+    { cardId: "scheduled-reports", x: 0, y: 2, w: 4, h: 2 },
+  ],
+  "model-hub": [
+    { cardId: "active-model", x: 0, y: 0, w: 4, h: 2 },
+    { cardId: "training-data-stats", x: 4, y: 0, w: 4, h: 2 },
+    { cardId: "model-accuracy", x: 8, y: 0, w: 4, h: 3 },
+    { cardId: "feature-influence", x: 0, y: 2, w: 4, h: 3 },
+    { cardId: "research-insights", x: 4, y: 2, w: 6, h: 3 },
+    { cardId: "import-data", x: 0, y: 5, w: 4, h: 2 },
+  ],
+};
+
+/**
  * Get a card definition by ID
  */
 export function getCardById(id: string): CardDefinition | undefined {
@@ -291,4 +339,14 @@ export function getCardById(id: string): CardDefinition | undefined {
  */
 export function getAvailableCards(isAdmin: boolean): CardDefinition[] {
   return CARD_REGISTRY.filter((c) => !c.adminOnly || isAdmin);
+}
+
+/**
+ * Get cards available for a specific section page
+ */
+export function getCardsForSection(section: SectionPage, isAdmin: boolean): CardDefinition[] {
+  return CARD_REGISTRY.filter((c) => {
+    if (c.adminOnly && !isAdmin) return false;
+    return c.sections?.includes(section);
+  });
 }

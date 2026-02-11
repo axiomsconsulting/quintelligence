@@ -16,7 +16,9 @@ import {
   CardDefinition,
   CARD_CATEGORIES,
   getAvailableCards,
+  getCardsForSection,
   CardCategory,
+  SectionPage,
 } from "@/lib/card-registry";
 import { getIconComponent } from "./CardContent";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
@@ -26,17 +28,20 @@ interface CardPickerProps {
   onOpenChange: (open: boolean) => void;
   activeCardIds: string[];
   onAddCards: (cardIds: string[]) => void;
+  /** If set, only show cards relevant to this section */
+  section?: SectionPage;
 }
 
-export function CardPicker({ open, onOpenChange, activeCardIds, onAddCards }: CardPickerProps) {
+export function CardPicker({ open, onOpenChange, activeCardIds, onAddCards, section }: CardPickerProps) {
   const [search, setSearch] = useState("");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [categoryFilter, setCategoryFilter] = useState<CardCategory | "all">("all");
   const { isAdmin } = useRolePermissions();
 
   const availableCards = useMemo(() => {
-    return getAvailableCards(isAdmin).filter((c) => !activeCardIds.includes(c.id));
-  }, [isAdmin, activeCardIds]);
+    const cards = section ? getCardsForSection(section, isAdmin) : getAvailableCards(isAdmin);
+    return cards.filter((c) => !activeCardIds.includes(c.id));
+  }, [isAdmin, activeCardIds, section]);
 
   const filteredCards = useMemo(() => {
     return availableCards.filter((c) => {

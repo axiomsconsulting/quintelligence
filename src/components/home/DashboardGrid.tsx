@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import {
   GripVertical, X, Plus, Settings2, Lock, Unlock,
 } from "lucide-react";
-import { DashboardLayoutItem, getCardById } from "@/lib/card-registry";
+import { DashboardLayoutItem, getCardById, SectionPage } from "@/lib/card-registry";
 import { CardContentRenderer, getIconComponent } from "./CardContent";
 import { CardPicker } from "./CardPicker";
 import { toast } from "sonner";
@@ -14,9 +14,11 @@ interface DashboardGridProps {
   layout: DashboardLayoutItem[];
   onLayoutChange: (layout: DashboardLayoutItem[]) => void;
   isSaving: boolean;
+  /** If set, filters the card picker to this section */
+  section?: SectionPage;
 }
 
-export function DashboardGrid({ layout, onLayoutChange, isSaving }: DashboardGridProps) {
+export function DashboardGrid({ layout, onLayoutChange, isSaving, section }: DashboardGridProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [draggedIdx, setDraggedIdx] = useState<number | null>(null);
@@ -177,6 +179,7 @@ export function DashboardGrid({ layout, onLayoutChange, isSaving }: DashboardGri
         onOpenChange={setPickerOpen}
         activeCardIds={activeCardIds}
         onAddCards={addCards}
+        section={section}
       />
     </div>
   );
