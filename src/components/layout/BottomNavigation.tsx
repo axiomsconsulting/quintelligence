@@ -27,8 +27,11 @@ export function BottomNavigation() {
     return item.subItems?.filter(sub => !sub.adminOnly || canViewAdminFeatures) || [];
   };
 
-  const handleSubItemClick = (item: typeof navItemsConfig[0], tabValue: string) => {
-    navigate(`${item.url}?tab=${tabValue}`);
+  const handleSubItemClick = (item: typeof navItemsConfig[0], sub: { tabValue: string; subTab?: string }) => {
+    const params = new URLSearchParams();
+    params.set('tab', sub.tabValue);
+    if (sub.subTab) params.set('subtab', sub.subTab);
+    navigate(`${item.url}?${params.toString()}`);
     setOpenDropdown(null);
   };
 
@@ -66,12 +69,12 @@ export function BottomNavigation() {
             <div className="bg-card border border-border rounded-lg shadow-lg py-1.5 min-w-[140px]">
               {subs.map(sub => (
                 <button
-                  key={sub.tabValue}
-                  onClick={() => handleSubItemClick(item, sub.tabValue)}
+                  key={sub.subTab ? `${sub.tabValue}-${sub.subTab}` : sub.tabValue}
+                  onClick={() => handleSubItemClick(item, sub)}
                   className={cn(
                     "flex items-center gap-2.5 px-3 py-2 text-sm w-full text-left transition-colors",
                     "text-muted-foreground hover:bg-accent hover:text-foreground",
-                    location.pathname === item.url && location.search === `?tab=${sub.tabValue}` && "text-primary font-medium"
+                    location.pathname === item.url && location.search.includes(`tab=${sub.tabValue}`) && (!sub.subTab || location.search.includes(`subtab=${sub.subTab}`)) && "text-primary font-medium"
                   )}
                 >
                   <sub.icon className="w-3.5 h-3.5" />

@@ -20,11 +20,23 @@ import {
   SlidersHorizontal,
   Globe,
   Info,
+  Filter,
+  FlaskConical,
+  PieChart,
+  Target,
+  LineChart,
+  Award,
+  Braces,
+  Beaker,
+  FolderOpen,
+  FileSpreadsheet,
 } from "lucide-react";
 
 export interface SubMenuItem {
   label: string;
   tabValue: string;
+  /** Optional sub-tab within the parent tab (for 2nd-level navigation) */
+  subTab?: string;
   icon: React.ComponentType<{ className?: string }>;
   adminOnly?: boolean;
 }
@@ -61,7 +73,9 @@ export const navItemsConfig: NavItemConfig[] = [
     separator: true,
     subItems: [
       { label: "Codes", tabValue: "reason-codes", icon: BookOpen },
-      { label: "API", tabValue: "api", icon: Code },
+      { label: "API Response", tabValue: "reason-codes", subTab: "api", icon: Braces },
+      { label: "Categories", tabValue: "reason-codes", subTab: "categories", icon: Layers },
+      { label: "API Docs", tabValue: "api", icon: Code },
     ],
   },
   {
@@ -85,10 +99,21 @@ export const navItemsConfig: NavItemConfig[] = [
     separator: true,
     subItems: [
       { label: "Train", tabValue: "training", icon: Brain },
+      { label: "Versions", tabValue: "training", subTab: "versions", icon: History },
+      { label: "Training Data", tabValue: "training", subTab: "data", icon: Database },
+      { label: "Data Quality", tabValue: "training", subTab: "quality", icon: Filter },
+      { label: "Training History", tabValue: "training", subTab: "history", icon: Clock },
+      { label: "Research", tabValue: "training", subTab: "research", icon: FlaskConical },
       { label: "Analytics", tabValue: "analytics", icon: BarChart3 },
+      { label: "Distribution", tabValue: "analytics", subTab: "distribution", icon: PieChart },
+      { label: "Performance", tabValue: "analytics", subTab: "performance", icon: Target },
       { label: "Import", tabValue: "import", icon: Upload },
+      { label: "Manage Data", tabValue: "import", subTab: "manage", icon: FolderOpen },
+      { label: "Import History", tabValue: "import", subTab: "history", icon: FileSpreadsheet },
       { label: "Recalc", tabValue: "recalc", icon: Calculator },
       { label: "Algorithm", tabValue: "algorithm", icon: BookOpen },
+      { label: "Factors", tabValue: "algorithm", subTab: "factors", icon: Calculator },
+      { label: "Algo Research", tabValue: "algorithm", subTab: "research", icon: Beaker },
     ],
   },
   {

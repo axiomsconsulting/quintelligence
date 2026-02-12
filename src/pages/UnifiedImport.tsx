@@ -120,11 +120,13 @@ interface ImportedRecord {
   type: 'bus' | 'auction' | 'valuation' | 'training';
 }
 
-export default function UnifiedImport() {
+export default function UnifiedImport({ defaultTab }: { defaultTab?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<'import' | 'manage' | 'history'>('import');
+  const [activeTab, setActiveTab] = useState<'import' | 'manage' | 'history'>(
+    (defaultTab === 'manage' || defaultTab === 'history') ? defaultTab : 'import'
+  );
   
   const [step, setStep] = useState<WizardStep>('select-type');
   const [importType, setImportType] = useState<ImportType | null>(null);

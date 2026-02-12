@@ -87,7 +87,7 @@ const IMPACT_COLORS: Record<string, string> = {
   'variable': 'bg-purple-500/10 text-purple-600',
 };
 
-export default function ReasonCodesWiki() {
+export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string }) {
   const [reasonCodes, setReasonCodes] = useState<ReasonCode[]>(DEFAULT_REASON_CODES);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
@@ -253,7 +253,7 @@ export default function ReasonCodesWiki() {
         </p>
       </header>
 
-      <Tabs defaultValue="codes" className="space-y-6">
+      <Tabs defaultValue={defaultTab || "codes"} className="space-y-6">
         <TabsList>
           <TabsTrigger value="codes">Reason Codes</TabsTrigger>
           <TabsTrigger value="api">API Response Structure</TabsTrigger>

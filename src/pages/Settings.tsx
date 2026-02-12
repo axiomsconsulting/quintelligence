@@ -18,12 +18,17 @@ export default function Settings() {
   const { isAdmin } = useAuth();
   const { layoutMode, setLayoutMode, enableSubMenus, setEnableSubMenus } = useLayout();
   const { canViewAdminFeatures, canManageBranding } = useRolePermissions();
+  const [activeTab, setActiveTab] = useState(tabParam || (canViewAdminFeatures ? "branding" : "general"));
   const [notifications, setNotifications] = useState({
     emailAlerts: true,
     weeklyDigest: false,
     priceAlerts: true,
   });
   const [isRefreshing, setIsRefreshing] = useState(false);
+
+  useEffect(() => {
+    if (tabParam) setActiveTab(tabParam);
+  }, [tabParam]);
 
   const handleToggle = (key: keyof typeof notifications) => {
     setNotifications(prev => ({ ...prev, [key]: !prev[key] }));
@@ -39,7 +44,7 @@ export default function Settings() {
         </p>
       </header>
 
-      <Tabs defaultValue={tabParam || (canViewAdminFeatures ? "branding" : "general")} className="space-y-6">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
         <TabsList className="flex-wrap">
           {canViewAdminFeatures && (
             <TabsTrigger value="branding" className="gap-2">

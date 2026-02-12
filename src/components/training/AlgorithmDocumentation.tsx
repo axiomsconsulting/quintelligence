@@ -87,8 +87,8 @@ Reserve Price = Original MSRP (Make/Model Specific)
   }
 };
 
-export function AlgorithmDocumentation() {
-  const [activeTab, setActiveTab] = useState("overview");
+export function AlgorithmDocumentation({ defaultTab }: { defaultTab?: string }) {
+  const [activeTab, setActiveTab] = useState(defaultTab || "overview");
 
   // Fetch historical valuation performance
   const { data: valuationStats } = useQuery({
