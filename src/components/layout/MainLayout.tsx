@@ -7,6 +7,8 @@ import { MobileMenuTrigger } from "./MobileMenuTrigger";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
+import { GuidedTourOverlay } from "@/components/tour/GuidedTourOverlay";
+import { TourWelcomeDialog } from "@/components/tour/TourWelcomeDialog";
 
 export function MainLayout() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
@@ -31,6 +33,8 @@ export function MainLayout() {
             <Outlet />
           </div>
         </main>
+        <GuidedTourOverlay />
+        <TourWelcomeDialog />
       </div>
     );
   }
@@ -63,6 +67,8 @@ export function MainLayout() {
           <Outlet />
         </div>
       </main>
+      <GuidedTourOverlay />
+      <TourWelcomeDialog />
     </div>
   );
 }
