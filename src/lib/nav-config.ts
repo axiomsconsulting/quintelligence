@@ -18,6 +18,7 @@ import {
   History,
   Clock,
   SlidersHorizontal,
+  Globe,
 } from "lucide-react";
 
 export interface SubMenuItem {
@@ -40,7 +41,17 @@ export interface NavItemConfig {
 export const navItemsConfig: NavItemConfig[] = [
   { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
   { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
-  { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
+  {
+    titleKey: "nav.comparables",
+    fallback: "Comparables",
+    url: "/comparables",
+    icon: Database,
+    subItems: [
+      { label: "Browse Data", tabValue: "browse", icon: Database },
+      { label: "Site Scraper", tabValue: "scrape", icon: Globe },
+      { label: "Scrape History", tabValue: "jobs", icon: Clock },
+    ],
+  },
   {
     titleKey: "nav.docs",
     fallback: "Documentation",
