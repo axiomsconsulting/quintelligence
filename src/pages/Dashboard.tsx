@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { 
   Bus, 
   TrendingUp, 
@@ -9,18 +9,15 @@ import {
   CheckCircle2,
   ArrowUpRight,
   ArrowDownRight,
-  ExternalLink,
   Search,
   Filter,
   X,
   ChevronRight,
-  FileText,
-  Eye,
   SlidersHorizontal,
   ChevronDown,
-  ChevronLeft
+  ChevronLeft,
+  ArrowUpDown
 } from "lucide-react";
-import { format } from "date-fns";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +45,7 @@ import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
 
 type StatusFilter = 'all' | 'pending' | 'valued' | 'sold';
+type SortOption = 'recent-added' | 'recent-valuations' | 'reserve-high' | 'reserve-low' | 'starting-high' | 'starting-low' | 'mileage-high' | 'mileage-low' | 'condition-high' | 'condition-low' | 'name-az' | 'name-za';
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -60,6 +58,7 @@ export default function Dashboard() {
   const [euroFilter, setEuroFilter] = useState<string>('all');
   const [conditionRange, setConditionRange] = useState<[number, number]>([0, 10]);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [sortOption, setSortOption] = useState<SortOption>('recent-added');
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const assetInventoryRef = useRef<HTMLDivElement>(null);
@@ -76,26 +75,13 @@ export default function Dashboard() {
     },
   });
 
-  const { data: valuations } = useQuery({
-    queryKey: ["valuation_logs"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("valuation_logs")
-        .select("*, buses(*)")
-        .order("created_at", { ascending: false })
-        .limit(5);
-      if (error) throw error;
-      return data;
-    },
-  });
-
   // Fetch all valuations to map bus_id → valuation data (id, prices)
   const { data: allValuations } = useQuery({
     queryKey: ["all-valuation-bus-map"],
     queryFn: async () => {
       const { data, error } = await supabase
         .from("valuation_logs")
-        .select("id, bus_id, recommended_price, output_data")
+        .select("id, bus_id, recommended_price, output_data, created_at")
         .order("created_at", { ascending: false });
       if (error) throw error;
       return data;
@@ -111,7 +97,8 @@ export default function Dashboard() {
     allValuations?.filter(v => v.bus_id).map(v => [v.bus_id, {
       id: v.id,
       reservePrice: v.recommended_price,
-      startingPrice: Math.round((v.recommended_price || 0) * ((v.output_data as any)?.startingPricePercent || 0.8))
+      startingPrice: Math.round((v.recommended_price || 0) * ((v.output_data as any)?.startingPricePercent || 0.8)),
+      valuatedAt: v.created_at,
     }]) || []
   );
 
@@ -177,6 +164,57 @@ export default function Dashboard() {
     return true;
   }) || [];
 
+  // Sort filtered results
+  const sortedBuses = useMemo(() => {
+    const sorted = [...filteredBuses];
+    switch (sortOption) {
+      case 'recent-added':
+        sorted.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+        break;
+      case 'recent-valuations':
+        sorted.sort((a, b) => {
+          const aDate = busValuationDataMap.get(a.id)?.valuatedAt;
+          const bDate = busValuationDataMap.get(b.id)?.valuatedAt;
+          if (!aDate && !bDate) return 0;
+          if (!aDate) return 1;
+          if (!bDate) return -1;
+          return new Date(bDate).getTime() - new Date(aDate).getTime();
+        });
+        break;
+      case 'reserve-high':
+        sorted.sort((a, b) => (busValuationDataMap.get(b.id)?.reservePrice || 0) - (busValuationDataMap.get(a.id)?.reservePrice || 0));
+        break;
+      case 'reserve-low':
+        sorted.sort((a, b) => (busValuationDataMap.get(a.id)?.reservePrice || 0) - (busValuationDataMap.get(b.id)?.reservePrice || 0));
+        break;
+      case 'starting-high':
+        sorted.sort((a, b) => (busValuationDataMap.get(b.id)?.startingPrice || 0) - (busValuationDataMap.get(a.id)?.startingPrice || 0));
+        break;
+      case 'starting-low':
+        sorted.sort((a, b) => (busValuationDataMap.get(a.id)?.startingPrice || 0) - (busValuationDataMap.get(b.id)?.startingPrice || 0));
+        break;
+      case 'mileage-high':
+        sorted.sort((a, b) => (b.mileage || 0) - (a.mileage || 0));
+        break;
+      case 'mileage-low':
+        sorted.sort((a, b) => (a.mileage || 0) - (b.mileage || 0));
+        break;
+      case 'condition-high':
+        sorted.sort((a, b) => (b.condition_rating || 0) - (a.condition_rating || 0));
+        break;
+      case 'condition-low':
+        sorted.sort((a, b) => (a.condition_rating || 0) - (b.condition_rating || 0));
+        break;
+      case 'name-az':
+        sorted.sort((a, b) => `${a.make} ${a.model}`.localeCompare(`${b.make} ${b.model}`));
+        break;
+      case 'name-za':
+        sorted.sort((a, b) => `${b.make} ${b.model}`.localeCompare(`${a.make} ${a.model}`));
+        break;
+    }
+    return sorted;
+  }, [filteredBuses, sortOption, busValuationDataMap]);
+
   // Active filter count
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -200,6 +238,7 @@ export default function Dashboard() {
     setMileageRange({ min: '', max: '' });
     setEuroFilter('all');
     setConditionRange([0, 10]);
+    setSortOption('recent-added');
     setCurrentPage(1);
   };
 
@@ -304,7 +343,7 @@ export default function Dashboard() {
           <div>
             <h2 className="text-lg font-semibold">Asset Inventory</h2>
             <p className="text-sm text-muted-foreground">
-              {filteredBuses.length} assets matching filters
+              {sortedBuses.length} assets matching filters
             </p>
           </div>
           
@@ -337,6 +376,27 @@ export default function Dashboard() {
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="valued">Valued</SelectItem>
                 <SelectItem value="sold">Sold</SelectItem>
+              </SelectContent>
+            </Select>
+
+            <Select value={sortOption} onValueChange={(v) => { setSortOption(v as SortOption); setCurrentPage(1); }}>
+              <SelectTrigger className="w-48">
+                <ArrowUpDown className="w-4 h-4 mr-2" />
+                <SelectValue placeholder="Sort by" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="recent-added">Recently Added</SelectItem>
+                <SelectItem value="recent-valuations">Recent Valuations</SelectItem>
+                <SelectItem value="reserve-high">Reserve Price: High → Low</SelectItem>
+                <SelectItem value="reserve-low">Reserve Price: Low → High</SelectItem>
+                <SelectItem value="starting-high">Starting Price: High → Low</SelectItem>
+                <SelectItem value="starting-low">Starting Price: Low → High</SelectItem>
+                <SelectItem value="mileage-high">Mileage: High → Low</SelectItem>
+                <SelectItem value="mileage-low">Mileage: Low → High</SelectItem>
+                <SelectItem value="condition-high">Condition: Best First</SelectItem>
+                <SelectItem value="condition-low">Condition: Worst First</SelectItem>
+                <SelectItem value="name-az">Name: A → Z</SelectItem>
+                <SelectItem value="name-za">Name: Z → A</SelectItem>
               </SelectContent>
             </Select>
 
@@ -490,7 +550,7 @@ export default function Dashboard() {
 
               <div className="flex items-center justify-between pt-2 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Showing {filteredBuses.length} of {totalBuses} assets
+                  Showing {sortedBuses.length} of {totalBuses} assets
                 </span>
                 {activeFilterCount > 0 && (
                   <Button variant="ghost" size="sm" onClick={clearAllFilters}>
@@ -503,7 +563,7 @@ export default function Dashboard() {
           </CollapsibleContent>
         </Collapsible>
 
-        {filteredBuses.length > 0 ? (
+        {sortedBuses.length > 0 ? (
           <div className="rounded-lg border overflow-hidden">
             <Table>
               <TableHeader>
@@ -518,7 +578,7 @@ export default function Dashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredBuses
+                {sortedBuses
                   .slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
                   .map((bus) => {
                     const valuationData = busValuationDataMap.get(bus.id);
@@ -598,10 +658,10 @@ export default function Dashboard() {
             </Table>
             
             {/* Pagination */}
-            {filteredBuses.length > itemsPerPage && (
+            {sortedBuses.length > itemsPerPage && (
               <div className="flex items-center justify-between px-4 py-3 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filteredBuses.length)} of {filteredBuses.length} assets
+                  Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, sortedBuses.length)} of {sortedBuses.length} assets
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -614,9 +674,9 @@ export default function Dashboard() {
                     Previous
                   </Button>
                   <div className="flex items-center gap-1">
-                    {Array.from({ length: Math.ceil(filteredBuses.length / itemsPerPage) }, (_, i) => i + 1)
+                    {Array.from({ length: Math.ceil(sortedBuses.length / itemsPerPage) }, (_, i) => i + 1)
                       .filter(page => {
-                        const totalPages = Math.ceil(filteredBuses.length / itemsPerPage);
+                        const totalPages = Math.ceil(sortedBuses.length / itemsPerPage);
                         return page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1;
                       })
                       .map((page, idx, arr) => (
@@ -638,8 +698,8 @@ export default function Dashboard() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setCurrentPage(p => Math.min(Math.ceil(filteredBuses.length / itemsPerPage), p + 1))}
-                    disabled={currentPage >= Math.ceil(filteredBuses.length / itemsPerPage)}
+                    onClick={() => setCurrentPage(p => Math.min(Math.ceil(sortedBuses.length / itemsPerPage), p + 1))}
+                    disabled={currentPage >= Math.ceil(sortedBuses.length / itemsPerPage)}
                   >
                     Next
                     <ChevronRight className="h-4 w-4" />
@@ -660,102 +720,6 @@ export default function Dashboard() {
           </div>
         )}
 
-      </div>
-
-      {/* Recent Activity */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Recent Buses */}
-        <div className="stat-card">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">Recently Added</h2>
-            <Button 
-              variant="ghost" 
-              size="sm"
-              onClick={() => handleDrillDown('all')}
-            >
-              View all
-              <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
-          </div>
-          {buses && buses.length > 0 ? (
-            <div className="space-y-3">
-              {buses.slice(0, 5).map((bus) => (
-                <div 
-                  key={bus.id} 
-                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors"
-                >
-                  <div>
-                    <p className="font-medium">
-                      {bus.year} {bus.make} {bus.model}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {bus.mileage?.toLocaleString()} km
-                    </p>
-                  </div>
-                  <Badge variant={
-                    bus.status === 'pending' ? 'outline' :
-                    bus.status === 'valued' ? 'secondary' : 'default'
-                  }>
-                    {bus.status}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              <Bus className="w-12 h-12 mx-auto mb-3 opacity-50" />
-              <p>No buses added yet</p>
-              <p className="text-sm">Start by adding a new valuation</p>
-            </div>
-          )}
-        </div>
-
-        {/* Recent Valuations */}
-        <div className="stat-card">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">Recent Valuations</h2>
-            <Button 
-              variant="ghost" 
-              size="sm"
-              onClick={() => handleDrillDown('valued')}
-            >
-              View all
-              <ChevronRight className="w-4 h-4 ml-1" />
-            </Button>
-          </div>
-          {valuations && valuations.length > 0 ? (
-            <div className="space-y-3">
-              {valuations.map((val) => (
-                <Link 
-                  key={val.id} 
-                  to={`/valuation/${val.id}`}
-                  className="flex items-center justify-between p-3 rounded-lg bg-muted/50 hover:bg-muted transition-colors group"
-                >
-                  <div>
-                    <p className="font-medium font-mono">
-                      €{Number(val.recommended_price).toLocaleString()}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Confidence: {(Number(val.confidence_score) * 100).toFixed(0)}%
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm text-muted-foreground">
-                      {format(new Date(val.created_at), "MMM d, HH:mm")}
-                    </span>
-                    <ExternalLink className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-                  </div>
-                </Link>
-              ))}
-            </div>
-          ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              <TrendingUp className="w-12 h-12 mx-auto mb-3 opacity-50" />
-              <p>No valuations yet</p>
-              <p className="text-sm">Run your first valuation to see results</p>
-            </div>
-          )}
-        </div>
       </div>
     </div>
   );
