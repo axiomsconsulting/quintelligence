@@ -247,10 +247,33 @@ export default function BulkValuation() {
 
         const valuation = calculateReservePrice(busData, seller, buyer);
 
-        // Save to valuation_logs
+        // Save bus record first
+        const { data: savedBus, error: busErr } = await supabase
+          .from("buses")
+          .insert({
+            make: bus.make,
+            model: bus.model,
+            year: bus.year,
+            mileage: bus.mileage || 0,
+            vin: bus.vin || null,
+            euro_norm: bus.euroNorm || null,
+            condition_rating: bus.conditionRating || 7,
+            kw: bus.kw || null,
+            height: bus.height || null,
+            brand: bus.make,
+            status: "valued",
+            user_id: user.id,
+          })
+          .select("id")
+          .single();
+
+        if (busErr) throw busErr;
+
+        // Save to valuation_logs linked to bus
         const { data: saved, error: saveErr } = await supabase
           .from("valuation_logs")
           .insert({
+            bus_id: savedBus.id,
             input_data: JSON.parse(JSON.stringify({ busData: bus })),
             output_data: JSON.parse(JSON.stringify(valuation)),
             recommended_price: valuation.recommendedReservePrice,
@@ -284,6 +307,8 @@ export default function BulkValuation() {
     setProcessing(false);
     setStep("results");
     queryClient.invalidateQueries({ queryKey: ["valuation-history"] });
+    queryClient.invalidateQueries({ queryKey: ["buses"] });
+    queryClient.invalidateQueries({ queryKey: ["all-valuation-bus-map"] });
     const successCount = batchResults.filter((r) => r.success).length;
     toast.success(`${successCount}/${batchResults.length} valuations completed`);
   }, [buses, user, queryClient]);
