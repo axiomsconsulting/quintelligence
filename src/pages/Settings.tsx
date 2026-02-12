@@ -50,10 +50,24 @@ export default function Settings() {
 
       <Tabs defaultValue={tabParam || (canViewAdminFeatures ? "branding" : "general")} className="space-y-6">
         <TabsList className="flex-wrap">
-          {canViewAdminFeatures && <TabsTrigger value="branding">Branding</TabsTrigger>}
-          <TabsTrigger value="general">General</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="data">Data Management</TabsTrigger>
+          {canViewAdminFeatures && (
+            <TabsTrigger value="branding" className="gap-2">
+              <Palette className="h-4 w-4" />
+              Branding
+            </TabsTrigger>
+          )}
+          <TabsTrigger value="general" className="gap-2">
+            <SlidersHorizontal className="h-4 w-4" />
+            General
+          </TabsTrigger>
+          <TabsTrigger value="notifications" className="gap-2">
+            <Bell className="h-4 w-4" />
+            Notifications
+          </TabsTrigger>
+          <TabsTrigger value="data" className="gap-2">
+            <Shield className="h-4 w-4" />
+            Data
+          </TabsTrigger>
           {canViewAdminFeatures && (
             <TabsTrigger value="users" className="gap-2">
               <Users className="h-4 w-4" />

@@ -11,12 +11,14 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { GuidedTourOverlay } from "@/components/tour/GuidedTourOverlay";
 import { TourWelcomeDialog } from "@/components/tour/TourWelcomeDialog";
+import { useBranding } from "@/contexts/BrandingContext";
 
 export function MainLayout() {
   const [sidebarHovered, setSidebarHovered] = useState(false);
   const { layoutMode, setIsMobileMenuOpen } = useLayout();
   const isMobile = useIsMobile();
   const location = useLocation();
+  const { branding } = useBranding();
 
   // Close mobile menu on route change
   useEffect(() => {
@@ -32,7 +34,12 @@ export function MainLayout() {
         <RouteProgressBar />
         {/* Minimal top header for mobile */}
         <header className="fixed top-0 left-0 right-0 h-14 bg-card/95 backdrop-blur-md border-b border-border z-40 flex items-center justify-between px-4">
-          <span className="text-sm font-semibold text-foreground">BusValue</span>
+          <div className="flex items-center gap-2.5">
+            {branding?.logo_url && (
+              <img src={branding.logo_url} alt={branding.app_name || 'Logo'} className="h-7 w-auto object-contain" />
+            )}
+            <span className="text-sm font-semibold text-foreground">{branding?.app_name || 'BusValue'}</span>
+          </div>
           <UserProfileDropdown />
         </header>
         <main className="min-h-screen pt-14 pb-20">
