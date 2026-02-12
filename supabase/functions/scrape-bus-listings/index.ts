@@ -133,6 +133,7 @@ interface BusListing {
   source_url?: string;
   condition_description?: string;
   is_auction?: boolean;
+  image_url?: string;
 }
 
 // Build paginated URL based on site-specific pagination pattern
@@ -163,6 +164,7 @@ function parseBusListings(markdown: string, sourceSite: string): BusListing[] {
     euroNorm: /(?:Euro|EURO|EEV)\s*([3-6]|VI|V|IV|III)/gi,
     power: /(\d{2,4})\s*(?:kW|KW|hp|HP|PS)/gi,
     seats: /(\d{1,3})\s*(?:seats|seater|places|Sitze|sièges)/gi,
+    image: /!\[[^\]]*\]\((https?:\/\/[^\s)]+\.(?:jpg|jpeg|png|webp)[^\s)]*)\)/gi,
   };
 
   const busManufacturers = [
@@ -234,6 +236,13 @@ function parseBusListings(markdown: string, sourceSite: string): BusListing[] {
       if (seats > 0 && seats < 100) listing.seating_capacity = seats;
     }
     
+    // Extract first image URL from the block
+    const imageMatch = block.match(patterns.image);
+    if (imageMatch) {
+      const urlMatch = imageMatch[0].match(/\((https?:\/\/[^\s)]+)\)/);
+      if (urlMatch) listing.image_url = urlMatch[1];
+    }
+
     if (listing.make || listing.year) {
       listing.title = [listing.make, listing.model, listing.year].filter(Boolean).join(' ');
     }
@@ -294,6 +303,7 @@ async function saveListings(
       country: l.country || region,
       condition_description: l.condition_description,
       data_quality_score: calculateQualityScore(l),
+      image_url: l.image_url || null,
       raw_data: l,
     }));
 
