@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { AppSidebar } from "./AppSidebar";
 import { TopNavigation } from "./TopNavigation";
+import { BottomNavigation } from "./BottomNavigation";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 import { MobileMenuTrigger } from "./MobileMenuTrigger";
 import { RouteProgressBar } from "./RouteProgressBar";
@@ -12,7 +13,7 @@ import { GuidedTourOverlay } from "@/components/tour/GuidedTourOverlay";
 import { TourWelcomeDialog } from "@/components/tour/TourWelcomeDialog";
 
 export function MainLayout() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarHovered, setSidebarHovered] = useState(false);
   const { layoutMode, setIsMobileMenuOpen } = useLayout();
   const isMobile = useIsMobile();
   const location = useLocation();
@@ -22,8 +23,29 @@ export function MainLayout() {
     setIsMobileMenuOpen(false);
   }, [location.pathname, setIsMobileMenuOpen]);
 
-  // Force top nav on mobile
-  const effectiveLayout = isMobile ? "topnav" : layoutMode;
+  // Mobile always uses bottom nav
+  const effectiveLayout = isMobile ? "bottomnav" : layoutMode;
+
+  if (effectiveLayout === "bottomnav") {
+    return (
+      <div className="min-h-screen bg-background">
+        <RouteProgressBar />
+        {/* Minimal top header for mobile */}
+        <header className="fixed top-0 left-0 right-0 h-14 bg-card/95 backdrop-blur-md border-b border-border z-40 flex items-center justify-between px-4">
+          <span className="text-sm font-semibold text-foreground">BusValue</span>
+          <UserProfileDropdown />
+        </header>
+        <main className="min-h-screen pt-14 pb-20">
+          <div className="p-4">
+            <Outlet />
+          </div>
+        </main>
+        <BottomNavigation />
+        <GuidedTourOverlay />
+        <TourWelcomeDialog />
+      </div>
+    );
+  }
 
   if (effectiveLayout === "topnav") {
     return (
@@ -41,29 +63,36 @@ export function MainLayout() {
     );
   }
 
-  // Sidebar layout (desktop only)
+  // Sidebar layout (desktop only) - collapsed by default, expand on hover
+  const expanded = sidebarHovered;
+
   return (
     <div className="min-h-screen bg-background">
       <RouteProgressBar />
-      <AppSidebar 
-        collapsed={sidebarCollapsed} 
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} 
-      />
-      
+      <div
+        onMouseEnter={() => setSidebarHovered(true)}
+        onMouseLeave={() => setSidebarHovered(false)}
+      >
+        <AppSidebar
+          collapsed={!expanded}
+          onToggle={() => setSidebarHovered(!sidebarHovered)}
+        />
+      </div>
+
       {/* Top Header Bar */}
-      <header 
+      <header
         className={cn(
           "fixed top-0 right-0 h-16 bg-card/80 backdrop-blur-md border-b border-border z-40 flex items-center justify-end px-6 transition-all duration-300",
-          sidebarCollapsed ? "left-16" : "left-64"
+          expanded ? "left-64" : "left-16"
         )}
       >
         <UserProfileDropdown />
       </header>
 
-      <main 
+      <main
         className={cn(
           "min-h-screen pt-16 transition-all duration-300",
-          sidebarCollapsed ? "ml-16" : "ml-64"
+          expanded ? "ml-64" : "ml-16"
         )}
       >
         <div className="p-8">

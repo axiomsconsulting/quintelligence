@@ -39,28 +39,28 @@ export interface NavItemConfig {
 }
 
 export const navItemsConfig: NavItemConfig[] = [
-  { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
-  { titleKey: "nav.valuation", fallback: "New Valuation", url: "/valuation", icon: ListPlus },
+  { titleKey: "nav.dashboard", fallback: "Home", url: "/", icon: LayoutDashboard },
+  { titleKey: "nav.valuation", fallback: "Valuate", url: "/valuation", icon: ListPlus },
   {
     titleKey: "nav.comparables",
-    fallback: "Comparables",
+    fallback: "Comps",
     url: "/comparables",
     icon: Database,
     subItems: [
-      { label: "Browse Data", tabValue: "browse", icon: Database },
-      { label: "Site Scraper", tabValue: "scrape", icon: Globe },
-      { label: "Scrape History", tabValue: "jobs", icon: Clock },
+      { label: "Browse", tabValue: "browse", icon: Database },
+      { label: "Scraper", tabValue: "scrape", icon: Globe },
+      { label: "History", tabValue: "jobs", icon: Clock },
     ],
   },
   {
     titleKey: "nav.docs",
-    fallback: "Documentation",
+    fallback: "Docs",
     url: "/documentation",
     icon: FileText,
     separator: true,
     subItems: [
-      { label: "Reason Codes", tabValue: "reason-codes", icon: BookOpen },
-      { label: "API Reference", tabValue: "api", icon: Code },
+      { label: "Codes", tabValue: "reason-codes", icon: BookOpen },
+      { label: "API", tabValue: "api", icon: Code },
     ],
   },
   {
@@ -71,22 +71,22 @@ export const navItemsConfig: NavItemConfig[] = [
     subItems: [
       { label: "Valuations", tabValue: "valuations", icon: FileText },
       { label: "Analytics", tabValue: "analytics", icon: BarChart3 },
-      { label: "ML Performance", tabValue: "ml-performance", icon: Brain },
+      { label: "ML Perf", tabValue: "ml-performance", icon: Brain },
       { label: "Scheduled", tabValue: "scheduled", icon: Clock },
     ],
   },
   {
     titleKey: "nav.model",
-    fallback: "Model Hub",
+    fallback: "Models",
     url: "/model-hub",
     icon: Brain,
     adminOnly: true,
     separator: true,
     subItems: [
-      { label: "Training", tabValue: "training", icon: Brain },
+      { label: "Train", tabValue: "training", icon: Brain },
       { label: "Analytics", tabValue: "analytics", icon: BarChart3 },
-      { label: "Import Data", tabValue: "import", icon: Upload },
-      { label: "Recalculate", tabValue: "recalc", icon: Calculator },
+      { label: "Import", tabValue: "import", icon: Upload },
+      { label: "Recalc", tabValue: "recalc", icon: Calculator },
       { label: "Algorithm", tabValue: "algorithm", icon: BookOpen },
     ],
   },
@@ -99,7 +99,7 @@ export const navItemsConfig: NavItemConfig[] = [
     subItems: [
       { label: "Branding", tabValue: "branding", icon: Palette, adminOnly: true },
       { label: "General", tabValue: "general", icon: SlidersHorizontal },
-      { label: "Notifications", tabValue: "notifications", icon: Bell },
+      { label: "Alerts", tabValue: "notifications", icon: Bell },
       { label: "Data", tabValue: "data", icon: Shield },
       { label: "Users", tabValue: "users", icon: Users, adminOnly: true },
       { label: "Versions", tabValue: "versions", icon: History },

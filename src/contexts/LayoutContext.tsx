@@ -2,7 +2,7 @@ import { createContext, useContext, useState, useEffect, ReactNode, useCallback 
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "./AuthContext";
 
-type LayoutMode = "sidebar" | "topnav";
+export type LayoutMode = "sidebar" | "topnav" | "bottomnav";
 
 interface LayoutContextType {
   layoutMode: LayoutMode;
