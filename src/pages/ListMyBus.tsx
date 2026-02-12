@@ -24,7 +24,12 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History, Users } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History, Users, ChevronDown } from "lucide-react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { ValuationExport } from "@/components/valuation/ValuationExport";
@@ -797,6 +802,31 @@ export default function ListMyBus() {
           <CardContent>
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                {/* Required Fields Progress */}
+                {(() => {
+                  const requiredFields = [watchedValues.vin, watchedValues.brand, watchedValues.model, watchedValues.year, watchedValues.mileage];
+                  const filled = requiredFields.filter(v => v && v !== '' && v !== 0).length;
+                  return (
+                    <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 border">
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between mb-1">
+                          <span className="text-xs font-medium text-muted-foreground">{filled} of 5 required fields</span>
+                          <span className="text-xs text-muted-foreground">{Math.round((filled / 5) * 100)}%</span>
+                        </div>
+                        <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                          <div className="h-full bg-primary rounded-full transition-all duration-300" style={{ width: `${(filled / 5) * 100}%` }} />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Section: Identification */}
+                <div className="space-y-4">
+                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">1</span>
+                    Identification
+                  </h3>
                 <FormField
                   control={form.control}
                   name="vin"
@@ -970,6 +1000,14 @@ export default function ListMyBus() {
                       )}
                     />
                   </div>
+                </div>
+
+                {/* Section: Condition & Specs */}
+                <div className="space-y-4">
+                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">2</span>
+                    Condition & Specs
+                  </h3>
 
                   <div className="grid grid-cols-2 gap-4">
                     <FormField
@@ -1018,6 +1056,18 @@ export default function ListMyBus() {
                       )}
                     />
                   </div>
+                </div>
+
+                {/* Section: Advanced (Collapsible) */}
+                <Collapsible>
+                  <CollapsibleTrigger asChild>
+                    <button type="button" className="flex items-center gap-2 text-sm font-semibold text-foreground w-full group">
+                      <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">3</span>
+                      Advanced Options
+                      <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="space-y-4 pt-3">
 
                   <div className="grid grid-cols-2 gap-4">
                     <FormField
@@ -1083,7 +1133,9 @@ export default function ListMyBus() {
                         </FormControl>
                       </FormItem>
                     )}
-                  />
+                   />
+                  </CollapsibleContent>
+                </Collapsible>
 
                   {/* Action Buttons */}
                   <div className="space-y-3 pt-2">

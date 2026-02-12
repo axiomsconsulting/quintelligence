@@ -40,7 +40,7 @@ export interface NavItemConfig {
 
 export const navItemsConfig: NavItemConfig[] = [
   { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
-  { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
+  { titleKey: "nav.valuation", fallback: "New Valuation", url: "/valuation", icon: ListPlus },
   {
     titleKey: "nav.comparables",
     fallback: "Comparables",
