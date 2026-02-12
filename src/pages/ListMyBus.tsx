@@ -25,6 +25,7 @@ import {
   DialogFooter 
 } from "@/components/ui/dialog";
 import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History, Users, ChevronDown } from "lucide-react";
+import { ValuationImageUpload } from "@/components/valuation/ValuationImageUpload";
 import {
   Collapsible,
   CollapsibleContent,
@@ -255,6 +256,7 @@ export default function ListMyBus() {
   const [fetchError, setFetchError] = useState<string | undefined>();
   const [lastSavedValuationId, setLastSavedValuationId] = useState<string | null>(null);
   const [forceAIParsing, setForceAIParsing] = useState(false);
+  const [listingImageUrl, setListingImageUrl] = useState<string | null>(null);
   
   // Fleet valuation mode
   const [isFleetMode, setIsFleetMode] = useState(false);
@@ -383,7 +385,8 @@ export default function ListMyBus() {
         confidence_score: valuation.confidenceScore,
         reasoning: valuation.reasoning,
         user_id: user.id,
-      }).select().single();
+        image_url: listingImageUrl,
+      } as any).select().single();
 
       if (error) throw error;
 
@@ -443,7 +446,8 @@ export default function ListMyBus() {
           confidence_score: valuation.confidenceScore,
           reasoning: valuation.reasoning,
           user_id: user.id,
-        });
+          image_url: listingImageUrl,
+        } as any);
       }
 
       queryClient.invalidateQueries({ queryKey: ["valuation-history", user.id] });
@@ -1136,6 +1140,19 @@ export default function ListMyBus() {
                    />
                   </CollapsibleContent>
                 </Collapsible>
+
+                {/* Section: Listing Photo */}
+                <div className="space-y-2">
+                  <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                    <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">4</span>
+                    Listing Photo
+                  </h3>
+                  <ValuationImageUpload
+                    imageUrl={listingImageUrl}
+                    onImageChange={setListingImageUrl}
+                    bucket="valuation-images"
+                  />
+                </div>
 
                   {/* Action Buttons */}
                   <div className="space-y-3 pt-2">

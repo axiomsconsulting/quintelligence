@@ -1,12 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info, Loader2 } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info, Loader2, HardDrive } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
 import { DevelopmentLog } from "@/components/settings/DevelopmentLog";
 import { FeaturesList } from "@/components/settings/FeaturesList";
 import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
+import { StorageUsagePanel } from "@/components/settings/StorageUsagePanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
@@ -103,6 +104,10 @@ export default function Settings() {
           <TabsTrigger value="data" className="gap-2">
             <Shield className="h-4 w-4" />
             Data
+          </TabsTrigger>
+          <TabsTrigger value="storage" className="gap-2">
+            <HardDrive className="h-4 w-4" />
+            Storage
           </TabsTrigger>
           {canViewAdminFeatures && (
             <TabsTrigger value="users" className="gap-2">
@@ -411,6 +416,11 @@ export default function Settings() {
               </div>
             </div>
           </div>
+        </TabsContent>
+
+        {/* Storage Tab */}
+        <TabsContent value="storage" className="max-w-3xl">
+          <StorageUsagePanel />
         </TabsContent>
 
         {/* Users Tab */}

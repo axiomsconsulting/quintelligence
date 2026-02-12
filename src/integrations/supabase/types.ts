@@ -714,6 +714,7 @@ export type Database = {
           fuel_type: string | null
           height_meters: number | null
           id: string
+          image_url: string | null
           is_auction: boolean | null
           make: string | null
           mileage: number | null
@@ -746,6 +747,7 @@ export type Database = {
           fuel_type?: string | null
           height_meters?: number | null
           id?: string
+          image_url?: string | null
           is_auction?: boolean | null
           make?: string | null
           mileage?: number | null
@@ -778,6 +780,7 @@ export type Database = {
           fuel_type?: string | null
           height_meters?: number | null
           id?: string
+          image_url?: string | null
           is_auction?: boolean | null
           make?: string | null
           mileage?: number | null
@@ -1099,6 +1102,7 @@ export type Database = {
           confidence_score: number | null
           created_at: string
           id: string
+          image_url: string | null
           input_data: Json
           output_data: Json
           reasoning: string | null
@@ -1112,6 +1116,7 @@ export type Database = {
           confidence_score?: number | null
           created_at?: string
           id?: string
+          image_url?: string | null
           input_data: Json
           output_data: Json
           reasoning?: string | null
@@ -1125,6 +1130,7 @@ export type Database = {
           confidence_score?: number | null
           created_at?: string
           id?: string
+          image_url?: string | null
           input_data?: Json
           output_data?: Json
           reasoning?: string | null
