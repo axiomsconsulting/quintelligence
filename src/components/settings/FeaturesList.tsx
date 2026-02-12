@@ -1,6 +1,5 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { 
   LayoutDashboard,
@@ -10,11 +9,16 @@ import {
   Brain,
   Settings,
   Sparkles,
-  RefreshCw,
   CheckCircle2,
   Clock,
-  Layers
+  Layers,
+  Info,
+  Compass,
+  PanelLeft,
+  Palette,
+  Globe
 } from 'lucide-react';
+import { useBranding } from '@/contexts/BrandingContext';
 
 interface Feature {
   id: string;
@@ -30,78 +34,78 @@ const FEATURES: Feature[] = [
   {
     id: 'dashboard',
     name: 'Dashboard',
-    description: 'Overview of fleet statistics, recent valuations, and key metrics',
+    description: 'Personalised command centre with customisable card layout, quick-action bar, and key metrics',
     category: 'core',
     status: 'stable',
     icon: <LayoutDashboard className="h-5 w-5" />,
     subFeatures: [
-      'Total fleet overview',
-      'Recent valuation cards',
+      'Customisable card-based layout (drag & drop)',
+      'Quick-action header (New Valuation, Import Data)',
       'Data quality chart',
-      'Export capabilities'
+      'Model accuracy tracker',
+      'Export capabilities',
+      'Role-based onboarding templates'
     ]
   },
   {
     id: 'valuation',
     name: 'Valuation Engine',
-    description: 'ML-powered bus valuation with real-time price calculations',
+    description: 'ML-powered bus valuation with grouped form sections, real-time price calculations, and scenario comparison',
     category: 'core',
     status: 'stable',
     icon: <Calculator className="h-5 w-5" />,
     subFeatures: [
-      'Real-time valuation with ML factors',
-      'Price waterfall visualization',
-      'Inline what-if scenarios',
+      'Grouped form with progress tracker',
+      'Collapsible advanced options',
+      'Real-time ML-based pricing',
+      'Price waterfall visualisation',
+      'What-if scenario comparison',
       'Feature influence panel',
       'Predictor bubble chart analytics',
       'Academic reserve pricing strategies',
       'Strategy explainer with research citations',
-      'Interactive U-shaped outcome curve',
-      'Sale probability visualization',
+      'Fleet valuation mode',
       'PDF export with full report',
-      'Valuation history tracking',
-      'Auto-save to history'
+      'Valuation history tracking'
     ]
   },
   {
     id: 'reserve-pricing',
     name: 'Reserve Pricing Advisor',
-    description: 'Academic research-backed reserve price optimization',
+    description: 'Academic research-backed reserve price optimisation with interactive strategy matrix',
     category: 'analytics',
-    status: 'new',
+    status: 'stable',
     icon: <Sparkles className="h-5 w-5" />,
     subFeatures: [
-      'Competition strategy (70% reserve)',
-      'Balanced strategy (85% reserve)',
-      'Reference strategy (100% reserve)',
-      'Premium strategy (110% reserve)',
-      'U-shaped relationship visualization',
+      'Competition, Balanced, Reference & Premium strategies',
+      'U-shaped relationship visualisation',
       'Sale probability vs reserve chart',
-      'Clickable strategy navigation',
       'Han et al. 2021 research integration'
     ]
   },
   {
     id: 'comparables',
     name: 'Comparables Database',
-    description: 'Scraped bus listings from EU auction sites for market comparison',
+    description: 'Scraped bus listings from 9 EU auction sites with advanced filtering, sorting, and data quality scoring',
     category: 'core',
     status: 'stable',
     icon: <Database className="h-5 w-5" />,
     subFeatures: [
-      'EU bus auction site integration',
-      'Automated weekly scraping',
-      'Firecrawl-powered data extraction',
+      'EU bus auction site integration (Fleequid, TruckScout24, etc.)',
+      'Automated weekly scraping via Firecrawl',
+      'Advanced multi-filter browsing with pagination',
       'Deduplication panel',
-      'Schedule settings'
+      'Schedule settings',
+      'Export to ML training data',
+      'Tab icons matching navigation'
     ]
   },
   {
     id: 'reports',
-    name: 'Reports Center',
-    description: 'Consolidated reporting hub with export and email scheduling',
+    name: 'Reports Centre',
+    description: 'Consolidated reporting hub with valuation, analytics, ML performance, and scheduled reports',
     category: 'core',
-    status: 'new',
+    status: 'stable',
     icon: <Layers className="h-5 w-5" />,
     subFeatures: [
       'Valuation reports with search and filters',
@@ -114,56 +118,109 @@ const FEATURES: Feature[] = [
   {
     id: 'documentation',
     name: 'Documentation',
-    description: 'Consolidated reference for reason codes and API integration',
+    description: 'Consolidated reference for reason codes, API integration, and branded endpoint display',
     category: 'core',
     status: 'stable',
     icon: <BookOpen className="h-5 w-5" />,
     subFeatures: [
-      'Reason codes wiki',
-      'Price impact ranges',
+      'Reason codes wiki with impact ranges',
       'ML weight indicators',
-      'API endpoint documentation',
-      'Request/response examples',
+      'API endpoint documentation with live tester',
+      'Branded API URL display',
       'Authentication guide'
     ]
   },
   {
     id: 'model-hub',
     name: 'Model Hub',
-    description: 'Unified training, analytics, and import for ML model management',
+    description: 'Unified training, analytics, import, recalculation, and algorithm documentation',
     category: 'analytics',
     status: 'stable',
     icon: <Brain className="h-5 w-5" />,
     subFeatures: [
       'Model training with quality checks',
-      'Actual sale outcomes input',
-      'ML Dashboard analytics',
-      'Data quality scoring',
-      'Import quality metrics',
-      'Accuracy tracker (MAE, R²)',
-      'Data import system',
-      'Batch progress tracking'
+      'ML Dashboard analytics (MAE, R², RMSE)',
+      'Unified data import system',
+      'Bulk recalculation panel',
+      'Algorithm documentation',
+      'Training data management'
+    ]
+  },
+  {
+    id: 'navigation',
+    name: 'Adaptive Navigation',
+    description: 'Three layout modes with transparent sidebar, bottom nav, and top nav — all with sub-menu support',
+    category: 'core',
+    status: 'new',
+    icon: <PanelLeft className="h-5 w-5" />,
+    subFeatures: [
+      'Transparent glass sidebar with pin-to-lock',
+      'Mobile-style bottom navigation with upward sub-menus',
+      'Horizontal top navigation with desktop text labels',
+      'Route transition progress bar',
+      'Sub-menu toggle setting',
+      'Layout mode persisted to database'
+    ]
+  },
+  {
+    id: 'branding',
+    name: 'White-Label Branding',
+    description: 'Complete white-labelling with dynamic theming, logo, favicon, and Firecrawl-powered theme extraction',
+    category: 'admin',
+    status: 'stable',
+    icon: <Palette className="h-5 w-5" />,
+    subFeatures: [
+      'App name, client name, tagline customisation',
+      'Logo and favicon upload',
+      'Multi-theme management with one-click activation',
+      'Firecrawl website theme extraction',
+      'Dynamic Google Fonts loading',
+      'HSL colour system with dark mode support'
+    ]
+  },
+  {
+    id: 'guided-tour',
+    name: 'Guided Tour',
+    description: 'Interactive walkthrough of all features with role-based step filtering and draggable overlay',
+    category: 'core',
+    status: 'stable',
+    icon: <Compass className="h-5 w-5" />,
+    subFeatures: [
+      'Role-based tour steps (admin sees Model Hub)',
+      'Draggable non-blocking overlay',
+      'Multi-page navigation with progress dots',
+      'Launchable from profile dropdown'
+    ]
+  },
+  {
+    id: 'i18n',
+    name: 'Multi-Language Support',
+    description: 'Database-driven translation engine with configurable default language',
+    category: 'integration',
+    status: 'stable',
+    icon: <Globe className="h-5 w-5" />,
+    subFeatures: [
+      'English and Italian support',
+      'Database-managed translation keys',
+      'Admin-configurable default language',
+      'Fallback to English for missing keys'
     ]
   },
   {
     id: 'settings',
-    name: 'Settings',
-    description: 'Application configuration, user management, and customization',
+    name: 'Settings & Admin',
+    description: 'Application configuration, user management, role-based access, and audit logging',
     category: 'admin',
     status: 'stable',
     icon: <Settings className="h-5 w-5" />,
     subFeatures: [
-      'Branding customization',
-      'Theme management',
-      'Layout toggle (sidebar/top nav)',
-      'Mobile responsive design',
-      'User management (admin)',
-      'Role-based access control',
+      'User management with invitation system',
+      'Role-based access control (Admin, Superuser, User)',
       'Audit logging',
-      'Multi-language support',
       'Notification preferences',
-      'Data export',
-      'Version history & features'
+      'Data export & management',
+      'Sortable development log',
+      'Version history with credit tracking'
     ]
   }
 ];
@@ -185,81 +242,104 @@ const getStatusIcon = (status: Feature['status']) => {
   }
 };
 
-interface FeaturesListProps {
-  onRefresh?: () => void;
-  isRefreshing?: boolean;
-}
-
-export function FeaturesList({ onRefresh, isRefreshing }: FeaturesListProps) {
+export function FeaturesList() {
+  const { branding } = useBranding();
   const totalSubFeatures = FEATURES.reduce((acc, f) => acc + (f.subFeatures?.length || 0), 0);
+  const appName = branding?.app_name || 'BusValue';
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
+    <div className="space-y-6">
+      {/* About Section */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Info className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <CardTitle className="text-lg">About {appName}</CardTitle>
+              <CardDescription>
+                v3.0.0 • Built with Lovable
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <p className="text-sm text-muted-foreground leading-relaxed mb-4">
+            <strong>{appName}</strong> is an intelligent bus valuation platform that combines machine learning, 
+            market comparable data, and academic reserve pricing research to deliver accurate, transparent, 
+            and auditable price estimates for coaches and buses.
+          </p>
+          <p className="text-sm text-muted-foreground leading-relaxed mb-4">
+            Designed for fleet operators, auction houses, and asset managers, the platform ingests data from 
+            9 European auction sites, trains pricing models on real sale outcomes, and provides detailed 
+            valuations with waterfall breakdowns, confidence scores, and reason codes explaining every 
+            price adjustment.
+          </p>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            The application is fully white-labelled with dynamic theming, multi-language support, and 
+            role-based access control — making it suitable for deployment as a branded tool for any 
+            organisation in the vehicle remarketing space.
+          </p>
+        </CardContent>
+      </Card>
+
+      {/* Features Catalogue */}
+      <Card>
+        <CardHeader>
           <div className="flex items-center gap-3">
             <div className="p-2 rounded-lg bg-primary/10">
               <Layers className="h-5 w-5 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-lg">Application Features</CardTitle>
+              <CardTitle className="text-lg">Feature Catalogue</CardTitle>
               <CardDescription>
                 {FEATURES.length} modules • {totalSubFeatures} capabilities
               </CardDescription>
             </div>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={isRefreshing}
-            className="gap-2"
-          >
-            <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-            Refresh
-          </Button>
-        </div>
-      </CardHeader>
-      <CardContent>
-        <ScrollArea className="h-[400px] pr-4">
-          <div className="grid gap-4">
-            {FEATURES.map((feature) => (
-              <div
-                key={feature.id}
-                className="rounded-lg border bg-card p-4 hover:bg-muted/30 transition-colors"
-              >
-                <div className="flex items-start justify-between mb-3">
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-lg bg-primary/10 text-primary">
-                      {feature.icon}
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="font-semibold">{feature.name}</h3>
-                        {getStatusIcon(feature.status)}
+        </CardHeader>
+        <CardContent>
+          <ScrollArea className="h-[500px] pr-4">
+            <div className="grid gap-4">
+              {FEATURES.map((feature) => (
+                <div
+                  key={feature.id}
+                  className="rounded-lg border bg-card p-4 hover:bg-muted/30 transition-colors"
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 rounded-lg bg-primary/10 text-primary">
+                        {feature.icon}
                       </div>
-                      <p className="text-sm text-muted-foreground">{feature.description}</p>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-semibold">{feature.name}</h3>
+                          {getStatusIcon(feature.status)}
+                        </div>
+                        <p className="text-sm text-muted-foreground">{feature.description}</p>
+                      </div>
                     </div>
+                    {getCategoryBadge(feature.category)}
                   </div>
-                  {getCategoryBadge(feature.category)}
+                  {feature.subFeatures && feature.subFeatures.length > 0 && (
+                    <div className="pl-12">
+                      <div className="flex flex-wrap gap-2">
+                        {feature.subFeatures.map((sub, idx) => (
+                          <Badge key={idx} variant="outline" className="text-xs font-normal">
+                            {sub}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
-                {feature.subFeatures && feature.subFeatures.length > 0 && (
-                  <div className="pl-12">
-                    <div className="flex flex-wrap gap-2">
-                      {feature.subFeatures.map((sub, idx) => (
-                        <Badge key={idx} variant="outline" className="text-xs font-normal">
-                          {sub}
-                        </Badge>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </ScrollArea>
-      </CardContent>
-    </Card>
+              ))}
+            </div>
+          </ScrollArea>
+        </CardContent>
+      </Card>
+    </div>
   );
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -15,28 +15,22 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
 import { 
   History, 
   RefreshCw, 
   Sparkles,
   Bug,
   Zap,
-  Calendar,
   Coins,
   MessageSquare,
   Search,
   ChevronDown,
   ChevronUp,
   FileText,
-  TrendingUp
+  TrendingUp,
+  ArrowUpDown,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -51,6 +45,9 @@ interface VersionEntry {
   credits_used: number | null;
   cumulative_credits: number | null;
 }
+
+type SortField = 'version' | 'release_date' | 'title' | 'credits_used' | 'cumulative_credits';
+type SortDir = 'asc' | 'desc';
 
 const getVersionType = (version: string): 'major' | 'minor' | 'patch' => {
   const parts = version.split('.').map(Number);
@@ -75,9 +72,20 @@ const getVersionIcon = (type: 'major' | 'minor' | 'patch') => {
   }
 };
 
+const compareVersions = (a: string, b: string): number => {
+  const pa = a.split('.').map(Number);
+  const pb = b.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+  }
+  return 0;
+};
+
 export function DevelopmentLog() {
   const [searchTerm, setSearchTerm] = useState('');
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const [sortField, setSortField] = useState<SortField>('version');
+  const [sortDir, setSortDir] = useState<SortDir>('desc');
 
   const { data: versions = [], isLoading, refetch } = useQuery({
     queryKey: ['development-log'],
@@ -95,13 +103,26 @@ export function DevelopmentLog() {
   const toggleRow = (id: string) => {
     setExpandedRows(prev => {
       const next = new Set(prev);
-      if (next.has(id)) {
-        next.delete(id);
-      } else {
-        next.add(id);
-      }
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
       return next;
     });
+  };
+
+  const toggleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDir(prev => prev === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDir(field === 'version' ? 'desc' : 'asc');
+    }
+  };
+
+  const SortIcon = ({ field }: { field: SortField }) => {
+    if (sortField !== field) return <ArrowUpDown className="h-3 w-3 ml-1 opacity-40" />;
+    return sortDir === 'asc' 
+      ? <ArrowUp className="h-3 w-3 ml-1 text-primary" /> 
+      : <ArrowDown className="h-3 w-3 ml-1 text-primary" />;
   };
 
   const filteredVersions = versions.filter(v => 
@@ -110,6 +131,22 @@ export function DevelopmentLog() {
     v.prompt_summary?.toLowerCase().includes(searchTerm.toLowerCase()) ||
     v.changes.some(c => c.toLowerCase().includes(searchTerm.toLowerCase()))
   );
+
+  const sortedVersions = useMemo(() => {
+    const sorted = [...filteredVersions];
+    const dir = sortDir === 'asc' ? 1 : -1;
+    sorted.sort((a, b) => {
+      switch (sortField) {
+        case 'version': return compareVersions(a.version, b.version) * dir;
+        case 'release_date': return (new Date(a.release_date).getTime() - new Date(b.release_date).getTime()) * dir;
+        case 'title': return a.title.localeCompare(b.title) * dir;
+        case 'credits_used': return ((a.credits_used || 0) - (b.credits_used || 0)) * dir;
+        case 'cumulative_credits': return ((a.cumulative_credits || 0) - (b.cumulative_credits || 0)) * dir;
+        default: return 0;
+      }
+    });
+    return sorted;
+  }, [filteredVersions, sortField, sortDir]);
 
   const totalCredits = versions[versions.length - 1]?.cumulative_credits || 0;
   const totalVersions = versions.length;
@@ -194,16 +231,36 @@ export function DevelopmentLog() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50">
-                  <TableHead className="w-[100px]">Version</TableHead>
-                  <TableHead className="w-[100px]">Date</TableHead>
-                  <TableHead>Functionality</TableHead>
-                  <TableHead className="w-[80px] text-center">Credits</TableHead>
-                  <TableHead className="w-[80px] text-center">Running Total</TableHead>
+                  <TableHead className="w-[100px]">
+                    <button onClick={() => toggleSort('version')} className="flex items-center font-semibold hover:text-foreground transition-colors">
+                      Version <SortIcon field="version" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="w-[100px]">
+                    <button onClick={() => toggleSort('release_date')} className="flex items-center font-semibold hover:text-foreground transition-colors">
+                      Date <SortIcon field="release_date" />
+                    </button>
+                  </TableHead>
+                  <TableHead>
+                    <button onClick={() => toggleSort('title')} className="flex items-center font-semibold hover:text-foreground transition-colors">
+                      Functionality <SortIcon field="title" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="w-[80px] text-center">
+                    <button onClick={() => toggleSort('credits_used')} className="flex items-center justify-center font-semibold hover:text-foreground transition-colors w-full">
+                      Credits <SortIcon field="credits_used" />
+                    </button>
+                  </TableHead>
+                  <TableHead className="w-[80px] text-center">
+                    <button onClick={() => toggleSort('cumulative_credits')} className="flex items-center justify-center font-semibold hover:text-foreground transition-colors w-full">
+                      Total <SortIcon field="cumulative_credits" />
+                    </button>
+                  </TableHead>
                   <TableHead className="w-[50px]"></TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredVersions.map((entry) => {
+                {sortedVersions.map((entry) => {
                   const type = getVersionType(entry.version);
                   const isExpanded = expandedRows.has(entry.id);
                   

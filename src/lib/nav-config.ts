@@ -19,6 +19,7 @@ import {
   Clock,
   SlidersHorizontal,
   Globe,
+  Info,
 } from "lucide-react";
 
 export interface SubMenuItem {
@@ -103,6 +104,7 @@ export const navItemsConfig: NavItemConfig[] = [
       { label: "Data", tabValue: "data", icon: Shield },
       { label: "Users", tabValue: "users", icon: Users, adminOnly: true },
       { label: "Versions", tabValue: "versions", icon: History },
+      { label: "About", tabValue: "about", icon: Info },
     ],
   },
 ];

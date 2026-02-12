@@ -10,7 +10,7 @@ import { useLayout } from "@/contexts/LayoutContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { GuidedTourOverlay } from "@/components/tour/GuidedTourOverlay";
-import { TourWelcomeDialog } from "@/components/tour/TourWelcomeDialog";
+
 import { useBranding } from "@/contexts/BrandingContext";
 
 export function MainLayout() {
@@ -53,7 +53,6 @@ export function MainLayout() {
         </main>
         <BottomNavigation />
         <GuidedTourOverlay />
-        <TourWelcomeDialog />
       </div>
     );
   }
@@ -69,7 +68,6 @@ export function MainLayout() {
           </div>
         </main>
         <GuidedTourOverlay />
-        <TourWelcomeDialog />
       </div>
     );
   }
@@ -125,7 +123,7 @@ export function MainLayout() {
         </div>
       </main>
       <GuidedTourOverlay />
-      <TourWelcomeDialog />
+      
     </div>
   );
 }

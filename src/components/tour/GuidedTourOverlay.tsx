@@ -1,14 +1,13 @@
-import { useState, useRef, useCallback } from 'react';
 import { useGuidedTour } from '@/contexts/GuidedTourContext';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { ChevronLeft, ChevronRight, X, Sparkles, GripHorizontal } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useState, useRef, useCallback } from 'react';
 
 export function GuidedTourOverlay() {
   const {
     isTourActive,
-    tourMode,
     currentStep,
     currentStepIndex,
     totalSteps,
@@ -113,9 +112,7 @@ export function GuidedTourOverlay() {
                 {currentStep.title}
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                {tourMode === 'detailed'
-                  ? currentStep.detailedDescription
-                  : currentStep.shortDescription}
+                {currentStep.description}
               </p>
             </div>
           </div>
