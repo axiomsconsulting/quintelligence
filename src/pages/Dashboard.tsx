@@ -66,12 +66,22 @@ export default function Dashboard() {
   const { data: buses } = useQuery({
     queryKey: ["buses"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("buses")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
+      const allRows: any[] = [];
+      let from = 0;
+      const batchSize = 1000;
+      while (true) {
+        const { data, error } = await supabase
+          .from("buses")
+          .select("*")
+          .order("created_at", { ascending: false })
+          .range(from, from + batchSize - 1);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        allRows.push(...data);
+        if (data.length < batchSize) break;
+        from += batchSize;
+      }
+      return allRows;
     },
   });
 
@@ -79,12 +89,22 @@ export default function Dashboard() {
   const { data: allValuations } = useQuery({
     queryKey: ["all-valuation-bus-map"],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from("valuation_logs")
-        .select("id, bus_id, recommended_price, output_data, created_at")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data;
+      const allRows: any[] = [];
+      let from = 0;
+      const batchSize = 1000;
+      while (true) {
+        const { data, error } = await supabase
+          .from("valuation_logs")
+          .select("id, bus_id, recommended_price, output_data, created_at")
+          .order("created_at", { ascending: false })
+          .range(from, from + batchSize - 1);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        allRows.push(...data);
+        if (data.length < batchSize) break;
+        from += batchSize;
+      }
+      return allRows;
     },
   });
 
