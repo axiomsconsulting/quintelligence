@@ -1164,32 +1164,7 @@ export default function ComparablesDatabase() {
                   ))}
                 </div>
                 
-                {/* AI Site Discovery */}
-                <div className="mt-4 p-4 border border-dashed rounded-lg flex items-center justify-between">
-                  <div>
-                    <p className="text-sm font-medium flex items-center gap-1.5">
-                      <Brain className="h-4 w-4 text-primary" />
-                      Discover New Bus Sites
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      Use AI to find and suggest additional bus listing sites to add as scrapers
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="gap-1.5"
-                    onClick={() => {
-                      toast({
-                        title: 'Coming soon',
-                        description: 'AI-powered site discovery will be available in a future update.',
-                      });
-                    }}
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Discover Sites
-                  </Button>
-                </div>
+                {/* AI Site Discovery - roadmap item */}
               </CardContent>
             </Card>
           </TabsContent>

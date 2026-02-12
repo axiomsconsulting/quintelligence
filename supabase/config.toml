@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.lookup-original-price]
 verify_jwt = false
+
+[functions.send-scheduled-report]
+verify_jwt = false
