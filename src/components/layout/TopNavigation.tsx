@@ -77,7 +77,7 @@ export function TopNavigation() {
             </span>
           </div>
 
-          {/* Desktop Navigation - Icons only, expand to pill on hover */}
+          {/* Desktop Navigation - Always show labels on large screens */}
           <nav className="hidden md:flex items-center gap-0.5">
             {visibleNavItems.map((item) => {
               const hasSubItems = enableSubMenus && visibleSubItems(item).length > 0;
@@ -105,12 +105,22 @@ export function TopNavigation() {
                     <span
                       className={cn(
                         "overflow-hidden transition-all duration-200",
+                        "hidden lg:inline max-w-[120px] opacity-100 ml-0.5",
+                        !isHovered && "md:hidden lg:inline"
+                      )}
+                    >
+                      {t(item.titleKey, item.fallback)}
+                    </span>
+                    {/* Show on hover for md-only screens */}
+                    <span
+                      className={cn(
+                        "overflow-hidden transition-all duration-200 lg:hidden",
                         isHovered ? "max-w-[120px] opacity-100 ml-0.5" : "max-w-0 opacity-0"
                       )}
                     >
                       {t(item.titleKey, item.fallback)}
                     </span>
-                    {hasSubItems && isHovered && <ChevronDown className="w-3 h-3" />}
+                    {hasSubItems && (isHovered || active) && <ChevronDown className="w-3 h-3" />}
                   </NavLink>
 
                   {/* Dropdown */}
@@ -177,21 +187,31 @@ export function TopNavigation() {
 
             return (
               <div key={item.fallback}>
-                <NavLink
-                  to={item.url}
-                  onClick={() => !hasSubItems && setIsMobileMenuOpen(false)}
-                  className={cn(
-                    "flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150",
-                    "text-muted-foreground hover:bg-accent hover:text-foreground",
-                    active && "bg-primary/10 text-primary"
+                <div className="flex items-center">
+                  <NavLink
+                    to={item.url}
+                    onClick={() => !hasSubItems && setIsMobileMenuOpen(false)}
+                    className={cn(
+                      "flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150 flex-1",
+                      "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      active && "bg-primary/10 text-primary"
+                    )}
+                  >
+                    <item.icon className="w-5 h-5" />
+                    <span className="flex-1">{t(item.titleKey, item.fallback)}</span>
+                  </NavLink>
+                  {hasSubItems && (
+                    <button
+                      onClick={() => setOpenDropdown(openDropdown === item.fallback ? null : item.fallback)}
+                      className="p-3 rounded-lg hover:bg-accent transition-colors"
+                    >
+                      <ChevronDown className={cn("w-4 h-4 transition-transform", (active || openDropdown === item.fallback) && "rotate-180")} />
+                    </button>
                   )}
-                >
-                  <item.icon className="w-5 h-5" />
-                  <span className="flex-1">{t(item.titleKey, item.fallback)}</span>
-                </NavLink>
+                </div>
 
-                {/* Mobile sub-items */}
-                {hasSubItems && active && (
+                {/* Mobile sub-items - always expandable */}
+                {hasSubItems && (active || openDropdown === item.fallback) && (
                   <div className="pl-8 mt-0.5 space-y-0.5">
                     {visibleSubItems(item).map(sub => (
                       <button

@@ -7,8 +7,6 @@ import {
   TrendingUp, 
   Clock, 
   CheckCircle2,
-  ArrowUpRight,
-  ArrowDownRight,
   Search,
   Filter,
   X,
@@ -16,7 +14,9 @@ import {
   SlidersHorizontal,
   ChevronDown,
   ChevronLeft,
-  ArrowUpDown
+  ArrowUpDown,
+  ListPlus,
+  Upload
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -260,8 +260,6 @@ export default function Dashboard() {
       label: "Total Fleet",
       value: totalBuses,
       icon: Bus,
-      change: "+12%",
-      positive: true,
       status: 'all' as StatusFilter,
       color: 'bg-primary/10 text-primary',
     },
@@ -269,8 +267,6 @@ export default function Dashboard() {
       label: "Pending Valuation",
       value: pendingBuses,
       icon: Clock,
-      change: "-5%",
-      positive: true,
       status: 'pending' as StatusFilter,
       color: 'bg-amber-500/10 text-amber-500',
     },
@@ -278,8 +274,6 @@ export default function Dashboard() {
       label: "Valued",
       value: valuedBuses,
       icon: TrendingUp,
-      change: "+23%",
-      positive: true,
       status: 'valued' as StatusFilter,
       color: 'bg-blue-500/10 text-blue-500',
     },
@@ -287,8 +281,6 @@ export default function Dashboard() {
       label: "Sold",
       value: soldBuses,
       icon: CheckCircle2,
-      change: "+8%",
-      positive: true,
       status: 'sold' as StatusFilter,
       color: 'bg-emerald-500/10 text-emerald-500',
     },
@@ -296,11 +288,23 @@ export default function Dashboard() {
 
   return (
     <div className="animate-fade-in">
-      <header className="page-header">
-        <h1 className="page-title">Dashboard</h1>
-        <p className="page-description">
-          Overview of your bus valuation operations
-        </p>
+      <header className="page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="page-title">Dashboard</h1>
+          <p className="page-description">
+            Overview of your bus valuation operations
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          <Button onClick={() => navigate('/valuation')} className="gap-2">
+            <ListPlus className="w-4 h-4" />
+            New Valuation
+          </Button>
+          <Button variant="outline" onClick={() => navigate('/model-hub?tab=import')} className="gap-2">
+            <Upload className="w-4 h-4" />
+            Import Data
+          </Button>
+        </div>
       </header>
 
       {/* Stats Grid - Clickable for drill-down */}
@@ -316,17 +320,7 @@ export default function Dashboard() {
               <div className={`p-2 rounded-lg ${stat.color}`}>
                 <stat.icon className="w-5 h-5" />
               </div>
-              <div className="flex items-center gap-2">
-                <span className={`flex items-center text-sm font-medium ${stat.positive ? 'text-success' : 'text-destructive'}`}>
-                  {stat.positive ? (
-                    <ArrowUpRight className="w-4 h-4 mr-0.5" />
-                  ) : (
-                    <ArrowDownRight className="w-4 h-4 mr-0.5" />
-                  )}
-                  {stat.change}
-                </span>
-                <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-              </div>
+              <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
             </div>
             <div className="stat-value">{stat.value}</div>
             <div className="stat-label mt-1">{stat.label}</div>
@@ -712,11 +706,17 @@ export default function Dashboard() {
           <div className="text-center py-12 text-muted-foreground">
             <Bus className="w-12 h-12 mx-auto mb-3 opacity-50" />
             <p>No assets found</p>
-            <p className="text-sm">
+            <p className="text-sm mb-4">
               {searchQuery || statusFilter !== 'all' 
                 ? 'Try adjusting your filters' 
                 : 'Start by adding a new valuation'}
             </p>
+            {!searchQuery && statusFilter === 'all' && (
+              <Button onClick={() => navigate('/valuation')} className="gap-2">
+                <ListPlus className="w-4 h-4" />
+                Create Your First Valuation
+              </Button>
+            )}
           </div>
         )}
 

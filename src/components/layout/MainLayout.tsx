@@ -4,6 +4,7 @@ import { AppSidebar } from "./AppSidebar";
 import { TopNavigation } from "./TopNavigation";
 import { UserProfileDropdown } from "./UserProfileDropdown";
 import { MobileMenuTrigger } from "./MobileMenuTrigger";
+import { RouteProgressBar } from "./RouteProgressBar";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
@@ -27,6 +28,7 @@ export function MainLayout() {
   if (effectiveLayout === "topnav") {
     return (
       <div className="min-h-screen bg-background">
+        <RouteProgressBar />
         <TopNavigation />
         <main className="min-h-screen pt-16">
           <div className="p-4 md:p-8">
@@ -42,6 +44,7 @@ export function MainLayout() {
   // Sidebar layout (desktop only)
   return (
     <div className="min-h-screen bg-background">
+      <RouteProgressBar />
       <AppSidebar 
         collapsed={sidebarCollapsed} 
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)} 
