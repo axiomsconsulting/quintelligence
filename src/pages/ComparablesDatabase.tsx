@@ -613,9 +613,18 @@ export default function ComparablesDatabase() {
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList>
-            <TabsTrigger value="browse">Browse Data</TabsTrigger>
-            <TabsTrigger value="scrape">Site Scraper</TabsTrigger>
-            <TabsTrigger value="jobs">Scrape History</TabsTrigger>
+            <TabsTrigger value="browse" className="gap-2">
+              <Database className="h-4 w-4" />
+              Browse
+            </TabsTrigger>
+            <TabsTrigger value="scrape" className="gap-2">
+              <Globe className="h-4 w-4" />
+              Scraper
+            </TabsTrigger>
+            <TabsTrigger value="jobs" className="gap-2">
+              <Clock className="h-4 w-4" />
+              History
+            </TabsTrigger>
           </TabsList>
 
           {/* Browse Tab */}
