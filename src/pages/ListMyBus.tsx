@@ -1468,11 +1468,11 @@ export default function ListMyBus() {
                   <div className="flex-1">
                     <h4 className="font-semibold">Have Multiple Buses?</h4>
                     <p className="text-sm text-muted-foreground">
-                      Use bulk upload to list multiple vehicles at once
+                      Valuate multiple buses via CSV, URLs, or pasted data
                     </p>
                   </div>
-                  <Button variant="outline" onClick={() => navigate("/bulk-upload")}>
-                    Bulk Upload
+                  <Button variant="outline" onClick={() => navigate("/bulk-valuation")}>
+                    Bulk Valuation
                   </Button>
                 </div>
               </CardContent>
