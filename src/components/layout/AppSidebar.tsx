@@ -12,7 +12,7 @@ import { useBranding } from "@/contexts/BrandingContext";
 import { useTranslation } from "@/contexts/TranslationContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
-import { navItemsConfig } from "@/lib/nav-config";
+import { navItemsConfig, groupSubItems } from "@/lib/nav-config";
 import { useState } from "react";
 import {
   Collapsible,
@@ -159,20 +159,43 @@ export function AppSidebar({ collapsed, pinned, onToggle, onPinToggle }: AppSide
                       <div className="w-1.5 h-1.5 rounded-full bg-current opacity-40" />
                       <span>Overview</span>
                     </NavLink>
-                    {visibleSubItems(item).map(sub => (
-                      <button
-                        key={sub.subTab ? `${sub.tabValue}-${sub.subTab}` : sub.tabValue}
-                        onClick={() => handleSubItemClick(item, sub)}
-                        className={cn(
-                          "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-150 w-full text-left",
-                          "text-foreground/60 hover:bg-primary/10 hover:text-foreground",
-                          location.pathname === item.url && location.search.includes(`tab=${sub.tabValue}`) && (!sub.subTab || location.search.includes(`subtab=${sub.subTab}`)) && "text-primary font-medium"
-                        )}
-                      >
-                        <sub.icon className="w-3.5 h-3.5 flex-shrink-0" />
-                        <span>{sub.label}</span>
-                      </button>
-                    ))}
+                    {groupSubItems(visibleSubItems(item)).map(group => {
+                      const hasChildren = group.children.length > 0;
+                      return (
+                        <div key={group.parent.tabValue + (group.parent.subTab || '')}>
+                          <button
+                            onClick={() => handleSubItemClick(item, group.parent)}
+                            className={cn(
+                              "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-150 w-full text-left",
+                              "text-foreground/60 hover:bg-primary/10 hover:text-foreground",
+                              location.pathname === item.url && location.search.includes(`tab=${group.parent.tabValue}`) && (!group.parent.subTab || location.search.includes(`subtab=${group.parent.subTab}`)) && "text-primary font-medium",
+                              hasChildren && "font-medium text-foreground/70"
+                            )}
+                          >
+                            <group.parent.icon className="w-3.5 h-3.5 flex-shrink-0" />
+                            <span>{group.parent.label}</span>
+                          </button>
+                          {hasChildren && (
+                            <div className="pl-4 space-y-0.5">
+                              {group.children.map(child => (
+                                <button
+                                  key={`${child.tabValue}-${child.subTab}`}
+                                  onClick={() => handleSubItemClick(item, child)}
+                                  className={cn(
+                                    "flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all duration-150 w-full text-left",
+                                    "text-foreground/50 hover:bg-primary/10 hover:text-foreground",
+                                    location.pathname === item.url && location.search.includes(`tab=${child.tabValue}`) && location.search.includes(`subtab=${child.subTab}`) && "text-primary font-medium"
+                                  )}
+                                >
+                                  <child.icon className="w-3 h-3 flex-shrink-0" />
+                                  <span>{child.label}</span>
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </CollapsibleContent>
                 </Collapsible>
               ) : (

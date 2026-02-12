@@ -12,7 +12,7 @@ import { useTranslation } from "@/contexts/TranslationContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { UserProfileDropdown } from "./UserProfileDropdown";
-import { navItemsConfig } from "@/lib/nav-config";
+import { navItemsConfig, groupSubItems } from "@/lib/nav-config";
 import { useState, useRef, useEffect } from "react";
 
 export function TopNavigation() {
@@ -126,22 +126,39 @@ export function TopNavigation() {
                     {hasSubItems && (isHovered || active) && <ChevronDown className="w-3 h-3" />}
                   </NavLink>
 
-                  {/* Dropdown */}
+                  {/* Grouped Dropdown */}
                   {hasSubItems && isHovered && (
-                    <div className="absolute top-full left-0 mt-1 w-48 rounded-lg border border-border bg-card shadow-lg py-1 animate-fade-in z-50">
-                      {visibleSubItems(item).map(sub => (
-                        <button
-                          key={sub.subTab ? `${sub.tabValue}-${sub.subTab}` : sub.tabValue}
-                          onClick={() => handleSubItemClick(item, sub)}
-                          className={cn(
-                            "flex items-center gap-2.5 px-3 py-2 text-sm w-full text-left transition-colors",
-                            "text-muted-foreground hover:bg-accent hover:text-foreground",
-                            location.pathname === item.url && location.search.includes(`tab=${sub.tabValue}`) && (!sub.subTab || location.search.includes(`subtab=${sub.subTab}`)) && "text-primary font-medium"
-                          )}
-                        >
-                          <sub.icon className="w-3.5 h-3.5" />
-                          {sub.label}
-                        </button>
+                    <div className="absolute top-full left-0 mt-1 w-52 rounded-lg border border-border bg-card shadow-lg py-1.5 animate-fade-in z-50">
+                      {groupSubItems(visibleSubItems(item)).map((group, gi) => (
+                        <div key={group.parent.tabValue + (group.parent.subTab || '')}>
+                          {gi > 0 && <div className="h-px bg-border mx-2 my-1" />}
+                          <button
+                            onClick={() => handleSubItemClick(item, group.parent)}
+                            className={cn(
+                              "flex items-center gap-2.5 px-3 py-2 text-sm w-full text-left transition-colors",
+                              "text-foreground hover:bg-accent",
+                              group.children.length > 0 && "font-medium",
+                              location.pathname === item.url && location.search.includes(`tab=${group.parent.tabValue}`) && (!group.parent.subTab || location.search.includes(`subtab=${group.parent.subTab}`)) && "text-primary"
+                            )}
+                          >
+                            <group.parent.icon className="w-3.5 h-3.5" />
+                            {group.parent.label}
+                          </button>
+                          {group.children.map(child => (
+                            <button
+                              key={`${child.tabValue}-${child.subTab}`}
+                              onClick={() => handleSubItemClick(item, child)}
+                              className={cn(
+                                "flex items-center gap-2 pl-8 pr-3 py-1.5 text-xs w-full text-left transition-colors",
+                                "text-muted-foreground hover:bg-accent hover:text-foreground",
+                                location.pathname === item.url && location.search.includes(`tab=${child.tabValue}`) && location.search.includes(`subtab=${child.subTab}`) && "text-primary font-medium"
+                              )}
+                            >
+                              <child.icon className="w-3 h-3" />
+                              {child.label}
+                            </button>
+                          ))}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -213,22 +230,39 @@ export function TopNavigation() {
                   )}
                 </div>
 
-                {/* Mobile sub-items - always expandable */}
+                {/* Mobile sub-items - grouped */}
                 {hasSubItems && (active || openDropdown === item.fallback) && (
                   <div className="pl-8 mt-0.5 space-y-0.5">
-                    {visibleSubItems(item).map(sub => (
-                      <button
-                        key={sub.subTab ? `${sub.tabValue}-${sub.subTab}` : sub.tabValue}
-                        onClick={() => handleSubItemClick(item, sub)}
-                        className={cn(
-                          "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm w-full text-left transition-colors",
-                          "text-muted-foreground hover:bg-accent hover:text-foreground",
-                          location.search.includes(`tab=${sub.tabValue}`) && (!sub.subTab || location.search.includes(`subtab=${sub.subTab}`)) && "text-primary font-medium"
-                        )}
-                      >
-                        <sub.icon className="w-3.5 h-3.5" />
-                        {sub.label}
-                      </button>
+                    {groupSubItems(visibleSubItems(item)).map((group, gi) => (
+                      <div key={group.parent.tabValue + (group.parent.subTab || '')}>
+                        {gi > 0 && <div className="h-px bg-border mx-2 my-1" />}
+                        <button
+                          onClick={() => handleSubItemClick(item, group.parent)}
+                          className={cn(
+                            "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm w-full text-left transition-colors",
+                            "text-foreground hover:bg-accent",
+                            group.children.length > 0 && "font-medium",
+                            location.search.includes(`tab=${group.parent.tabValue}`) && (!group.parent.subTab || location.search.includes(`subtab=${group.parent.subTab}`)) && "text-primary"
+                          )}
+                        >
+                          <group.parent.icon className="w-3.5 h-3.5" />
+                          {group.parent.label}
+                        </button>
+                        {group.children.map(child => (
+                          <button
+                            key={`${child.tabValue}-${child.subTab}`}
+                            onClick={() => handleSubItemClick(item, child)}
+                            className={cn(
+                              "flex items-center gap-2 pl-8 pr-3 py-1.5 rounded-lg text-xs w-full text-left transition-colors",
+                              "text-muted-foreground hover:bg-accent hover:text-foreground",
+                              location.search.includes(`tab=${child.tabValue}`) && location.search.includes(`subtab=${child.subTab}`) && "text-primary font-medium"
+                            )}
+                          >
+                            <child.icon className="w-3 h-3" />
+                            {child.label}
+                          </button>
+                        ))}
+                      </div>
                     ))}
                   </div>
                 )}

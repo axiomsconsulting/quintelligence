@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "@/contexts/TranslationContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
-import { navItemsConfig } from "@/lib/nav-config";
+import { navItemsConfig, groupSubItems } from "@/lib/nav-config";
 import { useState, useRef, useEffect } from "react";
 
 export function BottomNavigation() {
@@ -66,20 +66,37 @@ export function BottomNavigation() {
             style={{ left: `${leftPercent}%`, transform: 'translateX(-50%)' }}
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="bg-card border border-border rounded-lg shadow-lg py-1.5 min-w-[140px]">
-              {subs.map(sub => (
-                <button
-                  key={sub.subTab ? `${sub.tabValue}-${sub.subTab}` : sub.tabValue}
-                  onClick={() => handleSubItemClick(item, sub)}
-                  className={cn(
-                    "flex items-center gap-2.5 px-3 py-2 text-sm w-full text-left transition-colors",
-                    "text-muted-foreground hover:bg-accent hover:text-foreground",
-                    location.pathname === item.url && location.search.includes(`tab=${sub.tabValue}`) && (!sub.subTab || location.search.includes(`subtab=${sub.subTab}`)) && "text-primary font-medium"
-                  )}
-                >
-                  <sub.icon className="w-3.5 h-3.5" />
-                  {sub.label}
-                </button>
+            <div className="bg-card border border-border rounded-lg shadow-lg py-1.5 min-w-[160px] max-h-[60vh] overflow-y-auto">
+              {groupSubItems(subs).map((group, gi) => (
+                <div key={group.parent.tabValue + (group.parent.subTab || '')}>
+                  {gi > 0 && <div className="h-px bg-border mx-2 my-1" />}
+                  <button
+                    onClick={() => handleSubItemClick(item, group.parent)}
+                    className={cn(
+                      "flex items-center gap-2.5 px-3 py-2 text-sm w-full text-left transition-colors",
+                      "text-foreground hover:bg-accent",
+                      group.children.length > 0 && "font-medium",
+                      location.pathname === item.url && location.search.includes(`tab=${group.parent.tabValue}`) && (!group.parent.subTab || location.search.includes(`subtab=${group.parent.subTab}`)) && "text-primary"
+                    )}
+                  >
+                    <group.parent.icon className="w-3.5 h-3.5" />
+                    {group.parent.label}
+                  </button>
+                  {group.children.map(child => (
+                    <button
+                      key={`${child.tabValue}-${child.subTab}`}
+                      onClick={() => handleSubItemClick(item, child)}
+                      className={cn(
+                        "flex items-center gap-2 pl-8 pr-3 py-1.5 text-xs w-full text-left transition-colors",
+                        "text-muted-foreground hover:bg-accent hover:text-foreground",
+                        location.pathname === item.url && location.search.includes(`tab=${child.tabValue}`) && location.search.includes(`subtab=${child.subTab}`) && "text-primary font-medium"
+                      )}
+                    >
+                      <child.icon className="w-3 h-3" />
+                      {child.label}
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           </div>

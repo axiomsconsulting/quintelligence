@@ -41,6 +41,14 @@ export interface SubMenuItem {
   adminOnly?: boolean;
 }
 
+/** A group of sub-items sharing the same parent tabValue */
+export interface SubMenuGroup {
+  /** The parent item (no subTab) — acts as group header */
+  parent: SubMenuItem;
+  /** Child items (with subTab) nested under the parent */
+  children: SubMenuItem[];
+}
+
 export interface NavItemConfig {
   titleKey: string;
   fallback: string;
@@ -49,6 +57,39 @@ export interface NavItemConfig {
   adminOnly?: boolean;
   separator?: boolean;
   subItems?: SubMenuItem[];
+}
+
+/**
+ * Groups flat subItems by tabValue. Items without a subTab become group headers.
+ * Items with unique tabValues (no children) are standalone.
+ */
+export function groupSubItems(subItems: SubMenuItem[]): SubMenuGroup[] {
+  const groups: SubMenuGroup[] = [];
+  const tabMap = new Map<string, { parent?: SubMenuItem; children: SubMenuItem[] }>();
+
+  for (const item of subItems) {
+    if (!tabMap.has(item.tabValue)) {
+      tabMap.set(item.tabValue, { children: [] });
+    }
+    const entry = tabMap.get(item.tabValue)!;
+    if (!item.subTab) {
+      entry.parent = item;
+    } else {
+      entry.children.push(item);
+    }
+  }
+
+  for (const [, entry] of tabMap) {
+    if (entry.parent) {
+      groups.push({ parent: entry.parent, children: entry.children });
+    } else if (entry.children.length > 0) {
+      // Orphan children without a parent — treat first as parent
+      const [first, ...rest] = entry.children;
+      groups.push({ parent: first, children: rest });
+    }
+  }
+
+  return groups;
 }
 
 export const navItemsConfig: NavItemConfig[] = [
