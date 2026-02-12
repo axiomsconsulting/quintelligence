@@ -138,7 +138,7 @@ export function BottomNavigation() {
                     {t(item.titleKey, item.fallback)}
                   </span>
                   {hasSubItems && active && (
-                    <ChevronDown className={cn("w-2.5 h-2.5 -mt-0.5 transition-transform", isOpen && "rotate-180")} />
+                    <ChevronDown className={cn("w-2.5 h-2.5 -mt-0.5 transition-transform rotate-180", isOpen && "rotate-0")} />
                   )}
                 </button>
               </div>
