@@ -15,6 +15,7 @@ import { useBranding } from "@/contexts/BrandingContext";
 
 export function MainLayout() {
   const [sidebarHovered, setSidebarHovered] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(false);
   const { layoutMode, setIsMobileMenuOpen } = useLayout();
   const isMobile = useIsMobile();
   const location = useLocation();
@@ -27,6 +28,9 @@ export function MainLayout() {
 
   // Mobile always uses bottom nav
   const effectiveLayout = isMobile ? "bottomnav" : layoutMode;
+
+  // Sidebar is expanded when hovered OR pinned
+  const sidebarExpanded = sidebarHovered || sidebarPinned;
 
   if (effectiveLayout === "bottomnav") {
     return (
@@ -70,36 +74,50 @@ export function MainLayout() {
     );
   }
 
-  // Sidebar layout (desktop only) - collapsed by default, expand on hover
-  const expanded = sidebarHovered;
-
+  // Sidebar layout (desktop only)
+  // When pinned: main pane shifts. When just hovered: sidebar overlays.
   return (
     <div className="min-h-screen bg-background">
       <RouteProgressBar />
       <div
-        onMouseEnter={() => setSidebarHovered(true)}
-        onMouseLeave={() => setSidebarHovered(false)}
+        onMouseEnter={() => !sidebarPinned && setSidebarHovered(true)}
+        onMouseLeave={() => !sidebarPinned && setSidebarHovered(false)}
       >
         <AppSidebar
-          collapsed={!expanded}
-          onToggle={() => setSidebarHovered(!sidebarHovered)}
+          collapsed={!sidebarExpanded}
+          pinned={sidebarPinned}
+          onToggle={() => {
+            if (sidebarPinned) {
+              setSidebarPinned(false);
+              setSidebarHovered(false);
+            } else {
+              setSidebarHovered(!sidebarHovered);
+            }
+          }}
+          onPinToggle={() => {
+            setSidebarPinned(!sidebarPinned);
+            if (!sidebarPinned) {
+              setSidebarHovered(false); // pinning takes over
+            }
+          }}
         />
       </div>
 
-      {/* Top Header Bar */}
+      {/* Top Header Bar - only shifts when pinned */}
       <header
         className={cn(
           "fixed top-0 right-0 h-16 bg-card/80 backdrop-blur-md border-b border-border z-40 flex items-center justify-end px-6 transition-all duration-300",
-          expanded ? "left-64" : "left-16"
+          sidebarPinned ? "left-64" : "left-16"
         )}
       >
         <UserProfileDropdown />
       </header>
 
+      {/* Main content - only shifts when pinned */}
       <main
         className={cn(
           "min-h-screen pt-16 transition-all duration-300",
-          expanded ? "ml-64" : "ml-16"
+          sidebarPinned ? "ml-64" : "ml-16"
         )}
       >
         <div className="p-8">
