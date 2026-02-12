@@ -1,13 +1,15 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { BookOpen, Code } from 'lucide-react';
+import { BookOpen, Code, Network, Route } from 'lucide-react';
 
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 
 const ReasonCodesWiki = lazy(() => import('./ReasonCodesWiki'));
 const ApiDocumentation = lazy(() => import('./ApiDocumentation'));
+const ArchitectureDiagram = lazy(() => import('@/components/docs/ArchitectureDiagram'));
+const DemoWalkthrough = lazy(() => import('@/components/docs/DemoWalkthrough'));
 
 function LoadingFallback() {
   return (
@@ -64,6 +66,14 @@ export default function Documentation() {
             <Code className="h-4 w-4" />
             API Reference
           </TabsTrigger>
+          <TabsTrigger value="architecture" className="gap-2">
+            <Network className="h-4 w-4" />
+            Architecture
+          </TabsTrigger>
+          <TabsTrigger value="walkthrough" className="gap-2">
+            <Route className="h-4 w-4" />
+            Walkthrough
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="reason-codes">
@@ -75,6 +85,18 @@ export default function Documentation() {
         <TabsContent value="api">
           <Suspense fallback={<LoadingFallback />}>
             <ApiDocumentation />
+          </Suspense>
+        </TabsContent>
+
+        <TabsContent value="architecture">
+          <Suspense fallback={<LoadingFallback />}>
+            <ArchitectureDiagram />
+          </Suspense>
+        </TabsContent>
+
+        <TabsContent value="walkthrough">
+          <Suspense fallback={<LoadingFallback />}>
+            <DemoWalkthrough />
           </Suspense>
         </TabsContent>
       </Tabs>

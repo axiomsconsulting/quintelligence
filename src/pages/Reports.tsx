@@ -2,12 +2,13 @@ import { useState, useRef, Suspense, lazy, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
-import { FileText, BarChart3, Brain, Clock } from 'lucide-react';
+import { FileText, BarChart3, Brain, Clock, GraduationCap } from 'lucide-react';
 
 const ValuationReports = lazy(() => import('@/components/reports/ValuationReports').then(m => ({ default: m.ValuationReports })));
 const AnalyticsReports = lazy(() => import('@/components/reports/AnalyticsReports').then(m => ({ default: m.AnalyticsReports })));
 const MLPerformanceReports = lazy(() => import('@/components/reports/MLPerformanceReports').then(m => ({ default: m.MLPerformanceReports })));
 const ScheduledReports = lazy(() => import('@/components/reports/ScheduledReports').then(m => ({ default: m.ScheduledReports })));
+const CapstoneReportExport = lazy(() => import('@/components/reports/CapstoneReportExport').then(m => ({ default: m.CapstoneReportExport })));
 
 function TabSkeleton() {
   return (
@@ -41,7 +42,7 @@ export default function Reports() {
       </header>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2 lg:grid-cols-4 h-auto gap-2 bg-transparent p-0">
+        <TabsList className="grid w-full grid-cols-2 lg:grid-cols-5 h-auto gap-2 bg-transparent p-0">
           <TabsTrigger 
             value="valuations" 
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
@@ -74,6 +75,14 @@ export default function Reports() {
             <span className="hidden sm:inline">Scheduled Reports</span>
             <span className="sm:hidden">Scheduled</span>
           </TabsTrigger>
+          <TabsTrigger 
+            value="capstone" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
+          >
+            <GraduationCap className="w-4 h-4" />
+            <span className="hidden sm:inline">Capstone Report</span>
+            <span className="sm:hidden">Capstone</span>
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="valuations" className="mt-6">
@@ -97,6 +106,12 @@ export default function Reports() {
         <TabsContent value="scheduled" className="mt-6">
           <Suspense fallback={<TabSkeleton />}>
             <ScheduledReports />
+          </Suspense>
+        </TabsContent>
+
+        <TabsContent value="capstone" className="mt-6">
+          <Suspense fallback={<TabSkeleton />}>
+            <CapstoneReportExport />
           </Suspense>
         </TabsContent>
       </Tabs>
