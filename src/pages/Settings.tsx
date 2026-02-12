@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, Monitor, Smartphone, SlidersHorizontal } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
@@ -117,11 +117,11 @@ export default function Settings() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-3">
                 <button 
                   onClick={() => {
                     setLayoutMode("sidebar");
-                    toast.success("Switched to sidebar navigation");
+                    toast.success("Switched to sidebar");
                   }}
                   className={cn(
                     "p-4 rounded-lg border-2 text-center transition-all",
@@ -140,13 +140,13 @@ export default function Settings() {
                     <PanelLeft className="w-4 h-4" />
                     <span className="text-sm font-medium">Sidebar</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">Vertical navigation</p>
+                  <p className="text-xs text-muted-foreground mt-1">Hover to expand</p>
                 </button>
                 
                 <button 
                   onClick={() => {
                     setLayoutMode("topnav");
-                    toast.success("Switched to top navigation");
+                    toast.success("Switched to top nav");
                   }}
                   className={cn(
                     "p-4 rounded-lg border-2 text-center transition-all",
@@ -165,14 +165,39 @@ export default function Settings() {
                     <PanelTop className="w-4 h-4" />
                     <span className="text-sm font-medium">Top Nav</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">Horizontal navigation</p>
+                  <p className="text-xs text-muted-foreground mt-1">Horizontal bar</p>
+                </button>
+
+                <button 
+                  onClick={() => {
+                    setLayoutMode("bottomnav");
+                    toast.success("Switched to bottom nav");
+                  }}
+                  className={cn(
+                    "p-4 rounded-lg border-2 text-center transition-all",
+                    layoutMode === "bottomnav" 
+                      ? "border-primary bg-primary/5" 
+                      : "border-border hover:border-primary/50"
+                  )}
+                >
+                  <div className="flex items-center justify-center mb-3">
+                    <div className="w-16 h-12 rounded border border-border flex flex-col overflow-hidden">
+                      <div className="flex-1 bg-background" />
+                      <div className="h-3 bg-muted" />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-center gap-2">
+                    <PanelBottom className="w-4 h-4" />
+                    <span className="text-sm font-medium">Bottom</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">App-style tabs</p>
                 </button>
               </div>
 
               <div className="mt-4 p-3 rounded-lg bg-muted/50 flex items-start gap-2">
                 <Smartphone className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
                 <p className="text-xs text-muted-foreground">
-                  On mobile devices, the app always uses top navigation with a burger menu for optimal touch experience.
+                  On mobile devices, the app always uses bottom navigation for optimal touch experience. The setting above applies to desktop only.
                 </p>
               </div>
             </div>

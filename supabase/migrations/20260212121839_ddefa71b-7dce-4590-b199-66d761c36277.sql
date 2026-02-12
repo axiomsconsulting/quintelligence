@@ -1,0 +1,4 @@
+-- Update nav_settings to support 'bottomnav' layout mode
+-- The layout_mode column already accepts text, so no schema change needed.
+-- Just update the existing row to ensure it's compatible.
+-- No structural changes required since layout_mode is already a text column.
