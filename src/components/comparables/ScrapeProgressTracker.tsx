@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +16,7 @@ import {
   ArrowRight,
   XCircle,
   Square,
+  Bus,
 } from 'lucide-react';
 
 interface ScrapeJob {
@@ -75,6 +78,24 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const isActive = activeJob && (activeJob.status === 'pending' || activeJob.status === 'running');
+
+  // Poll the latest scraped comparable from this source to show "currently processing" pill
+  const { data: latestComparable } = useQuery({
+    queryKey: ['scrape-latest-comparable', activeJob?.source_site],
+    queryFn: async () => {
+      if (!activeJob) return null;
+      const { data } = await supabase
+        .from('scraped_comparables')
+        .select('make, model, year, mileage')
+        .eq('source_site', activeJob.source_site)
+        .order('scraped_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return data;
+    },
+    enabled: !!isActive,
+    refetchInterval: isActive ? 3000 : false,
+  });
 
   useEffect(() => {
     if (!isActive || !activeJob) {
@@ -216,6 +237,22 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
             );
           })}
         </div>
+
+        {/* Currently Processing Pill */}
+        {isActive && latestComparable && (latestComparable.make || latestComparable.model) && (
+          <div className="flex items-center gap-2 animate-fade-in">
+            <Badge variant="outline" className="gap-1.5 py-1 px-3 text-xs font-medium border-primary/30 bg-primary/5">
+              <Bus className="h-3 w-3 text-primary animate-pulse" />
+              <span className="text-muted-foreground">Processing:</span>
+              <span className="font-semibold">
+                {[latestComparable.make, latestComparable.model, latestComparable.year].filter(Boolean).join(' ')}
+              </span>
+              {latestComparable.mileage && (
+                <span className="text-muted-foreground">· {latestComparable.mileage.toLocaleString()} km</span>
+              )}
+            </Badge>
+          </div>
+        )}
 
         {/* Live Stats */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
