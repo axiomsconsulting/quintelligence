@@ -20,3 +20,6 @@ verify_jwt = false
 
 [functions.send-scheduled-report]
 verify_jwt = false
+
+[functions.bulk-valuate]
+verify_jwt = false

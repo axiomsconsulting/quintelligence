@@ -12,6 +12,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
 import BulkUpload from "./pages/BulkUpload";
+import BulkValuation from "./pages/BulkValuation";
 import ListMyBus from "./pages/ListMyBus";
 import Settings from "./pages/Settings";
 import ProfileSettings from "./pages/ProfileSettings";
@@ -50,6 +51,7 @@ function App() {
                     <Route path="/comparables" element={<ComparablesDatabase />} />
                     <Route path="/valuation/:id" element={<ValuationDetail />} />
                     <Route path="/bulk-upload" element={<BulkUpload />} />
+                    <Route path="/bulk-valuation" element={<BulkValuation />} />
                     
                     {/* Documentation - consolidated */}
                     <Route path="/documentation" element={<Documentation />} />

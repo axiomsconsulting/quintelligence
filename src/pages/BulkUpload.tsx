@@ -4,15 +4,15 @@ import { useNavigate } from "react-router-dom";
 /**
  * BulkUpload - Legacy redirect page
  * 
- * This page now redirects to the Unified Import wizard.
+ * This page now redirects to the Bulk Valuation wizard.
  * Keeping this route for backwards compatibility with bookmarks/links.
  */
 const BulkUpload = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    // Redirect to the new unified import page
-    navigate("/import", { replace: true });
+    // Redirect to the new bulk valuation page
+    navigate("/bulk-valuation", { replace: true });
   }, [navigate]);
 
   return null;
