@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
@@ -28,15 +28,6 @@ export default function Settings() {
   const handleToggle = (key: keyof typeof notifications) => {
     setNotifications(prev => ({ ...prev, [key]: !prev[key] }));
     toast.success("Settings updated");
-  };
-
-  const handleRefresh = () => {
-    setIsRefreshing(true);
-    // Simulate refresh - in production this could fetch from an API
-    setTimeout(() => {
-      setIsRefreshing(false);
-      toast.success("Version history refreshed");
-    }, 1000);
   };
 
   return (
@@ -78,9 +69,13 @@ export default function Settings() {
             <History className="h-4 w-4" />
             Versions
           </TabsTrigger>
+          <TabsTrigger value="about" className="gap-2">
+            <Info className="h-4 w-4" />
+            About
+          </TabsTrigger>
         </TabsList>
 
-        {/* Branding Tab - Admin + Superuser can view */}
+        {/* Branding Tab */}
         {canViewAdminFeatures && (
           <TabsContent value="branding">
             <BrandingSettings />
@@ -373,7 +368,7 @@ export default function Settings() {
           </div>
         </TabsContent>
 
-        {/* Users Tab - Admin + Superuser can view */}
+        {/* Users Tab */}
         {canViewAdminFeatures && (
           <TabsContent value="users">
             <UserManagementPanel />
@@ -382,10 +377,12 @@ export default function Settings() {
 
         {/* Versions Tab */}
         <TabsContent value="versions">
-          <div className="space-y-6">
-            <DevelopmentLog />
-            <FeaturesList onRefresh={handleRefresh} isRefreshing={isRefreshing} />
-          </div>
+          <DevelopmentLog />
+        </TabsContent>
+
+        {/* About Tab */}
+        <TabsContent value="about">
+          <FeaturesList />
         </TabsContent>
       </Tabs>
     </div>
