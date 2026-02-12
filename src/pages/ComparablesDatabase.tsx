@@ -212,6 +212,24 @@ export default function ComparablesDatabase() {
     },
   });
 
+  // Cancel scrape job
+  const cancelScrapeMutation = useMutation({
+    mutationFn: async (jobId: string) => {
+      const { error } = await supabase
+        .from('scrape_jobs')
+        .update({ status: 'cancelled', completed_at: new Date().toISOString() })
+        .eq('id', jobId);
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      toast({ title: 'Scrape cancelled', description: 'The scrape job has been cancelled.' });
+      queryClient.invalidateQueries({ queryKey: ['scrape-jobs'] });
+    },
+    onError: (error: Error) => {
+      toast({ title: 'Failed to cancel', description: error.message, variant: 'destructive' });
+    },
+  });
+
   // Delete comparable
   const deleteComparableMutation = useMutation({
     mutationFn: async (id: string) => {
@@ -765,7 +783,14 @@ export default function ComparablesDatabase() {
                 (Date.now() - new Date(lastJob.completed_at || lastJob.created_at).getTime()) < 60000
                 ? lastJob : null;
               const jobToShow = activeJob || recentJob;
-              return jobToShow ? <ScrapeProgressTracker activeJob={jobToShow} maxPages={maxPages} /> : null;
+              return jobToShow ? (
+                <ScrapeProgressTracker 
+                  activeJob={jobToShow} 
+                  maxPages={maxPages} 
+                  onCancel={(id) => cancelScrapeMutation.mutate(id)}
+                  isCancelling={cancelScrapeMutation.isPending}
+                />
+              ) : null;
             })()}
 
             {/* Available Sites */}

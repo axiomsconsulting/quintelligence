@@ -5,6 +5,15 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
 
+// Per-site pagination URL patterns
+interface SitePagination {
+  type: 'query' | 'offset' | 'path';
+  param: string;        // query param name or path segment
+  startAt: number;       // first page/offset value
+  increment: number;     // how much to increment per page
+  itemsPerPage?: number; // for offset-based pagination
+}
+
 // EU-focused bus auction sites with their bus listing URLs
 const EU_BUS_SITES = [
   {
@@ -15,6 +24,7 @@ const EU_BUS_SITES = [
     region: 'EU',
     isAuction: true,
     useScrapeFallback: false,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'truckscout24',
@@ -24,6 +34,7 @@ const EU_BUS_SITES = [
     region: 'EU',
     isAuction: false,
     useScrapeFallback: false,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'autoline',
@@ -33,6 +44,7 @@ const EU_BUS_SITES = [
     region: 'EU',
     isAuction: false,
     useScrapeFallback: false,
+    pagination: { type: 'query', param: 'p', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'bpi_auctions',
@@ -42,6 +54,7 @@ const EU_BUS_SITES = [
     region: 'UK',
     isAuction: true,
     useScrapeFallback: false,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'troostwijk',
@@ -50,7 +63,8 @@ const EU_BUS_SITES = [
     busListingUrl: 'https://www.troostwijkauctions.com/en/c/transport-logistics/group-transport/touringcars/7a8b1d65-fedc-46e4-8506-5debb7136c8f',
     region: 'EU',
     isAuction: true,
-    useScrapeFallback: true, // JS-heavy SPA
+    useScrapeFallback: true,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'euro_auctions',
@@ -59,7 +73,8 @@ const EU_BUS_SITES = [
     busListingUrl: 'https://www.euroauctions.com/en/equipment-search/commercial-vehicles/buses',
     region: 'EU',
     isAuction: true,
-    useScrapeFallback: true, // JS-heavy SPA
+    useScrapeFallback: true,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'tradus',
@@ -69,6 +84,7 @@ const EU_BUS_SITES = [
     region: 'EU',
     isAuction: false,
     useScrapeFallback: false,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'belgian_bus_sales',
@@ -78,6 +94,7 @@ const EU_BUS_SITES = [
     region: 'BE',
     isAuction: false,
     useScrapeFallback: false,
+    pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
     id: 'rbauction',
@@ -86,7 +103,9 @@ const EU_BUS_SITES = [
     busListingUrl: 'https://www.rbauction.eu/search?listingStatuses=Sold&categories=buses&rbaLocationLevelOne=EUR',
     region: 'EU',
     isAuction: true,
-    useScrapeFallback: true, // JS-heavy SPA, crawl returns 0 pages
+    useScrapeFallback: true,
+    // RB Auction uses offset-based pagination: skip=0, skip=20, skip=40...
+    pagination: { type: 'offset', param: 'skip', startAt: 0, increment: 20, itemsPerPage: 20 } as SitePagination,
   },
 ];
 
@@ -114,6 +133,23 @@ interface BusListing {
   source_url?: string;
   condition_description?: string;
   is_auction?: boolean;
+}
+
+// Build paginated URL based on site-specific pagination pattern
+function buildPaginatedUrl(baseUrl: string, pagination: SitePagination, pageIndex: number): string {
+  const value = pagination.startAt + (pageIndex * pagination.increment);
+  
+  if (pagination.type === 'offset') {
+    const offsetValue = pagination.startAt + (pageIndex * (pagination.itemsPerPage || pagination.increment));
+    const url = new URL(baseUrl);
+    url.searchParams.set(pagination.param, offsetValue.toString());
+    return url.toString();
+  }
+
+  // Query-based pagination
+  const url = new URL(baseUrl);
+  url.searchParams.set(pagination.param, value.toString());
+  return url.toString();
 }
 
 // Parse bus data from markdown content
@@ -150,9 +186,7 @@ function parseBusListings(markdown: string, sourceSite: string): BusListing[] {
       if (mfrRegex.test(block)) {
         listing.make = mfr;
         const modelMatch = block.match(new RegExp(`${mfr}[\\s-]*(\\w+(?:\\s+\\w+)?)`, 'i'));
-        if (modelMatch) {
-          listing.model = modelMatch[1]?.trim();
-        }
+        if (modelMatch) listing.model = modelMatch[1]?.trim();
         break;
       }
     }
@@ -231,9 +265,7 @@ async function saveListings(
   isAuction: boolean,
   region: string,
   targetUrl: string,
-  jobId?: string,
 ) {
-  // Deduplicate
   const uniqueListings = new Map<string, BusListing>();
   for (const listing of allListings) {
     const key = `${listing.title}-${listing.year}-${listing.asking_price}`;
@@ -281,13 +313,23 @@ async function saveListings(
   return { itemsFound: allListings.length, itemsSaved: insertedCount };
 }
 
-// Scrape a single page (for JS-heavy SPAs where crawl returns 0 pages)
+// Check if job has been cancelled
+async function isJobCancelled(supabase: any, jobId: string): Promise<boolean> {
+  const { data } = await supabase
+    .from('scrape_jobs')
+    .select('status')
+    .eq('id', jobId)
+    .single();
+  return data?.status === 'cancelled';
+}
+
+// Scrape a single page
 async function scrapeSinglePage(
   firecrawlApiKey: string,
   targetUrl: string,
   waitFor: number = 5000,
 ): Promise<{ markdown: string; sourceURL: string } | null> {
-  console.log(`Using scrape (single-page) for: ${targetUrl}`);
+  console.log(`Scraping page: ${targetUrl}`);
   
   const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
     method: 'POST',
@@ -315,7 +357,7 @@ async function scrapeSinglePage(
   return { markdown, sourceURL };
 }
 
-// Start an async crawl and return the crawl ID (non-blocking)
+// Start an async crawl
 async function startCrawl(
   firecrawlApiKey: string,
   targetUrl: string,
@@ -350,19 +392,39 @@ async function startCrawl(
   return data.id;
 }
 
-// Poll crawl status with a timeout guard
+// Cancel an active Firecrawl crawl
+async function cancelCrawl(firecrawlApiKey: string, crawlId: string): Promise<void> {
+  try {
+    await fetch(`https://api.firecrawl.dev/v1/crawl/${crawlId}`, {
+      method: 'DELETE',
+      headers: { 'Authorization': `Bearer ${firecrawlApiKey}` },
+    });
+    console.log(`Cancelled crawl ${crawlId}`);
+  } catch (e) {
+    console.error('Failed to cancel crawl:', e);
+  }
+}
+
+// Poll crawl status with timeout and cancellation support
 async function pollCrawlWithTimeout(
   firecrawlApiKey: string,
   crawlId: string,
   supabase: any,
   jobId: string | undefined,
-  maxWaitMs: number = 120000, // 2 min max to stay within edge function limits
+  maxWaitMs: number = 120000,
 ): Promise<any> {
   const startTime = Date.now();
   let lastCompleted = 0;
 
   while (Date.now() - startTime < maxWaitMs) {
     await new Promise(resolve => setTimeout(resolve, 4000));
+
+    // Check for cancellation
+    if (jobId && await isJobCancelled(supabase, jobId)) {
+      console.log('Job cancelled by user, aborting crawl');
+      await cancelCrawl(firecrawlApiKey, crawlId);
+      throw new Error('Job cancelled by user');
+    }
 
     const statusResponse = await fetch(`https://api.firecrawl.dev/v1/crawl/${crawlId}`, {
       headers: { 'Authorization': `Bearer ${firecrawlApiKey}` },
@@ -372,7 +434,6 @@ async function pollCrawlWithTimeout(
     const completed = statusData.completed || 0;
     const total = statusData.total || 0;
 
-    // Update job progress in DB for real-time frontend feedback
     if (jobId && completed !== lastCompleted) {
       lastCompleted = completed;
       await supabase
@@ -390,12 +451,75 @@ async function pollCrawlWithTimeout(
     console.log(`Crawl progress: ${completed}/${total} pages`);
   }
 
-  // Timeout — return partial results if available
+  // Timeout — return partial results
   console.warn(`Crawl polling timed out after ${maxWaitMs}ms, fetching partial results`);
   const finalResponse = await fetch(`https://api.firecrawl.dev/v1/crawl/${crawlId}`, {
     headers: { 'Authorization': `Bearer ${firecrawlApiKey}` },
   });
   return await finalResponse.json();
+}
+
+// Scrape mode with per-site pagination and cancellation checks
+async function scrapeWithPagination(
+  firecrawlApiKey: string,
+  targetUrl: string,
+  siteName: string,
+  isAuction: boolean,
+  region: string,
+  pagination: SitePagination,
+  maxPages: number,
+  supabase: any,
+  jobId: string | undefined,
+): Promise<{ allListings: BusListing[]; pagesScraped: number }> {
+  const allListings: BusListing[] = [];
+  let pagesScraped = 0;
+  const pagesToScrape = Math.min(maxPages, 10);
+  let consecutiveEmpty = 0;
+
+  for (let pageIndex = 0; pageIndex < pagesToScrape; pageIndex++) {
+    // Check cancellation before each page
+    if (jobId && await isJobCancelled(supabase, jobId)) {
+      console.log('Job cancelled by user during scrape pagination');
+      break;
+    }
+
+    const pageUrl = pageIndex === 0 ? targetUrl : buildPaginatedUrl(targetUrl, pagination, pageIndex);
+    console.log(`Scraping page ${pageIndex + 1}/${pagesToScrape}: ${pageUrl}`);
+
+    const result = await scrapeSinglePage(firecrawlApiKey, pageUrl, 5000);
+    if (!result || result.markdown.length < 100) {
+      console.log(`Page ${pageIndex + 1} returned insufficient content, stopping`);
+      consecutiveEmpty++;
+      if (consecutiveEmpty >= 2) break; // Stop after 2 empty pages
+      continue;
+    }
+    consecutiveEmpty = 0;
+
+    const listings = parseBusListings(result.markdown, siteName);
+    listings.forEach(l => {
+      l.source_url = result.sourceURL;
+      l.is_auction = isAuction;
+      l.country = region;
+    });
+    allListings.push(...listings);
+    pagesScraped++;
+
+    // Update progress in real-time
+    if (jobId) {
+      await supabase.from('scrape_jobs').update({
+        pages_scraped: pagesScraped,
+        items_found: allListings.length,
+      }).eq('id', jobId);
+    }
+
+    console.log(`Page ${pageIndex + 1}: found ${listings.length} listings (total: ${allListings.length})`);
+    
+    if (pageIndex < pagesToScrape - 1) {
+      await new Promise(r => setTimeout(r, 1500));
+    }
+  }
+
+  return { allListings, pagesScraped };
 }
 
 Deno.serve(async (req) => {
@@ -424,6 +548,7 @@ Deno.serve(async (req) => {
     let isAuction = false;
     let region = 'EU';
     let useScrapeFallback = false;
+    let pagination: SitePagination = { type: 'query', param: 'page', startAt: 1, increment: 1 };
 
     if (customUrl) {
       targetUrl = customUrl;
@@ -441,6 +566,7 @@ Deno.serve(async (req) => {
       isAuction = site.isAuction;
       region = site.region;
       useScrapeFallback = site.useScrapeFallback;
+      pagination = site.pagination;
     } else {
       return new Response(
         JSON.stringify({ success: false, error: 'Either siteId or customUrl is required' }),
@@ -462,93 +588,75 @@ Deno.serve(async (req) => {
     let pagesScraped = 0;
 
     if (useScrapeFallback) {
-      // ─── SCRAPE MODE ───────────────────────────────────────────
-      // For JS-heavy SPAs (RB Auction, Euro Auctions, etc.)
-      // Scrape multiple pages by iterating pagination patterns
-      const pagesToScrape = Math.min(maxPages, 10); // Limit for scrape mode
-      
-      for (let page = 1; page <= pagesToScrape; page++) {
-        // Build paginated URL
-        let pageUrl = targetUrl;
-        if (targetUrl.includes('?')) {
-          pageUrl = `${targetUrl}&page=${page}`;
-        } else {
-          pageUrl = `${targetUrl}?page=${page}`;
-        }
-
-        const result = await scrapeSinglePage(firecrawlApiKey, pageUrl, 5000);
-        if (!result || result.markdown.length < 100) {
-          console.log(`Page ${page} returned insufficient content, stopping pagination`);
-          break;
-        }
-
-        const listings = parseBusListings(result.markdown, siteName);
-        listings.forEach(l => {
-          l.source_url = result.sourceURL;
-          l.is_auction = isAuction;
-          l.country = region;
-        });
-        allListings.push(...listings);
-        pagesScraped++;
-
-        // Update progress in real-time
-        if (jobId) {
-          await supabase
-            .from('scrape_jobs')
-            .update({ 
-              pages_scraped: pagesScraped,
-              items_found: allListings.length,
-            })
-            .eq('id', jobId);
-        }
-
-        console.log(`Page ${page}: found ${listings.length} listings (total: ${allListings.length})`);
-        
-        // Small delay between pages
-        if (page < pagesToScrape) {
-          await new Promise(r => setTimeout(r, 1000));
-        }
-      }
+      // ─── SCRAPE MODE (with per-site pagination) ────────────────
+      const result = await scrapeWithPagination(
+        firecrawlApiKey, targetUrl, siteName, isAuction, region,
+        pagination, maxPages, supabase, jobId,
+      );
+      allListings = result.allListings;
+      pagesScraped = result.pagesScraped;
     } else {
-      // ─── CRAWL MODE ────────────────────────────────────────────
-      // For traditional sites with link-based navigation
+      // ─── CRAWL MODE with automatic fallback to scrape ──────────
       const crawlId = await startCrawl(firecrawlApiKey, targetUrl, maxPages);
       
       if (!crawlId) {
-        if (jobId) {
-          await supabase.from('scrape_jobs').update({
-            status: 'failed',
-            error_message: 'Failed to start crawl',
-            completed_at: new Date().toISOString(),
-          }).eq('id', jobId);
-        }
-        return new Response(
-          JSON.stringify({ success: false, error: 'Failed to start crawl' }),
-          { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        console.log('Crawl failed to start, falling back to scrape mode');
+        const result = await scrapeWithPagination(
+          firecrawlApiKey, targetUrl, siteName, isAuction, region,
+          pagination, maxPages, supabase, jobId,
         );
-      }
+        allListings = result.allListings;
+        pagesScraped = result.pagesScraped;
+      } else {
+        const crawlResults = await pollCrawlWithTimeout(firecrawlApiKey, crawlId, supabase, jobId);
+        pagesScraped = crawlResults.completed || 0;
 
-      const crawlResults = await pollCrawlWithTimeout(firecrawlApiKey, crawlId, supabase, jobId);
-      pagesScraped = crawlResults.completed || 0;
+        for (const page of crawlResults.data || []) {
+          if (page.markdown) {
+            const listings = parseBusListings(page.markdown, siteName);
+            listings.forEach(l => {
+              l.source_url = page.metadata?.sourceURL || targetUrl;
+              l.is_auction = isAuction;
+              l.country = region;
+            });
+            allListings.push(...listings);
+          }
+        }
 
-      for (const page of crawlResults.data || []) {
-        if (page.markdown) {
-          const listings = parseBusListings(page.markdown, siteName);
-          listings.forEach(l => {
-            l.source_url = page.metadata?.sourceURL || targetUrl;
-            l.is_auction = isAuction;
-            l.country = region;
-          });
-          allListings.push(...listings);
+        // ─── AUTOMATIC FALLBACK: if crawl returned 0 pages, retry with scrape ───
+        if (pagesScraped === 0 || allListings.length === 0) {
+          console.log(`Crawl returned ${pagesScraped} pages / ${allListings.length} listings — falling back to scrape mode`);
+          
+          if (jobId) {
+            await supabase.from('scrape_jobs').update({
+              error_message: 'Crawl returned 0 results, retrying with scrape mode...',
+            }).eq('id', jobId);
+          }
+
+          const result = await scrapeWithPagination(
+            firecrawlApiKey, targetUrl, siteName, isAuction, region,
+            pagination, maxPages, supabase, jobId,
+          );
+          allListings = result.allListings;
+          pagesScraped = result.pagesScraped;
         }
       }
+    }
+
+    // Check cancellation before saving
+    if (jobId && await isJobCancelled(supabase, jobId)) {
+      console.log('Job was cancelled, skipping save');
+      return new Response(
+        JSON.stringify({ success: true, pagesScraped, itemsFound: allListings.length, itemsSaved: 0, site: siteName, cancelled: true }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
     }
 
     console.log(`Parsed ${allListings.length} potential bus listings from ${pagesScraped} pages`);
 
     // Save to database
     const { itemsFound, itemsSaved } = await saveListings(
-      supabase, allListings, siteName, isAuction, region, targetUrl, jobId
+      supabase, allListings, siteName, isAuction, region, targetUrl
     );
 
     // Final job update
@@ -558,6 +666,7 @@ Deno.serve(async (req) => {
         pages_scraped: pagesScraped,
         items_found: itemsFound,
         items_saved: itemsSaved,
+        error_message: null,
         completed_at: new Date().toISOString(),
       }).eq('id', jobId);
     }
@@ -565,13 +674,7 @@ Deno.serve(async (req) => {
     console.log(`Successfully saved ${itemsSaved} listings`);
 
     return new Response(
-      JSON.stringify({
-        success: true,
-        pagesScraped,
-        itemsFound,
-        itemsSaved,
-        site: siteName,
-      }),
+      JSON.stringify({ success: true, pagesScraped, itemsFound, itemsSaved, site: siteName }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
@@ -579,18 +682,26 @@ Deno.serve(async (req) => {
     console.error('Error in scrape-bus-listings:', error);
     const errorMessage = error instanceof Error ? error.message : 'Unknown error';
 
+    // Don't overwrite cancelled status
+    if (errorMessage === 'Job cancelled by user') {
+      return new Response(
+        JSON.stringify({ success: true, cancelled: true }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
+
     // Try to update job as failed
     try {
-      const { jobId } = await new Response(req.clone().body).json().catch(() => ({ jobId: null }));
-      if (jobId) {
+      const body = await req.clone().json().catch(() => ({}));
+      if (body.jobId) {
         const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
         const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
-        const supabase = createClient(supabaseUrl, supabaseServiceKey);
-        await supabase.from('scrape_jobs').update({
+        const sb = createClient(supabaseUrl, supabaseServiceKey);
+        await sb.from('scrape_jobs').update({
           status: 'failed',
           error_message: errorMessage,
           completed_at: new Date().toISOString(),
-        }).eq('id', jobId);
+        }).eq('id', body.jobId);
       }
     } catch (_) { /* best-effort */ }
 
