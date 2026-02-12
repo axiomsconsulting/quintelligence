@@ -7,6 +7,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import { TranslationProvider } from "@/contexts/TranslationContext";
 import { LayoutProvider } from "@/contexts/LayoutContext";
+import { GuidedTourProvider } from "@/contexts/GuidedTourContext";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
@@ -35,6 +36,7 @@ function App() {
               <Toaster />
               <Sonner />
               <BrowserRouter>
+                <GuidedTourProvider>
                 <Routes>
                 {/* Public route */}
                 <Route path="/auth" element={<Auth />} />
@@ -77,6 +79,7 @@ function App() {
                 
                 <Route path="*" element={<NotFound />} />
                 </Routes>
+                </GuidedTourProvider>
               </BrowserRouter>
             </TooltipProvider>
           </LayoutProvider>
