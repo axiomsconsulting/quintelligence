@@ -53,8 +53,11 @@ export function AppSidebar({ collapsed, pinned, onToggle, onPinToggle }: AppSide
     });
   };
 
-  const handleSubItemClick = (item: typeof navItemsConfig[0], tabValue: string) => {
-    navigate(`${item.url}?tab=${tabValue}`);
+  const handleSubItemClick = (item: typeof navItemsConfig[0], sub: { tabValue: string; subTab?: string }) => {
+    const params = new URLSearchParams();
+    params.set('tab', sub.tabValue);
+    if (sub.subTab) params.set('subtab', sub.subTab);
+    navigate(`${item.url}?${params.toString()}`);
   };
 
   const visibleSubItems = (item: typeof navItemsConfig[0]) => {
@@ -158,12 +161,12 @@ export function AppSidebar({ collapsed, pinned, onToggle, onPinToggle }: AppSide
                     </NavLink>
                     {visibleSubItems(item).map(sub => (
                       <button
-                        key={sub.tabValue}
-                        onClick={() => handleSubItemClick(item, sub.tabValue)}
+                        key={sub.subTab ? `${sub.tabValue}-${sub.subTab}` : sub.tabValue}
+                        onClick={() => handleSubItemClick(item, sub)}
                         className={cn(
                           "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-150 w-full text-left",
                           "text-foreground/60 hover:bg-primary/10 hover:text-foreground",
-                          location.pathname === item.url && location.search === `?tab=${sub.tabValue}` && "text-primary font-medium"
+                          location.pathname === item.url && location.search.includes(`tab=${sub.tabValue}`) && (!sub.subTab || location.search.includes(`subtab=${sub.subTab}`)) && "text-primary font-medium"
                         )}
                       >
                         <sub.icon className="w-3.5 h-3.5 flex-shrink-0" />

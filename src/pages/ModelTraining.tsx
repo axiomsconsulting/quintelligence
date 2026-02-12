@@ -67,7 +67,7 @@ import { BulkApplyCorrectionsDialog } from "@/components/training/BulkApplyCorre
 import { ResearchInsightsPanel } from "@/components/training/ResearchInsightsPanel";
 import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } from "@/lib/data-quality/validator";
 
-export default function ModelTraining() {
+export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
   const queryClient = useQueryClient();
   const [isTraining, setIsTraining] = useState(false);
   const [addDataDialogOpen, setAddDataDialogOpen] = useState(false);
@@ -469,7 +469,7 @@ export default function ModelTraining() {
       </div>
 
       {/* Tabs for Data and History */}
-      <Tabs defaultValue="versions" className="space-y-6">
+      <Tabs defaultValue={defaultTab || "versions"} className="space-y-6">
         <TabsList>
           <TabsTrigger value="versions">Model Versions</TabsTrigger>
           <TabsTrigger value="data">Training Data</TabsTrigger>

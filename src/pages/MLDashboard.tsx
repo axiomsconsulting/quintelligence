@@ -98,7 +98,7 @@ const STATUS_COLORS = {
   fail: 'hsl(0, 84%, 60%)',
 };
 
-export default function MLDashboard() {
+export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
   const [selectedTimeRange, setSelectedTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
   const dashboardRef = useRef<HTMLDivElement>(null);
 
@@ -457,7 +457,7 @@ export default function MLDashboard() {
         </div>
       </div>
 
-      <Tabs defaultValue="quality" className="space-y-6">
+      <Tabs defaultValue={defaultTab || "quality"} className="space-y-6">
         <TabsList className="flex-wrap">
           <TabsTrigger value="quality" className="gap-2">
             <Shield className="w-4 h-4" />

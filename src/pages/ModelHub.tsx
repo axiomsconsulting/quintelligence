@@ -24,6 +24,7 @@ export default function ModelHub() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
+  const subTabParam = searchParams.get('subtab');
   
   const getInitialTab = () => {
     if (tabParam) return tabParam;
@@ -40,7 +41,6 @@ export default function ModelHub() {
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
-    // Update URL for bookmarking
     if (value === 'analytics') {
       navigate('/ml-dashboard', { replace: true });
     } else if (value === 'import') {
@@ -87,19 +87,19 @@ export default function ModelHub() {
 
         <TabsContent value="training">
           <Suspense fallback={<LoadingFallback />}>
-            <ModelTraining />
+            <ModelTraining defaultTab={activeTab === 'training' ? subTabParam || undefined : undefined} />
           </Suspense>
         </TabsContent>
 
         <TabsContent value="analytics">
           <Suspense fallback={<LoadingFallback />}>
-            <MLDashboard />
+            <MLDashboard defaultTab={activeTab === 'analytics' ? subTabParam || undefined : undefined} />
           </Suspense>
         </TabsContent>
 
         <TabsContent value="import">
           <Suspense fallback={<LoadingFallback />}>
-            <UnifiedImport />
+            <UnifiedImport defaultTab={activeTab === 'import' ? subTabParam || undefined : undefined} />
           </Suspense>
         </TabsContent>
 
@@ -108,7 +108,7 @@ export default function ModelHub() {
         </TabsContent>
 
         <TabsContent value="algorithm">
-          <AlgorithmDocumentation />
+          <AlgorithmDocumentation defaultTab={activeTab === 'algorithm' ? subTabParam || undefined : undefined} />
         </TabsContent>
       </Tabs>
     </div>

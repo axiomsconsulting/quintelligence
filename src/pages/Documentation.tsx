@@ -3,7 +3,6 @@ import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BookOpen, Code } from 'lucide-react';
 
-// Lazy imports to avoid circular dependencies
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 
@@ -23,6 +22,7 @@ export default function Documentation() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
+  const subTabParam = searchParams.get('subtab');
   
   const getInitialTab = () => {
     if (tabParam) return tabParam;
@@ -38,7 +38,6 @@ export default function Documentation() {
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
-    // Update URL for bookmarking
     if (value === 'api') {
       navigate('/api-docs', { replace: true });
     } else {
@@ -69,7 +68,7 @@ export default function Documentation() {
 
         <TabsContent value="reason-codes">
           <Suspense fallback={<LoadingFallback />}>
-            <ReasonCodesWiki />
+            <ReasonCodesWiki defaultTab={activeTab === 'reason-codes' ? subTabParam || undefined : undefined} />
           </Suspense>
         </TabsContent>
 
