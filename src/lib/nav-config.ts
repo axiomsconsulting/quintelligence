@@ -117,6 +117,8 @@ export const navItemsConfig: NavItemConfig[] = [
       { label: "API Response", tabValue: "reason-codes", subTab: "api", icon: Braces },
       { label: "Categories", tabValue: "reason-codes", subTab: "categories", icon: Layers },
       { label: "API Docs", tabValue: "api", icon: Code },
+      { label: "Architecture", tabValue: "architecture", icon: Database },
+      { label: "Walkthrough", tabValue: "walkthrough", icon: BookOpen },
     ],
   },
   {
@@ -129,6 +131,7 @@ export const navItemsConfig: NavItemConfig[] = [
       { label: "Analytics", tabValue: "analytics", icon: BarChart3 },
       { label: "ML Perf", tabValue: "ml-performance", icon: Brain },
       { label: "Scheduled", tabValue: "scheduled", icon: Clock },
+      { label: "Capstone", tabValue: "capstone", icon: BookOpen },
     ],
   },
   {
