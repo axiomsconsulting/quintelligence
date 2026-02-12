@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
@@ -11,11 +11,12 @@ import { useAuth } from "@/contexts/AuthContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { cn } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
 
 export default function Settings() {
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
-  const { isAdmin } = useAuth();
+  const { isAdmin, user } = useAuth();
   const { layoutMode, setLayoutMode, enableSubMenus, setEnableSubMenus } = useLayout();
   const { canViewAdminFeatures, canManageBranding } = useRolePermissions();
   const [activeTab, setActiveTab] = useState(tabParam || (canViewAdminFeatures ? "branding" : "general"));
@@ -25,15 +26,54 @@ export default function Settings() {
     priceAlerts: true,
   });
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [notifLoading, setNotifLoading] = useState(true);
 
   useEffect(() => {
     if (tabParam) setActiveTab(tabParam);
   }, [tabParam]);
 
-  const handleToggle = (key: keyof typeof notifications) => {
-    setNotifications(prev => ({ ...prev, [key]: !prev[key] }));
-    toast.success("Settings updated");
-  };
+  // Load notification preferences from database
+  useEffect(() => {
+    if (!user?.id) return;
+    (async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('notify_email_alerts, notify_weekly_digest, notify_price_alerts')
+        .eq('user_id', user.id)
+        .single();
+      if (data) {
+        setNotifications({
+          emailAlerts: data.notify_email_alerts ?? true,
+          weeklyDigest: data.notify_weekly_digest ?? false,
+          priceAlerts: data.notify_price_alerts ?? true,
+        });
+      }
+      setNotifLoading(false);
+    })();
+  }, [user?.id]);
+
+  const handleToggle = useCallback(async (key: keyof typeof notifications) => {
+    const newVal = !notifications[key];
+    setNotifications(prev => ({ ...prev, [key]: newVal }));
+
+    const colMap: Record<string, string> = {
+      emailAlerts: 'notify_email_alerts',
+      weeklyDigest: 'notify_weekly_digest',
+      priceAlerts: 'notify_price_alerts',
+    };
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ [colMap[key]]: newVal } as any)
+      .eq('user_id', user?.id ?? '');
+
+    if (error) {
+      setNotifications(prev => ({ ...prev, [key]: !newVal }));
+      toast.error("Failed to save preference");
+    } else {
+      toast.success("Settings updated");
+    }
+  }, [notifications, user?.id]);
 
   return (
     <div className="animate-fade-in">

@@ -477,6 +477,9 @@ export type Database = {
           id: string
           last_name: string | null
           location: string | null
+          notify_email_alerts: boolean
+          notify_price_alerts: boolean
+          notify_weekly_digest: boolean
           updated_at: string
           user_id: string
         }
@@ -490,6 +493,9 @@ export type Database = {
           id?: string
           last_name?: string | null
           location?: string | null
+          notify_email_alerts?: boolean
+          notify_price_alerts?: boolean
+          notify_weekly_digest?: boolean
           updated_at?: string
           user_id: string
         }
@@ -503,6 +509,9 @@ export type Database = {
           id?: string
           last_name?: string | null
           location?: string | null
+          notify_email_alerts?: boolean
+          notify_price_alerts?: boolean
+          notify_weekly_digest?: boolean
           updated_at?: string
           user_id?: string
         }

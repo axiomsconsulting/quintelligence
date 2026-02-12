@@ -167,12 +167,22 @@ export function ScheduledReports() {
 
   const handleSendTest = async (schedule: ScheduledReport) => {
     setSendingTestId(schedule.id);
-    
-    // Simulate sending test email (in production, this would call an edge function)
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    
-    setSendingTestId(null);
-    toast.success(`Test report sent to ${schedule.recipients[0]}`);
+    try {
+      const { data, error } = await supabase.functions.invoke('send-scheduled-report', {
+        body: {
+          reportId: schedule.id,
+          reportType: schedule.report_type,
+          recipients: schedule.recipients,
+          isTest: true,
+        },
+      });
+      if (error) throw error;
+      toast.success(`Test report sent to ${schedule.recipients[0]}`);
+    } catch (err: any) {
+      toast.error(`Failed to send test: ${err.message || 'Unknown error'}`);
+    } finally {
+      setSendingTestId(null);
+    }
   };
 
   const getReportIcon = (type: string) => {
@@ -409,9 +419,9 @@ export function ScheduledReports() {
           <div className="text-sm text-muted-foreground">
             <p className="font-medium text-foreground">Email Delivery Information</p>
             <p className="mt-1">
-              Scheduled reports are sent via email at the configured frequency. 
-              Reports include PDF attachments with the latest data. 
-              Make sure your email address is correct and check your spam folder if you don't receive reports.
+              You can send a test report on demand using the "Send Test" button. 
+              Automatic scheduled delivery (daily/weekly/monthly) is on the roadmap and not yet active — 
+              schedules are saved but reports won't be sent automatically at the configured times.
             </p>
           </div>
         </CardContent>
