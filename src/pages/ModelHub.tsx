@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Brain, BarChart3, Upload, Calculator, BookOpen } from 'lucide-react';
 import { lazy, Suspense } from 'react';
@@ -22,15 +22,21 @@ function LoadingFallback() {
 export default function ModelHub() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
   
-  // Determine initial tab based on route
   const getInitialTab = () => {
+    if (tabParam) return tabParam;
     if (location.pathname === '/ml-dashboard') return 'analytics';
     if (location.pathname === '/import') return 'import';
     return 'training';
   };
   
   const [activeTab, setActiveTab] = useState(getInitialTab());
+
+  useEffect(() => {
+    if (tabParam) setActiveTab(tabParam);
+  }, [tabParam]);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);

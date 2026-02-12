@@ -1,55 +1,62 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { 
-  LayoutDashboard, 
-  Settings, 
   Bus,
-  Brain,
-  ListPlus,
-  Database,
-  FileText,
-  Layers,
   Menu,
-  X
+  X,
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
 import { useTranslation } from "@/contexts/TranslationContext";
 import { useLayout } from "@/contexts/LayoutContext";
+import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { UserProfileDropdown } from "./UserProfileDropdown";
-
-interface NavItem {
-  titleKey: string;
-  fallback: string;
-  url: string;
-  icon: React.ComponentType<{ className?: string }>;
-  adminOnly?: boolean;
-}
-
-const navItems: NavItem[] = [
-  { titleKey: "nav.dashboard", fallback: "Home", url: "/", icon: LayoutDashboard },
-  { titleKey: "nav.valuation", fallback: "Value", url: "/valuation", icon: ListPlus },
-  { titleKey: "nav.comparables", fallback: "Comps", url: "/comparables", icon: Database },
-  { titleKey: "nav.docs", fallback: "Docs", url: "/documentation", icon: FileText },
-  { titleKey: "nav.reports", fallback: "Reports", url: "/reports", icon: Layers },
-  { titleKey: "nav.model", fallback: "Model", url: "/model-hub", icon: Brain, adminOnly: true },
-  { titleKey: "nav.settings", fallback: "Settings", url: "/settings", icon: Settings },
-];
+import { navItemsConfig } from "@/lib/nav-config";
+import { useState, useRef, useEffect } from "react";
 
 export function TopNavigation() {
   const location = useLocation();
+  const navigate = useNavigate();
   const { isAdmin } = useAuth();
   const { branding } = useBranding();
   const { t } = useTranslation();
-  const { isMobileMenuOpen, setIsMobileMenuOpen } = useLayout();
+  const { isMobileMenuOpen, setIsMobileMenuOpen, enableSubMenus } = useLayout();
+  const { canViewAdminFeatures } = useRolePermissions();
+  const [openDropdown, setOpenDropdown] = useState<string | null>(null);
+  const dropdownTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
 
-  const visibleNavItems = navItems.filter(item => !item.adminOnly || isAdmin);
+  const visibleNavItems = navItemsConfig.filter(item => !item.adminOnly || canViewAdminFeatures);
 
-  const isActive = (item: NavItem) => {
+  const isActive = (item: typeof navItemsConfig[0]) => {
     return location.pathname === item.url || 
       (item.url === '/documentation' && (location.pathname === '/reason-codes' || location.pathname === '/api-docs')) ||
       (item.url === '/model-hub' && (location.pathname === '/model-training' || location.pathname === '/ml-dashboard' || location.pathname === '/import'));
   };
+
+  const visibleSubItems = (item: typeof navItemsConfig[0]) => {
+    return item.subItems?.filter(sub => !sub.adminOnly || canViewAdminFeatures) || [];
+  };
+
+  const handleSubItemClick = (item: typeof navItemsConfig[0], tabValue: string) => {
+    navigate(`${item.url}?tab=${tabValue}`);
+    setOpenDropdown(null);
+    setIsMobileMenuOpen(false);
+  };
+
+  const handleMouseEnter = (id: string) => {
+    if (dropdownTimeoutRef.current) clearTimeout(dropdownTimeoutRef.current);
+    setOpenDropdown(id);
+  };
+
+  const handleMouseLeave = () => {
+    dropdownTimeoutRef.current = setTimeout(() => setOpenDropdown(null), 150);
+  };
+
+  // Close dropdown on route change
+  useEffect(() => {
+    setOpenDropdown(null);
+  }, [location.pathname, location.search]);
 
   return (
     <>
@@ -59,11 +66,7 @@ export function TopNavigation() {
           {/* Logo & Brand */}
           <div className="flex items-center gap-3">
             {branding?.logo_url ? (
-              <img 
-                src={branding.logo_url} 
-                alt="Logo" 
-                className="w-8 h-8 object-contain rounded-lg"
-              />
+              <img src={branding.logo_url} alt="Logo" className="w-8 h-8 object-contain rounded-lg" />
             ) : (
               <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-primary text-primary-foreground">
                 <Bus className="w-5 h-5" />
@@ -74,23 +77,55 @@ export function TopNavigation() {
             </span>
           </div>
 
-          {/* Desktop Navigation - compact with responsive labels */}
+          {/* Desktop Navigation */}
           <nav className="hidden md:flex items-center gap-0.5">
-            {visibleNavItems.map((item) => (
-              <NavLink
-                key={item.fallback}
-                to={item.url}
-                className={cn(
-                  "flex items-center gap-1.5 px-2 lg:px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
-                  "text-muted-foreground hover:bg-accent hover:text-foreground",
-                  isActive(item) && "bg-primary/10 text-primary"
-                )}
-                title={t(item.titleKey, item.fallback)}
-              >
-                <item.icon className="w-4 h-4 flex-shrink-0" />
-                <span className="hidden lg:inline">{t(item.titleKey, item.fallback)}</span>
-              </NavLink>
-            ))}
+            {visibleNavItems.map((item) => {
+              const hasSubItems = enableSubMenus && visibleSubItems(item).length > 0;
+              const active = isActive(item);
+
+              return (
+                <div
+                  key={item.fallback}
+                  className="relative"
+                  onMouseEnter={() => hasSubItems && handleMouseEnter(item.fallback)}
+                  onMouseLeave={handleMouseLeave}
+                >
+                  <NavLink
+                    to={item.url}
+                    className={cn(
+                      "flex items-center gap-1.5 px-2 lg:px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
+                      "text-muted-foreground hover:bg-accent hover:text-foreground",
+                      active && "bg-primary/10 text-primary"
+                    )}
+                    title={t(item.titleKey, item.fallback)}
+                  >
+                    <item.icon className="w-4 h-4 flex-shrink-0" />
+                    <span className="hidden lg:inline">{t(item.titleKey, item.fallback)}</span>
+                    {hasSubItems && <ChevronDown className="w-3 h-3 hidden lg:block" />}
+                  </NavLink>
+
+                  {/* Dropdown */}
+                  {hasSubItems && openDropdown === item.fallback && (
+                    <div className="absolute top-full left-0 mt-1 w-48 rounded-lg border border-border bg-card shadow-lg py-1 animate-fade-in z-50">
+                      {visibleSubItems(item).map(sub => (
+                        <button
+                          key={sub.tabValue}
+                          onClick={() => handleSubItemClick(item, sub.tabValue)}
+                          className={cn(
+                            "flex items-center gap-2.5 px-3 py-2 text-sm w-full text-left transition-colors",
+                            "text-muted-foreground hover:bg-accent hover:text-foreground",
+                            location.pathname === item.url && location.search === `?tab=${sub.tabValue}` && "text-primary font-medium"
+                          )}
+                        >
+                          <sub.icon className="w-3.5 h-3.5" />
+                          {sub.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </nav>
 
           {/* Right Section */}
@@ -105,11 +140,7 @@ export function TopNavigation() {
               className="md:hidden p-2 rounded-lg hover:bg-accent transition-colors"
               aria-label="Toggle menu"
             >
-              {isMobileMenuOpen ? (
-                <X className="w-5 h-5" />
-              ) : (
-                <Menu className="w-5 h-5" />
-              )}
+              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
           </div>
         </div>
@@ -126,26 +157,52 @@ export function TopNavigation() {
       {/* Mobile Menu Drawer */}
       <div
         className={cn(
-          "fixed top-16 right-0 bottom-0 w-72 bg-card border-l border-border z-40 transform transition-transform duration-300 md:hidden",
+          "fixed top-16 right-0 bottom-0 w-72 bg-card border-l border-border z-40 transform transition-transform duration-300 md:hidden overflow-y-auto",
           isMobileMenuOpen ? "translate-x-0" : "translate-x-full"
         )}
       >
         <nav className="p-4 space-y-1">
-          {visibleNavItems.map((item) => (
-            <NavLink
-              key={item.fallback}
-              to={item.url}
-              onClick={() => setIsMobileMenuOpen(false)}
-              className={cn(
-                "flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150",
-                "text-muted-foreground hover:bg-accent hover:text-foreground",
-                isActive(item) && "bg-primary/10 text-primary"
-              )}
-            >
-              <item.icon className="w-5 h-5" />
-              <span>{t(item.titleKey, item.fallback)}</span>
-            </NavLink>
-          ))}
+          {visibleNavItems.map((item) => {
+            const hasSubItems = enableSubMenus && visibleSubItems(item).length > 0;
+            const active = isActive(item);
+
+            return (
+              <div key={item.fallback}>
+                <NavLink
+                  to={item.url}
+                  onClick={() => !hasSubItems && setIsMobileMenuOpen(false)}
+                  className={cn(
+                    "flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all duration-150",
+                    "text-muted-foreground hover:bg-accent hover:text-foreground",
+                    active && "bg-primary/10 text-primary"
+                  )}
+                >
+                  <item.icon className="w-5 h-5" />
+                  <span className="flex-1">{t(item.titleKey, item.fallback)}</span>
+                </NavLink>
+
+                {/* Mobile sub-items */}
+                {hasSubItems && active && (
+                  <div className="pl-8 mt-0.5 space-y-0.5">
+                    {visibleSubItems(item).map(sub => (
+                      <button
+                        key={sub.tabValue}
+                        onClick={() => handleSubItemClick(item, sub.tabValue)}
+                        className={cn(
+                          "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm w-full text-left transition-colors",
+                          "text-muted-foreground hover:bg-accent hover:text-foreground",
+                          location.search === `?tab=${sub.tabValue}` && "text-primary font-medium"
+                        )}
+                      >
+                        <sub.icon className="w-3.5 h-3.5" />
+                        {sub.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
         </nav>
 
         {/* Mobile User Profile */}

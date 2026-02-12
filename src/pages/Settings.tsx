@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, Monitor, Smartphone } from "lucide-react";
+import { useState, useEffect } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, Monitor, Smartphone, SlidersHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
@@ -12,8 +13,10 @@ import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { cn } from "@/lib/utils";
 
 export default function Settings() {
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
   const { isAdmin } = useAuth();
-  const { layoutMode, setLayoutMode } = useLayout();
+  const { layoutMode, setLayoutMode, enableSubMenus, setEnableSubMenus } = useLayout();
   const { canViewAdminFeatures, canManageBranding } = useRolePermissions();
   const [notifications, setNotifications] = useState({
     emailAlerts: true,
@@ -45,7 +48,7 @@ export default function Settings() {
         </p>
       </header>
 
-      <Tabs defaultValue={canViewAdminFeatures ? "branding" : "general"} className="space-y-6">
+      <Tabs defaultValue={tabParam || (canViewAdminFeatures ? "branding" : "general")} className="space-y-6">
         <TabsList className="flex-wrap">
           {canViewAdminFeatures && <TabsTrigger value="branding">Branding</TabsTrigger>}
           <TabsTrigger value="general">General</TabsTrigger>
@@ -171,6 +174,43 @@ export default function Settings() {
                 <p className="text-xs text-muted-foreground">
                   On mobile devices, the app always uses top navigation with a burger menu for optimal touch experience.
                 </p>
+              </div>
+            </div>
+
+            {/* Sub-Menu System */}
+            <div className="stat-card">
+              <div className="flex items-center gap-3 mb-6">
+                <div className="p-2 rounded-lg bg-primary/10">
+                  <SlidersHorizontal className="w-5 h-5 text-primary" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Navigation Sub-Menus</h2>
+                  <p className="text-sm text-muted-foreground">Show tab shortcuts in navigation items</p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between py-2">
+                <div>
+                  <p className="font-medium">Enable Sub-Menus</p>
+                  <p className="text-sm text-muted-foreground">
+                    Show expandable sub-items in navigation for quick access to page tabs
+                  </p>
+                </div>
+                <button
+                  onClick={() => {
+                    setEnableSubMenus(!enableSubMenus);
+                    toast.success(enableSubMenus ? "Sub-menus disabled" : "Sub-menus enabled");
+                  }}
+                  className={`relative w-12 h-6 rounded-full transition-colors ${
+                    enableSubMenus ? 'bg-primary' : 'bg-muted'
+                  }`}
+                >
+                  <span 
+                    className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                      enableSubMenus ? 'translate-x-6' : ''
+                    }`}
+                  />
+                </button>
               </div>
             </div>
 
