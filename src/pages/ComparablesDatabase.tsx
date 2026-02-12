@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -6,6 +6,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Label } from '@/components/ui/label';
+import { Slider } from '@/components/ui/slider';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Progress } from '@/components/ui/progress';
@@ -43,7 +46,14 @@ import {
   Loader2,
   Upload,
   Brain,
-  RotateCcw
+  RotateCcw,
+  Filter,
+  X,
+  SlidersHorizontal,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ArrowUpDown
 } from 'lucide-react';
 
 // EU-focused bus auction sites
@@ -117,6 +127,20 @@ export default function ComparablesDatabase() {
   const [aiDeepScan, setAiDeepScan] = useState(false);
   const { canPerformDestructiveActions } = useRolePermissions();
 
+  // Advanced filter & sort state for browse tab
+  type ComparableSortOption = 'recent' | 'price-high' | 'price-low' | 'year-new' | 'year-old' | 'mileage-high' | 'mileage-low' | 'quality-high' | 'quality-low' | 'name-az' | 'name-za';
+  const [filterSource, setFilterSource] = useState<string>('all');
+  const [filterModel, setFilterModel] = useState<string>('all');
+  const [filterEuro, setFilterEuro] = useState<string>('all');
+  const [yearRange, setYearRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+  const [mileageRange, setMileageRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+  const [priceRange, setPriceRange] = useState<{ min: string; max: string }>({ min: '', max: '' });
+  const [qualityRange, setQualityRange] = useState<[number, number]>([0, 100]);
+  const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
+  const [sortOption, setSortOption] = useState<ComparableSortOption>('recent');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 15;
+
   // Fetch comparables
   const { data: comparables, isLoading: loadingComparables } = useQuery({
     queryKey: ['scraped-comparables', searchTerm, filterMake],
@@ -125,7 +149,7 @@ export default function ComparablesDatabase() {
         .from('scraped_comparables')
         .select('*')
         .order('scraped_at', { ascending: false })
-        .limit(500);
+        .limit(1000);
 
       if (searchTerm) {
         query = query.or(`title.ilike.%${searchTerm}%,make.ilike.%${searchTerm}%,model.ilike.%${searchTerm}%`);
@@ -157,6 +181,102 @@ export default function ComparablesDatabase() {
 
   // Get unique makes for filter
   const uniqueMakes = [...new Set(comparables?.map(c => c.make).filter(Boolean) || [])].sort();
+
+  // Derived filter options
+  const uniqueModels = useMemo(() =>
+    [...new Set(comparables?.filter(c => filterMake === 'all' || c.make === filterMake)
+      .map(c => c.model).filter(Boolean) || [])].sort() as string[],
+    [comparables, filterMake]
+  );
+
+  const uniqueSources = useMemo(() =>
+    [...new Set(comparables?.map(c => c.source_site).filter(Boolean) || [])].sort() as string[],
+    [comparables]
+  );
+
+  const uniqueEuroNorms = useMemo(() =>
+    [...new Set(comparables?.map(c => c.euro_norm).filter(Boolean) || [])].sort() as string[],
+    [comparables]
+  );
+
+  // Filter comparables client-side
+  const filteredComparables = useMemo(() => {
+    return (comparables || []).filter(comp => {
+      if (filterMake !== 'all' && comp.make !== filterMake) return false;
+      if (filterModel !== 'all' && comp.model !== filterModel) return false;
+      if (filterSource !== 'all' && comp.source_site !== filterSource) return false;
+      if (filterEuro !== 'all' && comp.euro_norm !== filterEuro) return false;
+      if (yearRange.min && (comp.year || 0) < parseInt(yearRange.min)) return false;
+      if (yearRange.max && (comp.year || 0) > parseInt(yearRange.max)) return false;
+      if (mileageRange.min && (comp.mileage || 0) < parseInt(mileageRange.min)) return false;
+      if (mileageRange.max && (comp.mileage || 0) > parseInt(mileageRange.max)) return false;
+      if (priceRange.min && (comp.price_eur || comp.asking_price || 0) < parseInt(priceRange.min)) return false;
+      if (priceRange.max && (comp.price_eur || comp.asking_price || 0) > parseInt(priceRange.max)) return false;
+      if (comp.data_quality_score != null) {
+        if (comp.data_quality_score < qualityRange[0] || comp.data_quality_score > qualityRange[1]) return false;
+      }
+      return true;
+    });
+  }, [comparables, filterMake, filterModel, filterSource, filterEuro, yearRange, mileageRange, priceRange, qualityRange]);
+
+  // Sort filtered results
+  const sortedComparables = useMemo(() => {
+    const sorted = [...filteredComparables];
+    switch (sortOption) {
+      case 'recent': sorted.sort((a, b) => new Date(b.scraped_at).getTime() - new Date(a.scraped_at).getTime()); break;
+      case 'price-high': sorted.sort((a, b) => (b.price_eur || b.asking_price || 0) - (a.price_eur || a.asking_price || 0)); break;
+      case 'price-low': sorted.sort((a, b) => (a.price_eur || a.asking_price || 0) - (b.price_eur || b.asking_price || 0)); break;
+      case 'year-new': sorted.sort((a, b) => (b.year || 0) - (a.year || 0)); break;
+      case 'year-old': sorted.sort((a, b) => (a.year || 0) - (b.year || 0)); break;
+      case 'mileage-high': sorted.sort((a, b) => (b.mileage || 0) - (a.mileage || 0)); break;
+      case 'mileage-low': sorted.sort((a, b) => (a.mileage || 0) - (b.mileage || 0)); break;
+      case 'quality-high': sorted.sort((a, b) => (b.data_quality_score || 0) - (a.data_quality_score || 0)); break;
+      case 'quality-low': sorted.sort((a, b) => (a.data_quality_score || 0) - (b.data_quality_score || 0)); break;
+      case 'name-az': sorted.sort((a, b) => `${a.make} ${a.model}`.localeCompare(`${b.make} ${b.model}`)); break;
+      case 'name-za': sorted.sort((a, b) => `${b.make} ${b.model}`.localeCompare(`${a.make} ${a.model}`)); break;
+    }
+    return sorted;
+  }, [filteredComparables, sortOption]);
+
+  // Active filter count
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (filterMake !== 'all') count++;
+    if (filterModel !== 'all') count++;
+    if (filterSource !== 'all') count++;
+    if (filterEuro !== 'all') count++;
+    if (yearRange.min || yearRange.max) count++;
+    if (mileageRange.min || mileageRange.max) count++;
+    if (priceRange.min || priceRange.max) count++;
+    if (qualityRange[0] > 0 || qualityRange[1] < 100) count++;
+    return count;
+  }, [filterMake, filterModel, filterSource, filterEuro, yearRange, mileageRange, priceRange, qualityRange]);
+
+  const clearAllBrowseFilters = () => {
+    setSearchTerm('');
+    setFilterMake('all');
+    setFilterModel('all');
+    setFilterSource('all');
+    setFilterEuro('all');
+    setYearRange({ min: '', max: '' });
+    setMileageRange({ min: '', max: '' });
+    setPriceRange({ min: '', max: '' });
+    setQualityRange([0, 100]);
+    setSortOption('recent');
+    setCurrentPage(1);
+  };
+
+  const handleMakeFilterChange = (value: string) => {
+    setFilterMake(value);
+    setFilterModel('all');
+    setCurrentPage(1);
+  };
+
+  const totalPages = Math.ceil(sortedComparables.length / itemsPerPage);
+  const paginatedComparables = sortedComparables.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
 
   // Statistics
   const stats = {
@@ -502,77 +622,238 @@ export default function ComparablesDatabase() {
           <TabsContent value="browse" className="space-y-4">
             <Card>
               <CardHeader className="space-y-4">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
                     <CardTitle>Scraped Comparables</CardTitle>
-                    <CardDescription>Bus listings scraped from EU auction and marketplace sites</CardDescription>
+                    <CardDescription>
+                      {sortedComparables.length} records matching filters
+                    </CardDescription>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {isAdmin && (
+                      <>
+                        <Button 
+                          onClick={() => setShowExportDialog(true)}
+                          variant="outline"
+                          size="sm"
+                          className="gap-2"
+                          disabled={eligibleForExport === 0}
+                        >
+                          <Brain className="h-4 w-4" />
+                          Export to Training
+                          {eligibleForExport > 0 && (
+                            <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
+                          )}
+                        </Button>
+                        <Button
+                          onClick={() => setShowResetDialog(true)}
+                          variant="ghost"
+                          size="sm"
+                          className="gap-2"
+                          disabled={processedCount === 0}
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                          Reset Processed
+                          {processedCount > 0 && (
+                            <Badge variant="outline" className="ml-1">{processedCount}</Badge>
+                          )}
+                        </Button>
+                      </>
+                    )}
+                    {canPerformDestructiveActions && (
+                      <BulkDeleteControls
+                        selectedIds={selectedComparables}
+                        totalCount={comparables?.length || 0}
+                        itemType="comparables"
+                        onDeleteSelected={async () => {
+                          await bulkDeleteComparablesMutation.mutateAsync(selectedComparables);
+                        }}
+                        onDeleteAll={async () => {
+                          await deleteAllComparablesMutation.mutateAsync();
+                        }}
+                        onClearSelection={() => setSelectedComparables([])}
+                      />
+                    )}
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
+
+                {/* Search, Sort & Filter Controls */}
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="relative">
-                    <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                     <Input
-                      placeholder="Search..."
-                      className="pl-8 w-[200px]"
+                      placeholder="Search by make, model, title..."
+                      className="pl-9 w-64"
                       value={searchTerm}
-                      onChange={(e) => setSearchTerm(e.target.value)}
+                      onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                     />
+                    {searchTerm && (
+                      <button onClick={() => { setSearchTerm(''); setCurrentPage(1); }} className="absolute right-3 top-1/2 -translate-y-1/2">
+                        <X className="w-4 h-4 text-muted-foreground hover:text-foreground" />
+                      </button>
+                    )}
                   </div>
-                  <Select value={filterMake} onValueChange={setFilterMake}>
-                    <SelectTrigger className="w-[150px]">
-                      <SelectValue placeholder="Filter by make" />
+
+                  <Select value={filterSource} onValueChange={(v) => { setFilterSource(v); setCurrentPage(1); }}>
+                    <SelectTrigger className="w-40">
+                      <Filter className="w-4 h-4 mr-2" />
+                      <SelectValue placeholder="Source" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Makes</SelectItem>
-                      {uniqueMakes.map(make => (
-                        <SelectItem key={make} value={make!}>{make}</SelectItem>
+                      <SelectItem value="all">All Sources</SelectItem>
+                      {uniqueSources.map(src => (
+                        <SelectItem key={src} value={src}>{src}</SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  {isAdmin && (
-                    <>
-                      <Button 
-                        onClick={() => setShowExportDialog(true)}
-                        variant="outline"
-                        className="gap-2"
-                        disabled={eligibleForExport === 0}
-                      >
-                        <Brain className="h-4 w-4" />
-                        Export to Training
-                        {eligibleForExport > 0 && (
-                          <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
-                        )}
-                      </Button>
-                      <Button
-                        onClick={() => setShowResetDialog(true)}
-                        variant="ghost"
-                        className="gap-2"
-                        disabled={processedCount === 0}
-                      >
-                        <RotateCcw className="h-4 w-4" />
-                        Reset Processed
-                        {processedCount > 0 && (
-                          <Badge variant="outline" className="ml-1">{processedCount}</Badge>
-                        )}
-                      </Button>
-                    </>
-                  )}
-                  {canPerformDestructiveActions && (
-                    <BulkDeleteControls
-                      selectedIds={selectedComparables}
-                      totalCount={comparables?.length || 0}
-                      itemType="comparables"
-                      onDeleteSelected={async () => {
-                        await bulkDeleteComparablesMutation.mutateAsync(selectedComparables);
-                      }}
-                      onDeleteAll={async () => {
-                        await deleteAllComparablesMutation.mutateAsync();
-                      }}
-                      onClearSelection={() => setSelectedComparables([])}
-                    />
+
+                  <Select value={sortOption} onValueChange={(v) => { setSortOption(v as typeof sortOption); setCurrentPage(1); }}>
+                    <SelectTrigger className="w-48">
+                      <ArrowUpDown className="w-4 h-4 mr-2" />
+                      <SelectValue placeholder="Sort by" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="recent">Recently Scraped</SelectItem>
+                      <SelectItem value="price-high">Price: High → Low</SelectItem>
+                      <SelectItem value="price-low">Price: Low → High</SelectItem>
+                      <SelectItem value="year-new">Year: Newest First</SelectItem>
+                      <SelectItem value="year-old">Year: Oldest First</SelectItem>
+                      <SelectItem value="mileage-high">Mileage: High → Low</SelectItem>
+                      <SelectItem value="mileage-low">Mileage: Low → High</SelectItem>
+                      <SelectItem value="quality-high">Quality: Best First</SelectItem>
+                      <SelectItem value="quality-low">Quality: Worst First</SelectItem>
+                      <SelectItem value="name-az">Name: A → Z</SelectItem>
+                      <SelectItem value="name-za">Name: Z → A</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setShowAdvancedFilters(!showAdvancedFilters)}
+                    className="gap-2"
+                  >
+                    <SlidersHorizontal className="w-4 h-4" />
+                    Filters
+                    {activeFilterCount > 0 && (
+                      <Badge variant="secondary" className="ml-1 h-5 w-5 p-0 flex items-center justify-center text-xs">
+                        {activeFilterCount}
+                      </Badge>
+                    )}
+                    <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
+                  </Button>
+
+                  {(activeFilterCount > 0 || searchTerm) && (
+                    <Button variant="ghost" size="sm" onClick={clearAllBrowseFilters}>
+                      <X className="w-4 h-4 mr-1" />
+                      Clear all
+                    </Button>
                   )}
                 </div>
+
+                {/* Advanced Filters Panel */}
+                <Collapsible open={showAdvancedFilters} onOpenChange={setShowAdvancedFilters}>
+                  <CollapsibleContent className="pt-2">
+                    <div className="p-4 rounded-lg border bg-muted/30 space-y-4">
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Make</Label>
+                          <Select value={filterMake} onValueChange={handleMakeFilterChange}>
+                            <SelectTrigger className="h-9">
+                              <SelectValue placeholder="All Makes" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All Makes</SelectItem>
+                              {uniqueMakes.map(make => (
+                                <SelectItem key={make} value={make!}>{make}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Model</Label>
+                          <Select value={filterModel} onValueChange={(v) => { setFilterModel(v); setCurrentPage(1); }}>
+                            <SelectTrigger className="h-9">
+                              <SelectValue placeholder="All Models" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All Models</SelectItem>
+                              {uniqueModels.map(model => (
+                                <SelectItem key={model} value={model}>{model}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Euro Norm</Label>
+                          <Select value={filterEuro} onValueChange={(v) => { setFilterEuro(v); setCurrentPage(1); }}>
+                            <SelectTrigger className="h-9">
+                              <SelectValue placeholder="All Norms" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="all">All Norms</SelectItem>
+                              {uniqueEuroNorms.map(norm => (
+                                <SelectItem key={norm} value={norm}>{norm}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">
+                            Quality: {qualityRange[0]}% – {qualityRange[1]}%
+                          </Label>
+                          <Slider
+                            value={qualityRange}
+                            onValueChange={(v) => { setQualityRange(v as [number, number]); setCurrentPage(1); }}
+                            min={0}
+                            max={100}
+                            step={5}
+                            className="mt-2"
+                          />
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Year From</Label>
+                          <Input type="number" placeholder="Min" value={yearRange.min} onChange={(e) => { setYearRange(prev => ({ ...prev, min: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Year To</Label>
+                          <Input type="number" placeholder="Max" value={yearRange.max} onChange={(e) => { setYearRange(prev => ({ ...prev, max: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Mileage Min</Label>
+                          <Input type="number" placeholder="0" value={mileageRange.min} onChange={(e) => { setMileageRange(prev => ({ ...prev, min: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Mileage Max</Label>
+                          <Input type="number" placeholder="∞" value={mileageRange.max} onChange={(e) => { setMileageRange(prev => ({ ...prev, max: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Price Min (€)</Label>
+                          <Input type="number" placeholder="0" value={priceRange.min} onChange={(e) => { setPriceRange(prev => ({ ...prev, min: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                        </div>
+                        <div className="space-y-2">
+                          <Label className="text-xs font-medium text-muted-foreground">Price Max (€)</Label>
+                          <Input type="number" placeholder="∞" value={priceRange.max} onChange={(e) => { setPriceRange(prev => ({ ...prev, max: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                        </div>
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t">
+                        <span className="text-sm text-muted-foreground">
+                          Showing {sortedComparables.length} of {comparables?.length || 0} records
+                        </span>
+                        {activeFilterCount > 0 && (
+                          <Button variant="ghost" size="sm" onClick={clearAllBrowseFilters}>
+                            <X className="w-4 h-4 mr-1" />
+                            Clear all filters
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </CollapsibleContent>
+                </Collapsible>
               </CardHeader>
+
               <CardContent>
                 {loadingComparables ? (
                   <div className="space-y-2">
@@ -580,15 +861,15 @@ export default function ComparablesDatabase() {
                       <Skeleton key={i} className="h-12 w-full" />
                     ))}
                   </div>
-                ) : (
+                ) : sortedComparables.length > 0 ? (
                   <div className="rounded-md border">
                     <Table>
                       <TableHeader>
-                        <TableRow>
+                        <TableRow className="bg-muted/50">
                           {canPerformDestructiveActions && (
                             <TableHead className="w-10">
                               <SelectAllCheckbox
-                                allIds={comparables?.slice(0, 100).map(c => c.id) || []}
+                                allIds={paginatedComparables.map(c => c.id)}
                                 selectedIds={selectedComparables}
                                 onSelectAll={handleSelectAllComparables}
                                 onClearAll={() => setSelectedComparables([])}
@@ -606,7 +887,7 @@ export default function ComparablesDatabase() {
                         </TableRow>
                       </TableHeader>
                       <TableBody>
-                        {comparables?.slice(0, 100).map((comp) => (
+                        {paginatedComparables.map((comp) => (
                           <TableRow key={comp.id}>
                             {canPerformDestructiveActions && (
                               <TableCell>
@@ -665,15 +946,66 @@ export default function ComparablesDatabase() {
                             </TableCell>
                           </TableRow>
                         ))}
-                        {comparables?.length === 0 && (
-                          <TableRow>
-                            <TableCell colSpan={canPerformDestructiveActions ? 9 : 8} className="text-center py-8 text-muted-foreground">
-                              No comparables found. Start by scraping some sites!
-                            </TableCell>
-                          </TableRow>
-                        )}
                       </TableBody>
                     </Table>
+
+                    {/* Pagination */}
+                    {totalPages > 1 && (
+                      <div className="flex items-center justify-between px-4 py-3 border-t">
+                        <span className="text-sm text-muted-foreground">
+                          Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, sortedComparables.length)} of {sortedComparables.length} records
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                            disabled={currentPage === 1}
+                          >
+                            <ChevronLeft className="h-4 w-4" />
+                            Previous
+                          </Button>
+                          <div className="flex items-center gap-1">
+                            {Array.from({ length: totalPages }, (_, i) => i + 1)
+                              .filter(page => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
+                              .map((page, idx, arr) => (
+                                <div key={page} className="flex items-center">
+                                  {idx > 0 && arr[idx - 1] !== page - 1 && (
+                                    <span className="px-2 text-muted-foreground">...</span>
+                                  )}
+                                  <Button
+                                    variant={currentPage === page ? "default" : "outline"}
+                                    size="sm"
+                                    className="w-8 h-8 p-0"
+                                    onClick={() => setCurrentPage(page)}
+                                  >
+                                    {page}
+                                  </Button>
+                                </div>
+                              ))}
+                          </div>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                            disabled={currentPage >= totalPages}
+                          >
+                            Next
+                            <ChevronRight className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-center py-12 text-muted-foreground">
+                    <Database className="w-12 h-12 mx-auto mb-3 opacity-50" />
+                    <p>No comparables found</p>
+                    <p className="text-sm">
+                      {searchTerm || activeFilterCount > 0
+                        ? 'Try adjusting your filters'
+                        : 'Start by scraping some sites!'}
+                    </p>
                   </div>
                 )}
               </CardContent>
