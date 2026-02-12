@@ -25,6 +25,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { ScheduleSettingsPanel } from '@/components/comparables/ScheduleSettingsPanel';
 import { DeduplicationPanel } from '@/components/comparables/DeduplicationPanel';
+import { ScrapeProgressTracker } from '@/components/comparables/ScrapeProgressTracker';
 import { BulkDeleteControls, SelectCheckbox, SelectAllCheckbox } from '@/components/admin/AdminDeleteControls';
 import { 
   Database, 
@@ -755,6 +756,17 @@ export default function ComparablesDatabase() {
                 </Button>
               </CardContent>
             </Card>
+
+            {/* Live Progress Tracker */}
+            {(() => {
+              const activeJob = scrapeJobs?.find(j => j.status === 'pending' || j.status === 'running');
+              const lastJob = scrapeJobs?.[0];
+              const recentJob = lastJob && (lastJob.status === 'completed' || lastJob.status === 'failed') && 
+                (Date.now() - new Date(lastJob.completed_at || lastJob.created_at).getTime()) < 60000
+                ? lastJob : null;
+              const jobToShow = activeJob || recentJob;
+              return jobToShow ? <ScrapeProgressTracker activeJob={jobToShow} maxPages={maxPages} /> : null;
+            })()}
 
             {/* Available Sites */}
             <Card>
