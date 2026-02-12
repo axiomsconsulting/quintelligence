@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -95,6 +96,13 @@ export default function ComparablesDatabase() {
   const { isAdmin } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(tabParam || 'browse');
+  
+  useEffect(() => {
+    if (tabParam) setActiveTab(tabParam);
+  }, [tabParam]);
   
   const [selectedSite, setSelectedSite] = useState<string>('');
   const [customUrl, setCustomUrl] = useState('');
@@ -464,7 +472,7 @@ export default function ComparablesDatabase() {
           <DeduplicationPanel isAdmin={isAdmin} />
         </div>
 
-        <Tabs defaultValue="browse">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList>
             <TabsTrigger value="browse">Browse Data</TabsTrigger>
             <TabsTrigger value="scrape">Site Scraper</TabsTrigger>

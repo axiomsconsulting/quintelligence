@@ -77,35 +77,44 @@ export function TopNavigation() {
             </span>
           </div>
 
-          {/* Desktop Navigation */}
+          {/* Desktop Navigation - Icons only, expand to pill on hover */}
           <nav className="hidden md:flex items-center gap-0.5">
             {visibleNavItems.map((item) => {
               const hasSubItems = enableSubMenus && visibleSubItems(item).length > 0;
               const active = isActive(item);
+              const isHovered = openDropdown === item.fallback;
 
               return (
                 <div
                   key={item.fallback}
                   className="relative"
-                  onMouseEnter={() => hasSubItems && handleMouseEnter(item.fallback)}
+                  onMouseEnter={() => handleMouseEnter(item.fallback)}
                   onMouseLeave={handleMouseLeave}
                 >
                   <NavLink
                     to={item.url}
                     className={cn(
-                      "flex items-center gap-1.5 px-2 lg:px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
+                      "flex items-center gap-1.5 px-2.5 py-2 rounded-full text-sm font-medium transition-all duration-200 whitespace-nowrap",
                       "text-muted-foreground hover:bg-accent hover:text-foreground",
-                      active && "bg-primary/10 text-primary"
+                      active && "bg-primary/10 text-primary",
+                      isHovered && "bg-accent text-foreground"
                     )}
                     title={t(item.titleKey, item.fallback)}
                   >
                     <item.icon className="w-4 h-4 flex-shrink-0" />
-                    <span className="hidden lg:inline">{t(item.titleKey, item.fallback)}</span>
-                    {hasSubItems && <ChevronDown className="w-3 h-3 hidden lg:block" />}
+                    <span
+                      className={cn(
+                        "overflow-hidden transition-all duration-200",
+                        isHovered ? "max-w-[120px] opacity-100 ml-0.5" : "max-w-0 opacity-0"
+                      )}
+                    >
+                      {t(item.titleKey, item.fallback)}
+                    </span>
+                    {hasSubItems && isHovered && <ChevronDown className="w-3 h-3" />}
                   </NavLink>
 
                   {/* Dropdown */}
-                  {hasSubItems && openDropdown === item.fallback && (
+                  {hasSubItems && isHovered && (
                     <div className="absolute top-full left-0 mt-1 w-48 rounded-lg border border-border bg-card shadow-lg py-1 animate-fade-in z-50">
                       {visibleSubItems(item).map(sub => (
                         <button
