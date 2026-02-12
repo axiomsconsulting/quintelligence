@@ -1,4 +1,5 @@
-import { useState, useRef, Suspense, lazy } from 'react';
+import { useState, useRef, Suspense, lazy, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { FileText, BarChart3, Brain, Clock } from 'lucide-react';
@@ -22,7 +23,13 @@ function TabSkeleton() {
 }
 
 export default function Reports() {
-  const [activeTab, setActiveTab] = useState('valuations');
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const [activeTab, setActiveTab] = useState(tabParam || 'valuations');
+
+  useEffect(() => {
+    if (tabParam) setActiveTab(tabParam);
+  }, [tabParam]);
 
   return (
     <div className="space-y-6">

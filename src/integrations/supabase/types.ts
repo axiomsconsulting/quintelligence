@@ -391,6 +391,30 @@ export type Database = {
         }
         Relationships: []
       }
+      nav_settings: {
+        Row: {
+          enable_sub_menus: boolean
+          id: string
+          layout_mode: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          enable_sub_menus?: boolean
+          id?: string
+          layout_mode?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          enable_sub_menus?: boolean
+          id?: string
+          layout_mode?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       original_selling_prices: {
         Row: {
           confidence_score: number

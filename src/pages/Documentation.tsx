@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BookOpen, Code } from 'lucide-react';
 
@@ -21,14 +21,20 @@ function LoadingFallback() {
 export default function Documentation() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
   
-  // Determine initial tab based on route
   const getInitialTab = () => {
+    if (tabParam) return tabParam;
     if (location.pathname === '/api-docs') return 'api';
     return 'reason-codes';
   };
   
   const [activeTab, setActiveTab] = useState(getInitialTab());
+
+  useEffect(() => {
+    if (tabParam) setActiveTab(tabParam);
+  }, [tabParam]);
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);

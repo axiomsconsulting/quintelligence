@@ -1,55 +1,23 @@
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { 
-  LayoutDashboard, 
-  Settings, 
   ChevronLeft,
   ChevronRight,
   Bus,
-  Brain,
-  ListPlus,
-  Database,
-  FileText,
-  Layers
+  ChevronDown,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/contexts/AuthContext";
 import { useBranding } from "@/contexts/BrandingContext";
 import { useTranslation } from "@/contexts/TranslationContext";
+import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
-
-
-interface NavItem {
-  titleKey: string;
-  fallback: string;
-  url: string;
-  icon: React.ComponentType<{ className?: string }>;
-  adminOnly?: boolean;
-  separator?: boolean;
-}
-
-// Reorganized navigation:
-// - Dashboard, Valuation, Comparables (Core)
-// - Documentation (Reason Codes + API merged conceptually, but separate links in docs section)
-// - Model Hub (Training + Analytics + Import merged for admins)
-// - Settings (includes User Management as tab)
-const navItems: NavItem[] = [
-  // Core Features
-  { titleKey: "nav.dashboard", fallback: "Dashboard", url: "/", icon: LayoutDashboard },
-  { titleKey: "nav.valuation", fallback: "Valuation", url: "/valuation", icon: ListPlus },
-  { titleKey: "nav.comparables", fallback: "Comparables", url: "/comparables", icon: Database },
-  
-  // Documentation
-  { titleKey: "nav.docs", fallback: "Documentation", url: "/documentation", icon: FileText, separator: true },
-  
-  // Reports
-  { titleKey: "nav.reports", fallback: "Reports", url: "/reports", icon: Layers },
-  
-  // Model Hub (Admin + Superuser)
-  { titleKey: "nav.model", fallback: "Model Hub", url: "/model-hub", icon: Brain, adminOnly: true, separator: true },
-  
-  // Settings
-  { titleKey: "nav.settings", fallback: "Settings", url: "/settings", icon: Settings, separator: true },
-];
+import { navItemsConfig } from "@/lib/nav-config";
+import { useState } from "react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 
 interface AppSidebarProps {
   collapsed: boolean;
@@ -58,13 +26,37 @@ interface AppSidebarProps {
 
 export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
   const location = useLocation();
-  const { isAdmin } = useAuth();
+  const navigate = useNavigate();
   const { branding } = useBranding();
   const { t } = useTranslation();
   const { canViewAdminFeatures } = useRolePermissions();
+  const { enableSubMenus } = useLayout();
+  const [openMenus, setOpenMenus] = useState<Set<string>>(new Set());
 
-  // Show admin items for both admins and superusers
-  const visibleNavItems = navItems.filter(item => !item.adminOnly || canViewAdminFeatures);
+  const visibleNavItems = navItemsConfig.filter(item => !item.adminOnly || canViewAdminFeatures);
+
+  const isActive = (item: typeof navItemsConfig[0]) => {
+    return location.pathname === item.url || 
+      (item.url === '/documentation' && (location.pathname === '/reason-codes' || location.pathname === '/api-docs')) ||
+      (item.url === '/model-hub' && (location.pathname === '/model-training' || location.pathname === '/ml-dashboard' || location.pathname === '/import'));
+  };
+
+  const toggleMenu = (id: string) => {
+    setOpenMenus(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleSubItemClick = (item: typeof navItemsConfig[0], tabValue: string) => {
+    navigate(`${item.url}?tab=${tabValue}`);
+  };
+
+  const visibleSubItems = (item: typeof navItemsConfig[0]) => {
+    return item.subItems?.filter(sub => !sub.adminOnly || canViewAdminFeatures) || [];
+  };
 
   return (
     <aside 
@@ -104,28 +96,76 @@ export function AppSidebar({ collapsed, onToggle }: AppSidebarProps) {
       {/* Navigation */}
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
         {visibleNavItems.map((item, index) => {
-          const isActive = location.pathname === item.url || 
-            (item.url === '/documentation' && (location.pathname === '/reason-codes' || location.pathname === '/api-docs')) ||
-            (item.url === '/model-hub' && (location.pathname === '/model-training' || location.pathname === '/ml-dashboard' || location.pathname === '/import'));
+          const active = isActive(item);
+          const hasSubItems = enableSubMenus && !collapsed && visibleSubItems(item).length > 0;
+          const isOpen = openMenus.has(item.fallback) || (active && hasSubItems);
+
           return (
             <div key={item.fallback}>
               {item.separator && index > 0 && !collapsed && (
                 <div className="h-px bg-[hsl(var(--sidebar-border))] my-2" />
               )}
-              <NavLink
-                to={item.url}
-                className={cn(
-                  "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150",
-                  "text-[hsl(var(--sidebar-foreground))]/70 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
-                  isActive && "bg-[hsl(var(--sidebar-primary))]/10 text-[hsl(var(--sidebar-primary))] font-medium"
-                )}
-                title={collapsed ? t(item.titleKey, item.fallback) : undefined}
-              >
-                <item.icon className="w-5 h-5 flex-shrink-0" />
-                {!collapsed && (
-                  <span className="animate-fade-in truncate">{t(item.titleKey, item.fallback)}</span>
-                )}
-              </NavLink>
+
+              {hasSubItems ? (
+                <Collapsible open={isOpen} onOpenChange={() => toggleMenu(item.fallback)}>
+                  <CollapsibleTrigger asChild>
+                    <button
+                      className={cn(
+                        "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150 w-full text-left",
+                        "text-[hsl(var(--sidebar-foreground))]/70 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
+                        active && "bg-[hsl(var(--sidebar-primary))]/10 text-[hsl(var(--sidebar-primary))] font-medium"
+                      )}
+                    >
+                      <item.icon className="w-5 h-5 flex-shrink-0" />
+                      <span className="animate-fade-in truncate flex-1">{t(item.titleKey, item.fallback)}</span>
+                      <ChevronDown className={cn("w-4 h-4 transition-transform", isOpen && "rotate-180")} />
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent className="pl-5 mt-0.5 space-y-0.5">
+                    {/* Main page link */}
+                    <NavLink
+                      to={item.url}
+                      className={cn(
+                        "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-150",
+                        "text-[hsl(var(--sidebar-foreground))]/60 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
+                        active && !location.search && "text-[hsl(var(--sidebar-primary))] font-medium"
+                      )}
+                    >
+                      <div className="w-1.5 h-1.5 rounded-full bg-current opacity-40" />
+                      <span>Overview</span>
+                    </NavLink>
+                    {visibleSubItems(item).map(sub => (
+                      <button
+                        key={sub.tabValue}
+                        onClick={() => handleSubItemClick(item, sub.tabValue)}
+                        className={cn(
+                          "flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm transition-all duration-150 w-full text-left",
+                          "text-[hsl(var(--sidebar-foreground))]/60 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
+                          location.pathname === item.url && location.search === `?tab=${sub.tabValue}` && "text-[hsl(var(--sidebar-primary))] font-medium"
+                        )}
+                      >
+                        <sub.icon className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>{sub.label}</span>
+                      </button>
+                    ))}
+                  </CollapsibleContent>
+                </Collapsible>
+              ) : (
+                <NavLink
+                  to={item.url}
+                  className={cn(
+                    "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-150",
+                    "text-[hsl(var(--sidebar-foreground))]/70 hover:bg-[hsl(var(--sidebar-accent))] hover:text-[hsl(var(--sidebar-foreground))]",
+                    active && "bg-[hsl(var(--sidebar-primary))]/10 text-[hsl(var(--sidebar-primary))] font-medium"
+                  )}
+                  title={collapsed ? t(item.titleKey, item.fallback) : undefined}
+                >
+                  <item.icon className="w-5 h-5 flex-shrink-0" />
+                  {!collapsed && (
+                    <span className="animate-fade-in truncate">{t(item.titleKey, item.fallback)}</span>
+                  )}
+                </NavLink>
+              )}
             </div>
           );
         })}
