@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect } from 'react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Loader2,
   CheckCircle2,
@@ -12,6 +13,7 @@ import {
   Clock,
   ArrowRight,
   XCircle,
+  Square,
 } from 'lucide-react';
 
 interface ScrapeJob {
@@ -31,6 +33,8 @@ interface ScrapeJob {
 interface ScrapeProgressTrackerProps {
   activeJob: ScrapeJob | null;
   maxPages: number;
+  onCancel?: (jobId: string) => void;
+  isCancelling?: boolean;
 }
 
 const STAGES = [
@@ -44,7 +48,7 @@ const STAGES = [
 type StageKey = typeof STAGES[number]['key'];
 
 function getStage(job: ScrapeJob): StageKey {
-  if (job.status === 'completed') return 'complete';
+  if (job.status === 'completed' || job.status === 'cancelled') return 'complete';
   if (job.status === 'failed') return 'complete';
   if (job.items_saved !== null && job.items_saved > 0) return 'saving';
   if (job.items_found !== null && job.items_found > 0) return 'parsing';
@@ -54,7 +58,7 @@ function getStage(job: ScrapeJob): StageKey {
 }
 
 function getOverallProgress(job: ScrapeJob, maxPages: number): number {
-  if (job.status === 'completed') return 100;
+  if (job.status === 'completed' || job.status === 'cancelled') return 100;
   if (job.status === 'failed') return 100;
   if (job.status === 'pending') return 2;
 
@@ -67,7 +71,7 @@ function getOverallProgress(job: ScrapeJob, maxPages: number): number {
   return Math.max(pagesProgress, 5);
 }
 
-export function ScrapeProgressTracker({ activeJob, maxPages }: ScrapeProgressTrackerProps) {
+export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancelling }: ScrapeProgressTrackerProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const isActive = activeJob && (activeJob.status === 'pending' || activeJob.status === 'running');
@@ -96,11 +100,11 @@ export function ScrapeProgressTracker({ activeJob, maxPages }: ScrapeProgressTra
   const currentStageIndex = STAGES.findIndex(s => s.key === currentStage);
   const isFailed = activeJob.status === 'failed';
   const isComplete = activeJob.status === 'completed';
+  const isCancelled = activeJob.status === 'cancelled';
 
-  // Estimate remaining time based on pages progress
   const estimatedTotalSeconds = activeJob.pages_scraped && activeJob.pages_scraped > 0
     ? Math.round((elapsedSeconds / activeJob.pages_scraped) * maxPages * 1.3)
-    : maxPages * 8; // rough estimate: ~8s per page
+    : maxPages * 8;
   const remainingSeconds = Math.max(0, estimatedTotalSeconds - elapsedSeconds);
 
   const formatTime = (seconds: number) => {
@@ -110,9 +114,13 @@ export function ScrapeProgressTracker({ activeJob, maxPages }: ScrapeProgressTra
     return `${mins}m ${secs}s`;
   };
 
+  // Show fallback message if error_message mentions retry
+  const showFallbackNote = activeJob.error_message?.includes('retrying with scrape mode');
+
   return (
     <Card className={`border-2 transition-colors ${
       isFailed ? 'border-destructive/50 bg-destructive/5' :
+      isCancelled ? 'border-muted-foreground/30 bg-muted/30' :
       isComplete ? 'border-green-500/50 bg-green-500/5' :
       'border-primary/50 bg-primary/5'
     }`}>
@@ -122,20 +130,52 @@ export function ScrapeProgressTracker({ activeJob, maxPages }: ScrapeProgressTra
           <div className="flex items-center gap-2">
             {isActive && <Loader2 className="h-5 w-5 text-primary animate-spin" />}
             {isComplete && <CheckCircle2 className="h-5 w-5 text-green-500" />}
+            {isCancelled && <Square className="h-5 w-5 text-muted-foreground" />}
             {isFailed && <XCircle className="h-5 w-5 text-destructive" />}
             <div>
               <p className="font-semibold text-sm">
-                {isFailed ? 'Scrape Failed' : isComplete ? 'Scrape Complete' : 'Scraping in Progress'}
+                {isCancelled ? 'Scrape Cancelled' :
+                 isFailed ? 'Scrape Failed' : 
+                 isComplete ? 'Scrape Complete' : 'Scraping in Progress'}
               </p>
               <p className="text-xs text-muted-foreground">{activeJob.source_site}</p>
             </div>
           </div>
-          <div className="text-right">
-            <Badge variant={isFailed ? 'destructive' : isComplete ? 'default' : 'secondary'}>
+          <div className="flex items-center gap-2">
+            {isActive && onCancel && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => onCancel(activeJob.id)}
+                disabled={isCancelling}
+                className="gap-1.5"
+              >
+                {isCancelling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Square className="h-3.5 w-3.5" />
+                )}
+                {isCancelling ? 'Cancelling...' : 'Cancel'}
+              </Button>
+            )}
+            <Badge variant={
+              isCancelled ? 'outline' :
+              isFailed ? 'destructive' : 
+              isComplete ? 'default' : 'secondary'
+            }>
               {activeJob.status}
             </Badge>
           </div>
         </div>
+
+        {/* Fallback note */}
+        {showFallbackNote && isActive && (
+          <div className="p-2.5 rounded-md bg-amber-500/10 border border-amber-500/20">
+            <p className="text-xs text-amber-700 dark:text-amber-400 font-medium">
+              ⚡ Crawl returned 0 results — automatically retrying with page-by-page scrape mode...
+            </p>
+          </div>
+        )}
 
         {/* Progress Bar */}
         <div className="space-y-1.5">
@@ -152,17 +192,18 @@ export function ScrapeProgressTracker({ activeJob, maxPages }: ScrapeProgressTra
             const Icon = stage.icon;
             const isCurrentStage = idx === currentStageIndex;
             const isPastStage = idx < currentStageIndex;
-            const isFutureStage = idx > currentStageIndex;
 
             return (
               <div key={stage.key} className="flex items-center gap-1">
                 <div className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all ${
-                  isCurrentStage && !isFailed
+                  isCurrentStage && !isFailed && !isCancelled
                     ? 'bg-primary text-primary-foreground shadow-sm'
                     : isPastStage
                     ? 'bg-primary/20 text-primary'
                     : isFailed && isCurrentStage
                     ? 'bg-destructive text-destructive-foreground'
+                    : isCancelled && isCurrentStage
+                    ? 'bg-muted text-muted-foreground'
                     : 'bg-muted text-muted-foreground'
                 }`}>
                   <Icon className={`h-3.5 w-3.5 ${isCurrentStage && isActive ? 'animate-pulse' : ''}`} />
@@ -207,6 +248,15 @@ export function ScrapeProgressTracker({ activeJob, maxPages }: ScrapeProgressTra
         {isFailed && activeJob.error_message && (
           <div className="p-3 rounded-md bg-destructive/10 border border-destructive/20">
             <p className="text-xs text-destructive font-medium">Error: {activeJob.error_message}</p>
+          </div>
+        )}
+
+        {/* Cancelled Summary */}
+        {isCancelled && (
+          <div className="p-3 rounded-md bg-muted border">
+            <p className="text-xs text-muted-foreground font-medium">
+              Scrape was cancelled. {activeJob.items_saved ? `${activeJob.items_saved} listings were saved before cancellation.` : 'No listings were saved.'}
+            </p>
           </div>
         )}
 
