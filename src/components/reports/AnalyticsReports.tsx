@@ -6,34 +6,33 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Download, BarChart3, TrendingUp, Bus, Loader2, FileText, FileImage } from 'lucide-react';
+import { Download, BarChart3, TrendingUp, Bus, Loader2, FileText, FileImage, Info } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
-import { format, subDays, startOfDay, endOfDay } from 'date-fns';
-
-interface DashboardStats {
-  totalFleet: number;
-  pendingValuations: number;
-  valuedAssets: number;
-  soldAssets: number;
-  avgPrice: number;
-  recentTrend: 'up' | 'down' | 'stable';
-}
+import { format, subDays } from 'date-fns';
 
 export function AnalyticsReports() {
   const [isExporting, setIsExporting] = useState<'pdf' | 'png' | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
 
+  // Use exact counts instead of fetching all rows to avoid 1000-row cap
   const { data: stats, isLoading } = useQuery({
     queryKey: ['dashboard-analytics-stats'],
     queryFn: async () => {
-      // Fetch buses for fleet stats
-      const { data: buses, error: busesError } = await supabase
-        .from('buses')
-        .select('status');
-      if (busesError) throw busesError;
+      // Parallel count queries — no row-limit issues
+      const [totalRes, pendingRes, valuedRes, soldRes] = await Promise.all([
+        supabase.from('buses').select('*', { count: 'exact', head: true }),
+        supabase.from('buses').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
+        supabase.from('buses').select('*', { count: 'exact', head: true }).eq('status', 'valued'),
+        supabase.from('buses').select('*', { count: 'exact', head: true }).eq('status', 'sold'),
+      ]);
 
-      // Fetch recent valuations for trend
+      const totalFleet = totalRes.count ?? 0;
+      const pendingValuations = pendingRes.count ?? 0;
+      const valuedAssets = valuedRes.count ?? 0;
+      const soldAssets = soldRes.count ?? 0;
+
+      // Fetch recent valuations for trend & average (limited set is fine here)
       const thirtyDaysAgo = subDays(new Date(), 30);
       const { data: recentValuations, error: valError } = await supabase
         .from('valuation_logs')
@@ -42,17 +41,10 @@ export function AnalyticsReports() {
         .order('created_at', { ascending: true });
       if (valError) throw valError;
 
-      // Calculate stats
-      const totalFleet = buses?.length || 0;
-      const pendingValuations = buses?.filter(b => b.status === 'pending' || !b.status).length || 0;
-      const valuedAssets = buses?.filter(b => b.status === 'valued').length || 0;
-      const soldAssets = buses?.filter(b => b.status === 'sold').length || 0;
-      
-      const avgPrice = recentValuations?.length 
+      const avgPrice = recentValuations?.length
         ? recentValuations.reduce((acc, v) => acc + v.recommended_price, 0) / recentValuations.length
         : 0;
 
-      // Calculate trend (compare first half to second half)
       let recentTrend: 'up' | 'down' | 'stable' = 'stable';
       if (recentValuations && recentValuations.length > 1) {
         const midpoint = Math.floor(recentValuations.length / 2);
@@ -64,14 +56,7 @@ export function AnalyticsReports() {
         recentTrend = change > 5 ? 'up' : change < -5 ? 'down' : 'stable';
       }
 
-      return {
-        totalFleet,
-        pendingValuations,
-        valuedAssets,
-        soldAssets,
-        avgPrice,
-        recentTrend,
-      } as DashboardStats;
+      return { totalFleet, pendingValuations, valuedAssets, soldAssets, avgPrice, recentTrend };
     },
   });
 
@@ -84,21 +69,20 @@ export function AnalyticsReports() {
         .select('created_at')
         .gte('created_at', thirtyDaysAgo.toISOString());
       if (error) throw error;
-      
-      // Group by day
+
       const dailyCounts: Record<string, number> = {};
       data?.forEach(v => {
         const day = format(new Date(v.created_at), 'yyyy-MM-dd');
         dailyCounts[day] = (dailyCounts[day] || 0) + 1;
       });
-      
+
       return Object.entries(dailyCounts).map(([date, count]) => ({ date, count }));
     },
   });
 
   const exportReport = async (type: 'pdf' | 'png') => {
     if (!reportRef.current) return;
-    
+
     setIsExporting(type);
     try {
       const canvas = await html2canvas(reportRef.current, {
@@ -119,17 +103,17 @@ export function AnalyticsReports() {
         const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
         const pdfWidth = pdf.internal.pageSize.getWidth();
         const pdfHeight = pdf.internal.pageSize.getHeight();
-        
+
         const imgWidth = canvas.width;
         const imgHeight = canvas.height;
         const ratio = Math.min((pdfWidth - 20) / imgWidth, (pdfHeight - 40) / imgHeight);
-        
+
         pdf.setFontSize(16);
         pdf.text('Dashboard Analytics Report', pdfWidth / 2, 15, { align: 'center' });
         pdf.setFontSize(10);
         pdf.setTextColor(100);
         pdf.text(`Generated ${format(new Date(), 'PPpp')}`, pdfWidth / 2, 22, { align: 'center' });
-        
+
         pdf.addImage(imgData, 'PNG', 10, 30, imgWidth * ratio, imgHeight * ratio);
         pdf.save(`analytics-report-${format(new Date(), 'yyyy-MM-dd')}.pdf`);
         toast.success('Analytics exported as PDF');
@@ -157,32 +141,37 @@ export function AnalyticsReports() {
 
   return (
     <div className="space-y-6">
+      {/* Section description */}
+      <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50 border">
+        <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+        <div className="text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">Analytics Overview</p>
+          <p className="mt-1">
+            A snapshot of fleet-wide KPIs sourced directly from the database. These figures reflect the
+            same data shown on the Dashboard but are formatted for export as PDF or PNG — ideal for
+            stakeholder presentations, board packs, or academic appendices.
+          </p>
+        </div>
+      </div>
+
       {/* Export buttons */}
       <div className="flex gap-2 justify-end">
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           onClick={() => exportReport('png')}
           disabled={!!isExporting}
           className="gap-2"
         >
-          {isExporting === 'png' ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <FileImage className="w-4 h-4" />
-          )}
+          {isExporting === 'png' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileImage className="w-4 h-4" />}
           Export PNG
         </Button>
-        <Button 
-          variant="outline" 
+        <Button
+          variant="outline"
           onClick={() => exportReport('pdf')}
           disabled={!!isExporting}
           className="gap-2"
         >
-          {isExporting === 'pdf' ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <FileText className="w-4 h-4" />
-          )}
+          {isExporting === 'pdf' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
           Export PDF
         </Button>
       </div>
@@ -205,12 +194,12 @@ export function AnalyticsReports() {
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Total Fleet</CardDescription>
-              <CardTitle className="text-3xl">{stats?.totalFleet || 0}</CardTitle>
+              <CardTitle className="text-3xl">{stats?.totalFleet ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center text-xs text-muted-foreground">
                 <Bus className="w-3 h-3 mr-1" />
-                Registered vehicles
+                All registered vehicles across every status
               </div>
             </CardContent>
           </Card>
@@ -218,11 +207,11 @@ export function AnalyticsReports() {
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Pending Valuation</CardDescription>
-              <CardTitle className="text-3xl">{stats?.pendingValuations || 0}</CardTitle>
+              <CardTitle className="text-3xl">{stats?.pendingValuations ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center text-xs text-muted-foreground">
-                Awaiting assessment
+              <div className="text-xs text-muted-foreground">
+                Vehicles imported but not yet valued — awaiting assessment
               </div>
             </CardContent>
           </Card>
@@ -230,11 +219,11 @@ export function AnalyticsReports() {
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Valued Assets</CardDescription>
-              <CardTitle className="text-3xl">{stats?.valuedAssets || 0}</CardTitle>
+              <CardTitle className="text-3xl">{stats?.valuedAssets ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center text-xs text-muted-foreground">
-                Completed valuations
+              <div className="text-xs text-muted-foreground">
+                Vehicles with a completed reserve-price valuation
               </div>
             </CardContent>
           </Card>
@@ -242,11 +231,11 @@ export function AnalyticsReports() {
           <Card>
             <CardHeader className="pb-2">
               <CardDescription>Average Price</CardDescription>
-              <CardTitle className="text-3xl">€{(stats?.avgPrice || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}</CardTitle>
+              <CardTitle className="text-3xl">€{(stats?.avgPrice ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}</CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center text-xs text-muted-foreground">
-                30-day average
+              <div className="text-xs text-muted-foreground">
+                Mean recommended reserve price over the last 30 days
               </div>
             </CardContent>
           </Card>
@@ -256,12 +245,15 @@ export function AnalyticsReports() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base">Daily Valuation Activity</CardTitle>
-            <CardDescription>Number of valuations per day (last 30 days)</CardDescription>
+            <CardDescription>
+              Number of valuations performed per day over the last 30 days. Use this to track throughput and identify
+              processing bottlenecks.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="flex items-end gap-1 h-32">
-              {dailyValuations?.slice(-30).map((day, i) => (
-                <div 
+              {dailyValuations?.slice(-30).map((day) => (
+                <div
                   key={day.date}
                   className="flex-1 bg-primary/20 hover:bg-primary/40 transition-colors rounded-t"
                   style={{ height: `${Math.max(10, (day.count / Math.max(...(dailyValuations?.map(d => d.count) || [1]))) * 100)}%` }}

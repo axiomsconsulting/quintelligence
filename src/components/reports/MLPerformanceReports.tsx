@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
-import { Download, Brain, TrendingUp, Database, Loader2, FileText, FileImage, Activity, Target, Percent } from 'lucide-react';
+import { Download, Brain, TrendingUp, Database, Loader2, FileText, FileImage, Activity, Target, Percent, Info } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
 import { format } from 'date-fns';
@@ -128,6 +128,19 @@ export function MLPerformanceReports() {
 
   return (
     <div className="space-y-6">
+      {/* Section description */}
+      <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50 border">
+        <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+        <div className="text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">ML Performance</p>
+          <p className="mt-1">
+            Tracks the accuracy and reliability of the valuation model across training iterations. Metrics
+            like MAE, R², and accuracy score help determine whether a model update improved predictions.
+            The training data breakdown shows the volume and provenance of data feeding the model.
+          </p>
+        </div>
+      </div>
+
       {/* Export buttons */}
       <div className="flex gap-2 justify-end">
         <Button 
@@ -188,7 +201,7 @@ export function MLPerformanceReports() {
               </CardHeader>
               <CardContent>
                 <div className="text-xs text-muted-foreground">
-                  Prediction accuracy
+                  Prediction accuracy — percentage of valuations within acceptable deviation of actual sale prices
                 </div>
               </CardContent>
             </Card>
@@ -205,7 +218,7 @@ export function MLPerformanceReports() {
               </CardHeader>
               <CardContent>
                 <div className="text-xs text-muted-foreground">
-                  Average prediction error
+                  Average deviation in euros between predicted and actual sale prices
                 </div>
               </CardContent>
             </Card>

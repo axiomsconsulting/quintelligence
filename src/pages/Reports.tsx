@@ -37,7 +37,9 @@ export default function Reports() {
       <header>
         <h1 className="page-title">Reports Center</h1>
         <p className="page-description">
-          Generate, export, and schedule reports for valuations, analytics, and ML performance
+          Central hub for all exportable reports. Each tab pulls live data from the database — nothing
+          is duplicated or mocked. Use these views for stakeholder presentations, audit trails, and
+          academic documentation.
         </p>
       </header>
 
