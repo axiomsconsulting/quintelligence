@@ -700,6 +700,51 @@ export type Database = {
         }
         Relationships: []
       }
+      scrape_schedule_config: {
+        Row: {
+          created_at: string
+          cron_expression: string
+          cron_job_id: number | null
+          id: string
+          is_active: boolean
+          last_triggered_at: string | null
+          max_pages: number
+          next_run_description: string | null
+          schedule_type: string
+          sites_to_scrape: string[]
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          cron_expression?: string
+          cron_job_id?: number | null
+          id?: string
+          is_active?: boolean
+          last_triggered_at?: string | null
+          max_pages?: number
+          next_run_description?: string | null
+          schedule_type?: string
+          sites_to_scrape?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          cron_expression?: string
+          cron_job_id?: number | null
+          id?: string
+          is_active?: boolean
+          last_triggered_at?: string | null
+          max_pages?: number
+          next_run_description?: string | null
+          schedule_type?: string
+          sites_to_scrape?: string[]
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       scraped_comparables: {
         Row: {
           asking_price: number | null
