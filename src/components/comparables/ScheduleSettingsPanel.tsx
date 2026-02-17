@@ -22,16 +22,24 @@ import {
   Zap
 } from 'lucide-react';
 
-// EU-focused bus auction sites
+// EU-focused bus auction & sales sites
 const EU_BUS_SITES = [
-  { id: 'fleequid', name: 'Fleequid', region: 'EU' },
-  { id: 'truckscout24', name: 'TruckScout24', region: 'EU' },
-  { id: 'autoline', name: 'Autoline', region: 'EU' },
-  { id: 'tradus', name: 'Tradus', region: 'EU' },
-  { id: 'bpi_auctions', name: 'BPI Auctions', region: 'UK' },
-  { id: 'troostwijk', name: 'Troostwijk', region: 'EU' },
-  { id: 'euro_auctions', name: 'Euro Auctions', region: 'EU' },
-  { id: 'belgian_bus_sales', name: 'Belgian Bus Sales', region: 'BE' },
+  { id: 'fleequid', name: 'Fleequid', region: 'IT/EU', type: 'Auction' },
+  { id: 'truckscout24', name: 'TruckScout24', region: 'DE/EU', type: 'Marketplace' },
+  { id: 'autoline', name: 'Autoline', region: 'EU', type: 'Marketplace' },
+  { id: 'tradus', name: 'Tradus', region: 'EU', type: 'Marketplace' },
+  { id: 'bpi_auctions', name: 'BPI Auctions', region: 'UK', type: 'Auction' },
+  { id: 'troostwijk', name: 'Troostwijk Auctions', region: 'NL/EU', type: 'Auction' },
+  { id: 'euro_auctions', name: 'Euro Auctions', region: 'EU', type: 'Auction' },
+  { id: 'belgian_bus_sales', name: 'Belgian Bus Sales', region: 'BE', type: 'Dealer' },
+  { id: 'rbauction', name: 'Ritchie Bros (RB Auction)', region: 'EU', type: 'Auction' },
+  { id: 'mascus', name: 'Mascus', region: 'EU', type: 'Marketplace' },
+  { id: 'bus_trader_uk', name: 'Bus & Coach Buyer', region: 'UK', type: 'Marketplace' },
+  { id: 'klein_anzeigen', name: 'Kleinanzeigen (eBay DE)', region: 'DE', type: 'Classifieds' },
+  { id: 'mobile_de', name: 'Mobile.de', region: 'DE', type: 'Marketplace' },
+  { id: 'marktplaats', name: 'Marktplaats', region: 'NL', type: 'Classifieds' },
+  { id: 'leboncoin', name: 'Leboncoin', region: 'FR', type: 'Classifieds' },
+  { id: 'subito', name: 'Subito', region: 'IT', type: 'Classifieds' },
 ];
 
 interface ScheduleSettingsPanelProps {
@@ -322,7 +330,7 @@ export function ScheduleSettingsPanel({ isAdmin }: ScheduleSettingsPanelProps) {
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  {EU_BUS_SITES.slice(0, 8).map(site => {
+                  {EU_BUS_SITES.map(site => {
                     const lastScrape = lastScrapes?.[site.name];
                     const isScraping = scrapingSites.has(site.id);
                     
@@ -332,15 +340,17 @@ export function ScheduleSettingsPanel({ isAdmin }: ScheduleSettingsPanelProps) {
                         className="rounded-lg border p-3 flex flex-col gap-2"
                       >
                         <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2">
-                            <Globe className="h-4 w-4 text-muted-foreground" />
-                            <span className="text-sm font-medium">{site.name}</span>
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <Globe className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                            <span className="text-xs font-medium truncate">{site.name}</span>
                           </div>
-                          <Badge variant="outline" className="text-xs">{site.region}</Badge>
+                          <Badge variant="outline" className="text-[10px] shrink-0">{site.region}</Badge>
                         </div>
-                        <div className="text-xs text-muted-foreground">
+                        <div className="text-[10px] text-muted-foreground">
+                          <span className="font-medium">{site.type}</span>
+                          {' · '}
                           {lastScrape ? (
-                            <>Last: {formatRelativeTime(lastScrape.lastRun)} ({lastScrape.itemsSaved} saved)</>
+                            <>{formatRelativeTime(lastScrape.lastRun)} ({lastScrape.itemsSaved} saved)</>
                           ) : (
                             'Never scraped'
                           )}
