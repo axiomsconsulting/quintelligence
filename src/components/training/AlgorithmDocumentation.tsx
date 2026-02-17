@@ -38,10 +38,23 @@ import { format } from "date-fns";
 
 // Algorithm constants from calculator.ts
 const ALGORITHM_DETAILS = {
-  name: "Multiplicative Factor Regression Model",
-  version: "2.0",
-  type: "Ensemble (Rule-Based + ML Calibrated)",
-  description: "A hybrid valuation model combining expert-defined pricing rules with machine learning calibration from historical auction data.",
+  name: "Comparable-First Multiplicative Factor Model",
+  version: "3.0",
+  type: "Ensemble (Comparable-Weighted + Factor-Adjusted)",
+  description: "A hybrid valuation model that prioritises real comparable sales and historical auction data as the primary pricing signal. When sufficient comparables are available (tunable threshold, default ≥10), the weighted average of comparable sales becomes the baseline price. For unknown or rare bus models with insufficient comparables, the system falls back to MSRP as an initial propensity estimate, which is then refined by multiplicative pricing factors.",
+  
+  methodology: {
+    title: "Comparable-First Methodology",
+    steps: [
+      "1. Fetch all comparable sales from auction_history and scraped_comparables tables.",
+      "2. Score each comparable by similarity (Make 40%, Model 20%, Year 20%, Mileage 15%, Euro Norm 5%) and recency (exponential decay).",
+      "3. If comparable count ≥ threshold (configurable: 10, 25, 50, 100), compute a weighted average price as the baseline.",
+      "4. If comparables are insufficient, fall back to dynamic MSRP (database → AI estimate → make fallback) as initial propensity.",
+      "5. Apply multiplicative factor adjustments (age, emission standard, features, condition, etc.) to the chosen baseline.",
+      "6. Round to nearest €500 and derive Starting Price (70-80% of reserve) and Buy Now Price (110% of reserve).",
+    ],
+    rationale: "MSRP of used buses is often unavailable, unreliable, or AI-fabricated. Real comparable sales from auctions and marketplaces provide a factual market signal. As the comparable database grows, the model self-calibrates to market reality, reducing reliance on estimated baselines."
+  },
   
   factors: [
     { name: "Euro Norm", weight: "High", type: "Categorical", impact: "Euro 6: +40%, Euro 5: baseline, Euro 4: -25%, Euro 3: -45%", rationale: "City zone regulations create sharp value cliffs between emission standards" },
@@ -53,11 +66,17 @@ const ALGORITHM_DETAILS = {
     { name: "Gearbox Type", weight: "Low", type: "Categorical", impact: "Automatic: +8%, Semi-auto: +5%", rationale: "Operator preference for automatic transmission" },
     { name: "Fuel Type", weight: "Low", type: "Categorical", impact: "Electric: +25%, Hybrid: +15%, CNG: +10%", rationale: "Green fleet initiatives drive premium pricing" },
     { name: "Engine Condition", weight: "Low", type: "Categorical", impact: "Excellent: +10%, Critical: -30%", rationale: "Running condition directly impacts immediate usability" },
-    { name: "Features", weight: "Tie-breaker", type: "Additive", impact: "+0.8% per feature, max +7%", rationale: "WiFi, toilet, AC, etc. provide marginal differentiation" },
+    { name: "Premium Features", weight: "Tie-breaker", type: "Additive", impact: "+0.8% per feature, max +7%", rationale: "WiFi, toilet, A/C, CCTV, leather seats etc. provide marginal differentiation for touring coaches" },
   ],
   
   formula: `
-Reserve Price = Original MSRP (Make/Model Specific) 
+Baseline Selection:
+  IF comparable_count ≥ threshold THEN
+    baseline = Σ(price_i × similarity_i × recency_i) / Σ(similarity_i × recency_i)
+  ELSE
+    baseline = MSRP Lookup (DB → AI → Make Fallback)
+
+Reserve Price = baseline
   × Euro Norm Multiplier 
   × (1 - Age × 0.065)
   × Height Premium (if applicable)
@@ -83,7 +102,7 @@ Reserve Price = Original MSRP (Make/Model Specific)
   temporalBias: {
     method: "Exponential Decay Weighting",
     formula: "weight = e^(-0.003 × days_since_sale)",
-    rationale: "Recent sales (< 90 days) weighted more heavily to capture current market conditions"
+    rationale: "Recent sales (< 90 days) weighted more heavily to capture current market conditions. This prevents stale data from distorting the comparable average."
   }
 };
 
@@ -209,14 +228,14 @@ export function AlgorithmDocumentation({ defaultTab }: { defaultTab?: string }) 
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
+                <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
                   <div className="flex items-center gap-2 mb-2">
-                    <Scale className="h-5 w-5 text-blue-500" />
+                    <Scale className="h-5 w-5 text-primary" />
                     <span className="font-medium">Base Price</span>
                   </div>
-                  <p className="text-lg font-bold">Dynamic MSRP</p>
+                  <p className="text-lg font-bold">Comparable-First</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Make/Model specific from DB or AI lookup
+                    Weighted average from real sales; MSRP only as fallback for rare buses
                   </p>
                 </div>
                 
@@ -248,6 +267,17 @@ export function AlgorithmDocumentation({ defaultTab }: { defaultTab?: string }) 
                 <pre className="text-sm font-mono bg-muted/50 p-4 rounded-lg overflow-x-auto whitespace-pre-wrap">
                   {ALGORITHM_DETAILS.formula.trim()}
                 </pre>
+              </div>
+
+              {/* Comparable-First Methodology */}
+              <div className="p-4 rounded-lg bg-primary/5 border border-primary/20">
+                <h4 className="font-medium mb-2">{ALGORITHM_DETAILS.methodology.title}</h4>
+                <p className="text-sm text-muted-foreground mb-3">{ALGORITHM_DETAILS.methodology.rationale}</p>
+                <ol className="text-sm space-y-1 text-muted-foreground">
+                  {ALGORITHM_DETAILS.methodology.steps.map((step, i) => (
+                    <li key={i}>{step}</li>
+                  ))}
+                </ol>
               </div>
 
               <div className="p-4 rounded-lg bg-amber-500/5 border border-amber-500/20">

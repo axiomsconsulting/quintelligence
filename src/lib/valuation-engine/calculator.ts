@@ -68,6 +68,14 @@ export interface BusData {
   _baselineSource?: string;
   /** Confidence in baseline price (0-1) */
   _baselineConfidence?: number;
+  
+  // === COMPARABLE-FIRST VALUATION (internal) ===
+  /** Weighted average price from real comparable sales */
+  _comparablePrice?: number;
+  /** Number of comparables found */
+  _comparableCount?: number;
+  /** Minimum number of comparables required to use comparable-based pricing */
+  _comparableThreshold?: number;
 }
 
 export interface SellerPersona {
@@ -163,11 +171,15 @@ export interface ValuationResult {
   /** Baseline price information */
   baselineInfo?: {
     originalPrice: number;
-    source: 'database' | 'ai' | 'fallback' | 'cache' | 'make-fallback';
+    source: 'database' | 'ai' | 'fallback' | 'cache' | 'make-fallback' | 'comparable-weighted';
     confidence: number;
     make: string;
     model: string;
   };
+  /** Whether comparables were used as primary pricing source */
+  comparableBasedPricing?: boolean;
+  /** Number of comparables used */
+  comparablesUsed?: number;
   /** @deprecated Use recommendedReservePrice instead */
   recommendedPrice: number;
 }
@@ -649,15 +661,29 @@ export function calculateReservePrice(
   
   // ============= ACTIVE ASSET PRICING =============
   
-  // Base price calculation - now uses dynamic baseline from original selling prices
-  // The baselinePrice will be set by the caller or looked up from the database
-  // For sync calculations, we use a make-based fallback
-  const basePrice = busData._baselinePrice || getDefaultBaselinePrice(busData.make, busData.model);
+  // === COMPARABLE-FIRST METHODOLOGY ===
+  // When enough comparable sales exist, use their weighted average as the baseline
+  // instead of MSRP. MSRP is only used as "initial propensity" for unknown/rare buses.
+  const comparableThreshold = busData._comparableThreshold || 10;
+  const comparableCount = busData._comparableCount || 0;
+  const comparablePrice = busData._comparablePrice || 0;
+  const useComparableBaseline = comparableCount >= comparableThreshold && comparablePrice > 0;
+  
+  let basePrice: number;
+  let baselineSource: string;
+  
+  if (useComparableBaseline) {
+    // PRIMARY: Use comparable-weighted average as baseline
+    basePrice = comparablePrice;
+    baselineSource = 'comparable-weighted';
+  } else {
+    // FALLBACK: Use MSRP as initial propensity for unknown/rare buses
+    basePrice = busData._baselinePrice || getDefaultBaselinePrice(busData.make, busData.model);
+    baselineSource = busData._baselineSource || 'make-fallback';
+  }
+  
   let currentPrice = basePrice;
   let priceBeforeFactor: number;
-  
-  // Track that we're using a dynamic baseline
-  const baselineSource = busData._baselineSource || 'make-fallback';
   
   // 1. AGE DEPRECIATION (6.5% per year, correlation: -0.46)
   const age = calculateBusAge(busData.registrationDate, busData.year);
@@ -1036,10 +1062,12 @@ export function calculateReservePrice(
   };
   
   // Calculate confidence score
-  const confidenceScore = Math.min(0.95, 0.6 + 
-    (busData.serviceHistoryType === 'full' ? 0.15 : 0) +
-    ((busData.conditionRating || 7) >= 7 ? 0.1 : 0) +
-    (age <= 10 ? 0.1 : 0) +
+  // Comparable-based pricing gets higher confidence
+  const comparableConfidenceBoost = useComparableBaseline ? 0.15 : 0;
+  const confidenceScore = Math.min(0.95, 0.6 + comparableConfidenceBoost +
+    (busData.serviceHistoryType === 'full' ? 0.10 : 0) +
+    ((busData.conditionRating || 7) >= 7 ? 0.05 : 0) +
+    (age <= 10 ? 0.05 : 0) +
     (!mileageUnknown ? 0.05 : 0)
   );
   
@@ -1074,10 +1102,12 @@ export function calculateReservePrice(
     timestamp: new Date(),
     assetCategory: 'active',
     bundleRecommendation: undefined,
+    comparableBasedPricing: useComparableBaseline,
+    comparablesUsed: comparableCount,
     baselineInfo: {
       originalPrice: basePrice,
-      source: (busData._baselineSource as 'database' | 'ai' | 'fallback' | 'cache' | 'make-fallback') || 'make-fallback',
-      confidence: busData._baselineConfidence || 0.60,
+      source: (useComparableBaseline ? 'comparable-weighted' : (baselineSource as any)) || 'make-fallback',
+      confidence: useComparableBaseline ? Math.min(0.95, 0.7 + comparableCount * 0.01) : (busData._baselineConfidence || 0.60),
       make: busData.make,
       model: busData.model,
     },

@@ -86,6 +86,11 @@ export default function ValuationDetail() {
         limit: 10,
       });
 
+      // Inject comparable data for comparable-first methodology
+      busData._comparablePrice = freshComparables.weightedAveragePrice;
+      busData._comparableCount = freshComparables.totalFound;
+      busData._comparableThreshold = 10;
+
       // Recalculate valuation with latest market data (pass null to skip persona adjustments)
       const newResult = calculateReservePrice(busData, null, null);
 

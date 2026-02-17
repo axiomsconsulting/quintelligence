@@ -47,6 +47,7 @@ import {
   categorizeAsset,
   getOriginalSellingPrice
 } from "@/lib/valuation-engine";
+import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
 import { FetchProgressTracker, FetchStage } from "@/components/import/FetchProgressTracker";
 
 const formSchema = z.object({
@@ -298,13 +299,17 @@ export default function ListMyBus() {
     setIsCalculating(true);
     
     try {
-      // First, look up the original selling price for this make/model
-      const baselineResult = await getOriginalSellingPrice(
-        values.brand,
-        values.model,
-        undefined, // variant
-        values.year
-      );
+      // Fetch comparables and baseline price in parallel
+      const [baselineResult, comparableResult] = await Promise.all([
+        getOriginalSellingPrice(values.brand, values.model, undefined, values.year),
+        fetchRealComparables({
+          make: values.brand,
+          model: values.model,
+          year: values.year,
+          mileage: values.mileage || 0,
+          euroNorm: values.euroNorm,
+        }),
+      ]);
       
       const busData: BusData = {
         make: values.brand,
@@ -320,10 +325,14 @@ export default function ListMyBus() {
         scrapFlg: values.scrapFlg,
         vehicleCondition: values.vehicleCondition,
         brand: values.brand,
-        // Inject dynamic baseline price
+        // Inject dynamic baseline price (MSRP as initial propensity)
         _baselinePrice: baselineResult.originalPrice,
         _baselineSource: baselineResult.source,
         _baselineConfidence: baselineResult.confidence,
+        // Inject comparable data for comparable-first methodology
+        _comparablePrice: comparableResult.weightedAveragePrice,
+        _comparableCount: comparableResult.totalFound,
+        _comparableThreshold: 10, // Default: use comparables when ≥10 found
       };
 
       const sellerPersona: SellerPersona = {
