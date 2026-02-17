@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { Download, FileText, Search, Calendar, Loader2, ArrowUpDown, ChevronDown, ChevronUp } from 'lucide-react';
+import { Download, FileText, Search, Calendar, Loader2, ArrowUpDown, ChevronDown, ChevronUp, Info, ChevronLeft, ChevronRight } from 'lucide-react';
 import jsPDF from 'jspdf';
 import { format } from 'date-fns';
 
@@ -79,17 +79,29 @@ export function ValuationReports() {
   const [sortField, setSortField] = useState<SortField>('created_at');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 25;
 
   const { data: valuations, isLoading } = useQuery({
     queryKey: ['valuation-reports'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('valuation_logs')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(500);
-      if (error) throw error;
-      return data as ValuationLog[];
+      // Batch-fetch all valuation logs to avoid 1000-row cap
+      const allRows: ValuationLog[] = [];
+      let from = 0;
+      const batchSize = 1000;
+      while (true) {
+        const { data, error } = await supabase
+          .from('valuation_logs')
+          .select('*')
+          .order('created_at', { ascending: false })
+          .range(from, from + batchSize - 1);
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        allRows.push(...(data as ValuationLog[]));
+        if (data.length < batchSize) break;
+        from += batchSize;
+      }
+      return allRows;
     },
   });
 
@@ -364,8 +376,32 @@ export function ValuationReports() {
     );
   }
 
+  // Pagination
+  const totalPages = Math.ceil((filteredAndSortedValuations?.length || 0) / itemsPerPage);
+  const paginatedValuations = filteredAndSortedValuations?.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  ) || [];
+
+  // Reset page when filters change
+  const handleSearch = (v: string) => { setSearchTerm(v); setCurrentPage(1); };
+  const handleDateFilter = (v: string) => { setDateFilter(v); setCurrentPage(1); };
+
   return (
     <div className="space-y-6">
+      {/* Section description */}
+      <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50 border">
+        <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+        <div className="text-sm text-muted-foreground">
+          <p className="font-medium text-foreground">Valuation Reports</p>
+          <p className="mt-1">
+            The complete ledger of every reserve-price valuation performed on the platform. Each row links
+            to the same valuation record shown on the Dashboard — click to expand technical details and AI
+            reasoning, or export individual or bulk PDF reports for stakeholder review.
+          </p>
+        </div>
+      </div>
+
       {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-4">
         <div className="relative flex-1 max-w-md">
@@ -373,11 +409,11 @@ export function ValuationReports() {
           <Input
             placeholder="Search by make, model, or VIN..."
             value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            onChange={(e) => handleSearch(e.target.value)}
             className="pl-10"
           />
         </div>
-        <Select value={dateFilter} onValueChange={setDateFilter}>
+        <Select value={dateFilter} onValueChange={handleDateFilter}>
           <SelectTrigger className="w-[180px]">
             <Calendar className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Filter by date" />
@@ -416,7 +452,7 @@ export function ValuationReports() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Valuation History</CardTitle>
             <CardDescription>
-              {filteredAndSortedValuations.length} valuations • Click a row to expand details
+              {filteredAndSortedValuations.length} valuations • Page {currentPage} of {totalPages || 1} • Click a row to expand details
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -436,7 +472,7 @@ export function ValuationReports() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredAndSortedValuations.map((valuation) => {
+                  {paginatedValuations.map((valuation) => {
                     const busData = extractBusData(valuation.input_data);
                     const isExpanded = expandedRows.has(valuation.id);
                     const make = busData.make || busData.brand || 'Unknown';
@@ -528,6 +564,32 @@ export function ValuationReports() {
                 </TableBody>
               </Table>
             </div>
+            {/* Pagination */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between px-6 py-4 border-t">
+                <p className="text-sm text-muted-foreground">
+                  Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filteredAndSortedValuations.length)} of {filteredAndSortedValuations.length}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                    const startPage = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+                    const page = startPage + i;
+                    if (page > totalPages) return null;
+                    return (
+                      <Button key={page} variant={currentPage === page ? 'default' : 'outline'} size="sm" onClick={() => setCurrentPage(page)} className="w-9">
+                        {page}
+                      </Button>
+                    );
+                  })}
+                  <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
