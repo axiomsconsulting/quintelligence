@@ -33,7 +33,6 @@ import { FeatureInfluencePanel } from "./FeatureInfluencePanel";
 
 import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
 import { MarketPositionChart } from "./MarketPositionChart";
-import { PriceAdjustmentControls } from "./PriceAdjustmentControls";
 import { AcademicReservePricingPanel } from "./AcademicReservePricingPanel";
 
 interface ValuationResultViewProps {
@@ -499,23 +498,14 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
       </div>
 
 
-      {/* Academic Reserve Pricing Panel - Based on Han et al. 2021 */}
+      {/* Consolidated Reserve Pricing & Adjustment Panel */}
       <AcademicReservePricingPanel
         mlValuation={result.recommendedReservePrice}
         reservePriceRatio={reservePriceRatio}
         onReservePriceRatioChange={setReservePriceRatio}
         startingPriceRatio={startingPriceRatio}
         onStartingPriceRatioChange={setStartingPriceRatio}
-      />
-
-      {/* Price Adjustment Controls */}
-      <PriceAdjustmentControls
-        baseReservePrice={result.recommendedReservePrice}
         sellerAskPrice={result.reasonablenessScore?.sellerAsk}
-        startingPriceRatio={startingPriceRatio}
-        reservePriceRatio={reservePriceRatio}
-        onStartingPriceRatioChange={setStartingPriceRatio}
-        onReservePriceRatioChange={setReservePriceRatio}
       />
 
 
