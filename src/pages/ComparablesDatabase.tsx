@@ -1042,11 +1042,22 @@ export default function ComparablesDatabase() {
                         <SelectValue placeholder="Choose a pre-configured site" />
                       </SelectTrigger>
                       <SelectContent>
-                        {EU_BUS_SITES.map(site => (
-                          <SelectItem key={site.id} value={site.id}>
-                            {site.name} ({site.region})
-                          </SelectItem>
-                        ))}
+                        {EU_BUS_SITES.map(site => {
+                          const domain = new URL(site.url).hostname;
+                          return (
+                            <SelectItem key={site.id} value={site.id}>
+                              <span className="flex items-center gap-2">
+                                <img 
+                                  src={`https://www.google.com/s2/favicons?domain=${domain}&sz=16`} 
+                                  alt="" 
+                                  className="h-4 w-4 shrink-0" 
+                                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                                />
+                                {site.name} ({site.region})
+                              </span>
+                            </SelectItem>
+                          );
+                        })}
                       </SelectContent>
                     </Select>
                   </div>
@@ -1134,39 +1145,6 @@ export default function ComparablesDatabase() {
               ) : null;
             })()}
 
-            {/* Available Sites */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Available Sites</CardTitle>
-                <CardDescription>Pre-configured EU bus auction and marketplace sites</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                  {EU_BUS_SITES.map(site => (
-                    <Card key={site.id} className="cursor-pointer hover:border-primary transition-colors" onClick={() => setSelectedSite(site.id)}>
-                      <CardContent className="pt-4">
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="font-medium">{site.name}</p>
-                            <Badge variant="outline" className="text-xs mt-1">{site.region}</Badge>
-                          </div>
-                          <a 
-                            href={site.url} 
-                            target="_blank" 
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <ExternalLink className="h-4 w-4 text-muted-foreground hover:text-primary" />
-                          </a>
-                        </div>
-                      </CardContent>
-                    </Card>
-                  ))}
-                </div>
-                
-                {/* AI Site Discovery - roadmap item */}
-              </CardContent>
-            </Card>
           </TabsContent>
 
           {/* Jobs History Tab */}
