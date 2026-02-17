@@ -233,7 +233,9 @@ function parseBusListings(markdown: string, sourceSite: string): BusListing[] {
     euroNorm: /(?:Euro|EURO|EEV)\s*([3-6]|VI|V|IV|III)/gi,
     power: /(\d{2,4})\s*(?:kW|KW|hp|HP|PS)/gi,
     seats: /(\d{1,3})\s*(?:seats|seater|places|Sitze|sièges)/gi,
-    image: /!\[[^\]]*\]\((https?:\/\/[^\s)]+\.(?:jpg|jpeg|png|webp)[^\s)]*)\)/gi,
+    image: /!\[[^\]]*\]\((https?:\/\/[^\s)]+\.(?:jpg|jpeg|png|webp|gif)[^\s)]*)\)/gi,
+    // Also match raw image URLs in markdown (e.g., from img tags converted to markdown)
+    imageAlt: /(?:src|href)=["'](https?:\/\/[^\s"']+\.(?:jpg|jpeg|png|webp)[^\s"']*)/gi,
   };
 
   const busManufacturers = [
@@ -305,11 +307,19 @@ function parseBusListings(markdown: string, sourceSite: string): BusListing[] {
       if (seats > 0 && seats < 100) listing.seating_capacity = seats;
     }
     
-    // Extract first image URL from the block
+    // Extract hero image URL from the block
     const imageMatch = block.match(patterns.image);
     if (imageMatch) {
       const urlMatch = imageMatch[0].match(/\((https?:\/\/[^\s)]+)\)/);
       if (urlMatch) listing.image_url = urlMatch[1];
+    }
+    // Fallback: try alt image pattern from raw HTML references
+    if (!listing.image_url) {
+      const altMatch = block.match(patterns.imageAlt);
+      if (altMatch) {
+        const srcMatch = altMatch[0].match(/(https?:\/\/[^\s"']+)/);
+        if (srcMatch) listing.image_url = srcMatch[1];
+      }
     }
 
     if (listing.make || listing.year) {

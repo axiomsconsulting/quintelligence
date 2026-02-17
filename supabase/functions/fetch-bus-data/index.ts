@@ -35,6 +35,14 @@ interface ScrapedBusData {
   source_url: string;
   source: string;
   extraction_sources?: ExtractionSources;
+  image_url?: string | null;
+  // Extended feature fields
+  seats?: number | null;
+  fuel_type?: string | null;
+  gearbox_type?: string | null;
+  ac?: boolean | null;
+  toilet?: boolean | null;
+  wifi?: boolean | null;
 }
 
 function extractNumber(text: string | null | undefined): number | null {
@@ -1314,7 +1322,7 @@ async function scrapeWithFirecrawl(url: string, forceAI = false): Promise<{ succ
 
   const scrapeOptions: any = {
     url,
-    formats: ['markdown'],
+    formats: ['markdown', 'links'],
     onlyMainContent: true,
     waitFor: useRBAuth ? 5000 : 2000,
   };
@@ -1356,6 +1364,44 @@ async function scrapeWithFirecrawl(url: string, forceAI = false): Promise<{ succ
     console.log('Firecrawl scraped markdown length:', markdown.length);
     
     let data = parseMarkdownContent(markdown, url);
+    
+    // Extract hero image from markdown if not already captured
+    if (!data.image_url) {
+      // Try markdown image syntax
+      const imgMatch = markdown.match(/!\[[^\]]*\]\((https?:\/\/[^\s)]+\.(?:jpg|jpeg|png|webp)[^\s)]*)\)/i);
+      if (imgMatch) {
+        data.image_url = imgMatch[1];
+      }
+      // Fallback: try links array from Firecrawl response
+      const links = result.data?.links || [];
+      if (!data.image_url && Array.isArray(links)) {
+        const imageLink = links.find((l: string) => /\.(jpg|jpeg|png|webp)/i.test(l) && !/logo|icon|favicon|banner|header/i.test(l));
+        if (imageLink) data.image_url = imageLink;
+      }
+    }
+    
+    // Extract extended features from markdown
+    if (!data.seats) {
+      const seatsMatch = markdown.match(/(\d{1,3})\s*(?:seats|seater|places|Sitze|sièges|posti)/i);
+      if (seatsMatch) data.seats = parseInt(seatsMatch[1]);
+    }
+    if (data.ac === undefined || data.ac === null) {
+      data.ac = /\b(?:air\s*condition|a\/c|klimaanlage|climatisation|aria\s*condizionata|AC)\b/i.test(markdown);
+    }
+    if (data.toilet === undefined || data.toilet === null) {
+      data.toilet = /\b(?:toilet|wc|restroom|toilette)\b/i.test(markdown);
+    }
+    if (data.wifi === undefined || data.wifi === null) {
+      data.wifi = /\b(?:wi-?fi|wlan|internet|wireless)\b/i.test(markdown);
+    }
+    if (!data.fuel_type) {
+      const fuelMatch = markdown.match(/\b(diesel|electric|hybrid|cng|lpg|petrol|benzin|gasoil)\b/i);
+      if (fuelMatch) data.fuel_type = fuelMatch[1].toLowerCase();
+    }
+    if (!data.gearbox_type) {
+      const gearMatch = markdown.match(/\b(automatic|manual|semi-?auto|automatik|schaltgetriebe)\b/i);
+      if (gearMatch) data.gearbox_type = gearMatch[1].toLowerCase();
+    }
     
     // Check if critical fields are missing and AI enhancement is warranted
     const isFleequid = url.toLowerCase().includes('fleequid.com');

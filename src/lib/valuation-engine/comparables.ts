@@ -182,7 +182,7 @@ function mapSource(source: string | null): ComparableSale['source'] {
  */
 export async function fetchRealComparables(
   params: ComparableSearchParams
-): Promise<{ comparables: ComparableSale[]; totalFound: number; isAIEnhanced: boolean }> {
+): Promise<{ comparables: ComparableSale[]; totalFound: number; isAIEnhanced: boolean; weightedAveragePrice: number }> {
   const { make, model, year, mileage, euroNorm, limit = 10 } = params;
   
   const scoredComparables: ScoredComparable[] = [];
@@ -349,14 +349,29 @@ export async function fetchRealComparables(
       matchDetails: comp.matchDetails,
     }));
 
+    // Calculate weighted average price from comparables (for comparable-first valuation)
+    let weightedAveragePrice = 0;
+    if (topComparables.length > 0) {
+      const totalWeight = topComparables.reduce((sum, c) => {
+        const combinedWeight = (c.similarityScore / 100) * c.temporalWeight;
+        return sum + combinedWeight;
+      }, 0);
+      const weightedSum = topComparables.reduce((sum, c) => {
+        const combinedWeight = (c.similarityScore / 100) * c.temporalWeight;
+        return sum + c.price * combinedWeight;
+      }, 0);
+      weightedAveragePrice = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
+    }
+
     return {
       comparables,
       totalFound: dedupedComparables.length,
       isAIEnhanced: false,
+      weightedAveragePrice,
     };
   } catch (error) {
     console.error('Error fetching comparables:', error);
-    return { comparables: [], totalFound: 0, isAIEnhanced: false };
+    return { comparables: [], totalFound: 0, isAIEnhanced: false, weightedAveragePrice: 0 };
   }
 }
 
