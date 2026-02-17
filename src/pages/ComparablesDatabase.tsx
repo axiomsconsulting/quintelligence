@@ -87,6 +87,14 @@ interface ScrapedComparable {
   country: string | null;
   data_quality_score: number | null;
   ml_processed: boolean | null;
+  image_url: string | null;
+  fuel_type: string | null;
+  transmission: string | null;
+  engine_power_kw: number | null;
+  seating_capacity: number | null;
+  height_meters: number | null;
+  condition_description: string | null;
+  region: string | null;
 }
 
 interface ScrapeJob {
@@ -125,6 +133,7 @@ export default function ComparablesDatabase() {
   const [minQualityScore, setMinQualityScore] = useState(50);
   const [selectedComparables, setSelectedComparables] = useState<string[]>([]);
   const [aiDeepScan, setAiDeepScan] = useState(false);
+  const [selectedComparable, setSelectedComparable] = useState<ScrapedComparable | null>(null);
   const { canPerformDestructiveActions } = useRolePermissions();
 
   // Advanced filter & sort state for browse tab
@@ -141,26 +150,47 @@ export default function ComparablesDatabase() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 15;
 
-  // Fetch comparables
+  // Fetch true total count (no limit)
+  const { data: totalRecordCount } = useQuery({
+    queryKey: ['scraped-comparables-count'],
+    queryFn: async () => {
+      const { count, error } = await supabase
+        .from('scraped_comparables')
+        .select('*', { count: 'exact', head: true });
+      if (error) throw error;
+      return count || 0;
+    },
+  });
+
+  // Fetch comparables with batch fetching to bypass 1000 row limit
   const { data: comparables, isLoading: loadingComparables } = useQuery({
     queryKey: ['scraped-comparables', searchTerm, filterMake],
     queryFn: async () => {
-      let query = supabase
-        .from('scraped_comparables')
-        .select('*')
-        .order('scraped_at', { ascending: false })
-        .limit(1000);
+      const allRows: ScrapedComparable[] = [];
+      let from = 0;
+      const batchSize = 1000;
+      while (true) {
+        let query = supabase
+          .from('scraped_comparables')
+          .select('*')
+          .order('scraped_at', { ascending: false })
+          .range(from, from + batchSize - 1);
 
-      if (searchTerm) {
-        query = query.or(`title.ilike.%${searchTerm}%,make.ilike.%${searchTerm}%,model.ilike.%${searchTerm}%`);
-      }
-      if (filterMake && filterMake !== 'all') {
-        query = query.eq('make', filterMake);
-      }
+        if (searchTerm) {
+          query = query.or(`title.ilike.%${searchTerm}%,make.ilike.%${searchTerm}%,model.ilike.%${searchTerm}%`);
+        }
+        if (filterMake && filterMake !== 'all') {
+          query = query.eq('make', filterMake);
+        }
 
-      const { data, error } = await query;
-      if (error) throw error;
-      return data as ScrapedComparable[];
+        const { data, error } = await query;
+        if (error) throw error;
+        if (!data || data.length === 0) break;
+        allRows.push(...(data as ScrapedComparable[]));
+        if (data.length < batchSize) break;
+        from += batchSize;
+      }
+      return allRows;
     },
   });
 
@@ -280,7 +310,7 @@ export default function ComparablesDatabase() {
 
   // Statistics
   const stats = {
-    totalRecords: comparables?.length || 0,
+    totalRecords: totalRecordCount || comparables?.length || 0,
     avgPrice: comparables?.reduce((sum, c) => sum + (c.price_eur || 0), 0) / (comparables?.length || 1),
     bySource: comparables?.reduce((acc, c) => {
       acc[c.source_site] = (acc[c.source_site] || 0) + 1;
@@ -923,9 +953,9 @@ export default function ComparablesDatabase() {
                       </TableHeader>
                       <TableBody>
                         {paginatedComparables.map((comp) => (
-                          <TableRow key={comp.id}>
+                          <TableRow key={comp.id} className="cursor-pointer hover:bg-muted/50" onClick={() => setSelectedComparable(comp)}>
                             {canPerformDestructiveActions && (
-                              <TableCell>
+                              <TableCell onClick={(e) => e.stopPropagation()}>
                                 <SelectCheckbox
                                   id={comp.id}
                                   selected={selectedComparables.includes(comp.id)}
@@ -934,11 +964,20 @@ export default function ComparablesDatabase() {
                               </TableCell>
                             )}
                             <TableCell>
-                              <div>
-                                <p className="font-medium">{comp.make} {comp.model}</p>
-                                <p className="text-xs text-muted-foreground truncate max-w-[200px]">
-                                  {comp.title}
-                                </p>
+                              <div className="flex items-center gap-3">
+                                {comp.image_url ? (
+                                  <img src={comp.image_url} alt="" className="w-10 h-10 rounded-lg object-cover flex-shrink-0" />
+                                ) : (
+                                  <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center flex-shrink-0">
+                                    <Database className="w-5 h-5 text-muted-foreground" />
+                                  </div>
+                                )}
+                                <div>
+                                  <p className="font-medium">{comp.make} {comp.model}</p>
+                                  <p className="text-xs text-muted-foreground truncate max-w-[200px]">
+                                    {comp.title}
+                                  </p>
+                                </div>
                               </div>
                             </TableCell>
                             <TableCell>{comp.year || '—'}</TableCell>
@@ -1396,6 +1435,109 @@ export default function ComparablesDatabase() {
               )}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Comparable Detail Dialog */}
+      <Dialog open={!!selectedComparable} onOpenChange={(open) => !open && setSelectedComparable(null)}>
+        <DialogContent className="sm:max-w-2xl max-h-[85vh] overflow-y-auto">
+          {selectedComparable && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-3">
+                  {selectedComparable.image_url && (
+                    <img src={selectedComparable.image_url} alt="" className="w-12 h-12 rounded-lg object-cover" />
+                  )}
+                  {selectedComparable.make} {selectedComparable.model}
+                </DialogTitle>
+                <DialogDescription>{selectedComparable.title}</DialogDescription>
+              </DialogHeader>
+
+              {/* Hero Image */}
+              {selectedComparable.image_url && (
+                <div className="rounded-lg overflow-hidden border">
+                  <img src={selectedComparable.image_url} alt={`${selectedComparable.make} ${selectedComparable.model}`} className="w-full h-48 object-cover" />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div className="space-y-3">
+                  <div>
+                    <span className="text-xs text-muted-foreground">Year</span>
+                    <p className="font-medium">{selectedComparable.year || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Mileage</span>
+                    <p className="font-medium">{selectedComparable.mileage ? `${formatNumber(selectedComparable.mileage)} km` : '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Euro Norm</span>
+                    <p className="font-medium">{selectedComparable.euro_norm || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Price</span>
+                    <p className="font-mono font-bold text-primary">{formatPrice(selectedComparable.price_eur || selectedComparable.asking_price, selectedComparable.currency)}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Source</span>
+                    <p className="font-medium">{selectedComparable.source_site}</p>
+                  </div>
+                </div>
+                <div className="space-y-3">
+                  <div>
+                    <span className="text-xs text-muted-foreground">Fuel Type</span>
+                    <p className="font-medium">{selectedComparable.fuel_type || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Transmission</span>
+                    <p className="font-medium">{selectedComparable.transmission || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Engine Power</span>
+                    <p className="font-medium">{selectedComparable.engine_power_kw ? `${selectedComparable.engine_power_kw} kW` : '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Seats</span>
+                    <p className="font-medium">{selectedComparable.seating_capacity || '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Height</span>
+                    <p className="font-medium">{selectedComparable.height_meters ? `${selectedComparable.height_meters}m` : '—'}</p>
+                  </div>
+                  <div>
+                    <span className="text-xs text-muted-foreground">Country / Region</span>
+                    <p className="font-medium">{[selectedComparable.country, selectedComparable.region].filter(Boolean).join(', ') || '—'}</p>
+                  </div>
+                </div>
+              </div>
+
+              {selectedComparable.condition_description && (
+                <div>
+                  <span className="text-xs text-muted-foreground">Condition</span>
+                  <p className="text-sm mt-1">{selectedComparable.condition_description}</p>
+                </div>
+              )}
+
+              <div className="flex items-center justify-between pt-2 border-t">
+                <div className="flex items-center gap-2">
+                  <Badge variant={selectedComparable.is_auction ? 'default' : 'outline'}>
+                    {selectedComparable.is_auction ? 'Auction' : 'Listing'}
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">
+                    Scraped {new Date(selectedComparable.scraped_at).toLocaleDateString('en-GB')}
+                  </span>
+                </div>
+                {selectedComparable.source_url && (
+                  <a href={selectedComparable.source_url} target="_blank" rel="noopener noreferrer">
+                    <Button variant="outline" size="sm" className="gap-1">
+                      <ExternalLink className="w-3 h-3" />
+                      View Original
+                    </Button>
+                  </a>
+                )}
+              </div>
+            </>
+          )}
         </DialogContent>
       </Dialog>
     </>

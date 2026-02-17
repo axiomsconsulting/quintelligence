@@ -16,11 +16,19 @@ import {
   ChevronLeft,
   ArrowUpDown,
   ListPlus,
-  Upload
+  Upload,
+  ExternalLink
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Select,
   SelectContent,
@@ -62,6 +70,7 @@ export default function Dashboard() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const assetInventoryRef = useRef<HTMLDivElement>(null);
+  const [selectedBus, setSelectedBus] = useState<any>(null);
 
   const { data: buses } = useQuery({
     queryKey: ["buses"],
@@ -85,7 +94,7 @@ export default function Dashboard() {
     },
   });
 
-  // Fetch all valuations to map bus_id → valuation data (id, prices)
+  // Fetch all valuations to map bus_id → valuation data (id, prices, image)
   const { data: allValuations } = useQuery({
     queryKey: ["all-valuation-bus-map"],
     queryFn: async () => {
@@ -95,7 +104,7 @@ export default function Dashboard() {
       while (true) {
         const { data, error } = await supabase
           .from("valuation_logs")
-          .select("id, bus_id, recommended_price, output_data, created_at")
+          .select("id, bus_id, recommended_price, output_data, created_at, image_url")
           .order("created_at", { ascending: false })
           .range(from, from + batchSize - 1);
         if (error) throw error;
@@ -119,6 +128,7 @@ export default function Dashboard() {
       reservePrice: v.recommended_price,
       startingPrice: Math.round((v.recommended_price || 0) * ((v.output_data as any)?.startingPricePercent || 0.8)),
       valuatedAt: v.created_at,
+      imageUrl: v.image_url,
     }]) || []
   );
 
@@ -603,13 +613,17 @@ export default function Dashboard() {
                       <TableRow 
                         key={bus.id} 
                         className="group cursor-pointer hover:bg-muted/50 transition-colors"
-                        onClick={() => navigate(linkTo)}
+                        onClick={() => setSelectedBus(bus)}
                       >
                         <TableCell>
                           <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
-                              <Bus className="w-5 h-5 text-muted-foreground" />
-                            </div>
+                            {valuationData?.imageUrl ? (
+                              <img src={valuationData.imageUrl} alt="" className="w-10 h-10 rounded-lg object-cover" />
+                            ) : (
+                              <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center">
+                                <Bus className="w-5 h-5 text-muted-foreground" />
+                              </div>
+                            )}
                             <div>
                               <p className="font-medium">{bus.make} {bus.model}</p>
                               {bus.vin && (
@@ -741,6 +755,101 @@ export default function Dashboard() {
         )}
 
       </div>
+
+      {/* Asset Detail Dialog */}
+      <Dialog open={!!selectedBus} onOpenChange={(open) => !open && setSelectedBus(null)}>
+        <DialogContent className="sm:max-w-lg">
+          {selectedBus && (() => {
+            const valuationData = busValuationDataMap.get(selectedBus.id);
+            const hasValuation = (selectedBus.status === 'valued' || selectedBus.status === 'sold') && busValuationMap.has(selectedBus.id);
+            const linkTo = hasValuation ? `/valuation/${busValuationMap.get(selectedBus.id)}` : '/valuation';
+            return (
+              <>
+                <DialogHeader>
+                  <DialogTitle className="flex items-center gap-3">
+                    {valuationData?.imageUrl ? (
+                      <img src={valuationData.imageUrl} alt="" className="w-12 h-12 rounded-lg object-cover" />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-muted flex items-center justify-center">
+                        <Bus className="w-6 h-6 text-muted-foreground" />
+                      </div>
+                    )}
+                    {selectedBus.year} {selectedBus.make} {selectedBus.model}
+                  </DialogTitle>
+                  <DialogDescription>
+                    {selectedBus.vin ? `VIN: ${selectedBus.vin}` : 'No VIN recorded'}
+                  </DialogDescription>
+                </DialogHeader>
+
+                {valuationData?.imageUrl && (
+                  <div className="rounded-lg overflow-hidden border">
+                    <img src={valuationData.imageUrl} alt={`${selectedBus.make} ${selectedBus.model}`} className="w-full h-48 object-cover" />
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div className="space-y-3">
+                    <div>
+                      <span className="text-xs text-muted-foreground">Year</span>
+                      <p className="font-medium">{selectedBus.year}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Mileage</span>
+                      <p className="font-medium">{selectedBus.mileage?.toLocaleString()} km</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Euro Norm</span>
+                      <p className="font-medium">{selectedBus.euro_norm || '—'}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Condition</span>
+                      <p className="font-medium">{selectedBus.condition_rating ? `${selectedBus.condition_rating}/10` : '—'}</p>
+                    </div>
+                  </div>
+                  <div className="space-y-3">
+                    <div>
+                      <span className="text-xs text-muted-foreground">Seats / Standing</span>
+                      <p className="font-medium">{[selectedBus.seats, selectedBus.standing_places].filter(Boolean).join(' + ') || '—'}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Power</span>
+                      <p className="font-medium">{selectedBus.kw ? `${selectedBus.kw} kW` : '—'}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Height</span>
+                      <p className="font-medium">{selectedBus.height ? `${selectedBus.height}m` : '—'}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Window Type</span>
+                      <p className="font-medium">{selectedBus.window_type || '—'}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {valuationData && (
+                  <div className="grid grid-cols-2 gap-4 pt-2 border-t">
+                    <div>
+                      <span className="text-xs text-muted-foreground">Reserve Price</span>
+                      <p className="text-lg font-bold font-mono text-primary">€{valuationData.reservePrice?.toLocaleString()}</p>
+                    </div>
+                    <div>
+                      <span className="text-xs text-muted-foreground">Starting Price</span>
+                      <p className="text-lg font-bold font-mono text-amber-600">€{valuationData.startingPrice?.toLocaleString()}</p>
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end pt-2">
+                  <Button onClick={() => { setSelectedBus(null); navigate(linkTo); }} className="gap-2">
+                    {hasValuation ? 'View Full Valuation' : 'Create Valuation'}
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

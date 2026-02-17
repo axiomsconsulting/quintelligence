@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
@@ -262,6 +263,7 @@ export default function ListMyBus() {
   // Fleet valuation mode
   const [isFleetMode, setIsFleetMode] = useState(false);
   const [selectedFleetBusIds, setSelectedFleetBusIds] = useState<string[]>([]);
+  const [sellerUrgency, setSellerUrgency] = useState(5);
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -337,8 +339,8 @@ export default function ListMyBus() {
 
       const sellerPersona: SellerPersona = {
         orgName: "Self-Listed",
-        urgencyScore: 5,
-        storageCostPerDay: 10,
+        urgencyScore: sellerUrgency,
+        storageCostPerDay: sellerUrgency >= 8 ? 25 : sellerUrgency >= 5 ? 10 : 5,
       };
 
       const buyerPersona: BuyerPersona = {
@@ -1147,6 +1149,38 @@ export default function ListMyBus() {
                       </FormItem>
                     )}
                    />
+
+                   {/* Seller Urgency */}
+                   <div className="rounded-lg border p-4 space-y-3">
+                     <div className="flex items-center justify-between">
+                       <div className="space-y-0.5">
+                         <Label className="text-base font-medium flex items-center gap-2">
+                           <Users className="w-4 h-4 text-primary" />
+                           Seller Urgency
+                         </Label>
+                         <p className="text-xs text-muted-foreground">
+                           Higher urgency reduces reserve price to accelerate sale
+                         </p>
+                       </div>
+                       <Badge variant={sellerUrgency >= 8 ? 'destructive' : sellerUrgency >= 5 ? 'secondary' : 'outline'} className="font-mono">
+                         {sellerUrgency}/10
+                       </Badge>
+                     </div>
+                     <Slider
+                       value={[sellerUrgency]}
+                       onValueChange={(v) => setSellerUrgency(v[0])}
+                       min={1}
+                       max={10}
+                       step={1}
+                       className="w-full"
+                     />
+                     <div className="flex justify-between text-xs text-muted-foreground">
+                       <span>No rush</span>
+                       <span>Moderate</span>
+                       <span>Liquidate ASAP</span>
+                     </div>
+                   </div>
+
                   </CollapsibleContent>
                 </Collapsible>
 

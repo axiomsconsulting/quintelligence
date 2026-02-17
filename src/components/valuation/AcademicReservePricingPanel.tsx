@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Slider } from "@/components/ui/slider";
 import { Label } from "@/components/ui/label";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { Separator } from "@/components/ui/separator";
 import { 
   BookOpen, 
   Users, 
@@ -20,7 +21,10 @@ import {
   ArrowRight,
   ExternalLink,
   FileText,
-  HelpCircle
+  HelpCircle,
+  Lock,
+  Gavel,
+  Settings2
 } from "lucide-react";
 import { StrategyExplainerModal } from "./StrategyExplainerModal";
 
@@ -30,6 +34,7 @@ interface AcademicReservePricingPanelProps {
   onReservePriceRatioChange: (ratio: number) => void;
   onStartingPriceRatioChange: (ratio: number) => void;
   startingPriceRatio: number;
+  sellerAskPrice?: number;
 }
 
 // Academic research parameters from Han et al. (2021)
@@ -142,6 +147,7 @@ export function AcademicReservePricingPanel({
   onReservePriceRatioChange,
   onStartingPriceRatioChange,
   startingPriceRatio,
+  sellerAskPrice,
 }: AcademicReservePricingPanelProps) {
   const [selectedStrategy, setSelectedStrategy] = useState<string | null>(null);
 
@@ -415,6 +421,117 @@ export function AcademicReservePricingPanel({
                 transform: 'translate(-50%, -50%)'
               }}
             />
+          </div>
+        </div>
+
+        <Separator />
+
+        {/* Price Adjustment Sliders (merged from PriceAdjustmentControls) */}
+        <div className="space-y-5">
+          <div className="flex items-center gap-2">
+            <Settings2 className="w-4 h-4 text-primary" />
+            <span className="text-sm font-medium">Fine-Tune Pricing</span>
+          </div>
+
+          {/* Reserve Price Slider */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="flex items-center gap-2">
+                <Lock className="w-4 h-4 text-primary" />
+                Reserve Price Ratio
+              </Label>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="font-mono">
+                  {(reservePriceRatio * 100).toFixed(0)}%
+                </Badge>
+                <span className="text-xs text-muted-foreground">of ML Valuation</span>
+              </div>
+            </div>
+            <Slider
+              value={[reservePriceRatio * 100]}
+              onValueChange={(value) => onReservePriceRatioChange(value[0] / 100)}
+              min={70}
+              max={110}
+              step={1}
+              className="w-full"
+            />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <div className="flex items-center gap-1">
+                <Users className="w-3 h-3 text-emerald-500" />
+                <span>70% (Competition)</span>
+              </div>
+              <span className="font-medium">100% (Reference)</span>
+              <div className="flex items-center gap-1">
+                <Target className="w-3 h-3 text-amber-500" />
+                <span>110% (Premium)</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Starting Price Slider */}
+          <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <Label className="flex items-center gap-2">
+                <Gavel className="w-4 h-4 text-amber-500" />
+                Starting Price Ratio
+              </Label>
+              <div className="flex items-center gap-2">
+                <Badge variant="outline" className="font-mono text-amber-600">
+                  {(startingPriceRatio * 100).toFixed(0)}%
+                </Badge>
+                <span className="text-xs text-muted-foreground">of Reserve Price</span>
+              </div>
+            </div>
+            <Slider
+              value={[startingPriceRatio * 100]}
+              onValueChange={(value) => onStartingPriceRatioChange(value[0] / 100)}
+              min={50}
+              max={95}
+              step={1}
+              className="w-full"
+            />
+            <div className="flex justify-between text-xs text-muted-foreground">
+              <div className="flex items-center gap-1">
+                <TrendingDown className="w-3 h-3 text-emerald-500" />
+                <span>50% (High Volume)</span>
+              </div>
+              <span className="font-medium">75% (Balanced)</span>
+              <div className="flex items-center gap-1">
+                <TrendingUp className="w-3 h-3 text-amber-500" />
+                <span>95% (Cautious)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Price Flow Analysis */}
+        <div className="p-4 rounded-xl bg-muted/30 border">
+          <p className="text-xs font-medium text-muted-foreground mb-3">Price Flow Analysis</p>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <div className="flex-1 text-center">
+              <p className="font-mono font-medium text-blue-500">€{mlValuation.toLocaleString()}</p>
+              <p className="text-[10px] text-muted-foreground">ML Valuation</p>
+            </div>
+            <div className="text-muted-foreground">×</div>
+            <div className="flex-1 text-center">
+              <p className="font-mono font-medium text-primary">{(reservePriceRatio * 100).toFixed(0)}%</p>
+              <p className="text-[10px] text-muted-foreground">Reserve Ratio</p>
+            </div>
+            <div className="text-muted-foreground">=</div>
+            <div className="flex-1 text-center">
+              <p className="font-mono font-medium text-primary">€{effectiveReserve.toLocaleString()}</p>
+              <p className="text-[10px] text-muted-foreground">Reserve</p>
+            </div>
+            <div className="text-muted-foreground">×</div>
+            <div className="flex-1 text-center">
+              <p className="font-mono font-medium text-amber-500">{(startingPriceRatio * 100).toFixed(0)}%</p>
+              <p className="text-[10px] text-muted-foreground">Start Ratio</p>
+            </div>
+            <div className="text-muted-foreground">=</div>
+            <div className="flex-1 text-center">
+              <p className="font-mono font-medium text-amber-500">€{effectiveStarting.toLocaleString()}</p>
+              <p className="text-[10px] text-muted-foreground">Starting</p>
+            </div>
           </div>
         </div>
 
