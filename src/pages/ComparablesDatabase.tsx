@@ -115,7 +115,7 @@ export default function ComparablesDatabase() {
     if (tabParam) setActiveTab(tabParam);
   }, [tabParam]);
   
-  const [selectedSite, setSelectedSite] = useState<string>('');
+  const [selectedSites, setSelectedSites] = useState<Set<string>>(new Set());
   const [customUrl, setCustomUrl] = useState('');
   const [maxPages, setMaxPages] = useState(10);
   const [searchTerm, setSearchTerm] = useState('');
@@ -508,19 +508,45 @@ export default function ComparablesDatabase() {
   ).length || 0;
 
   const handleStartScrape = () => {
-    if (!selectedSite && !customUrl) {
+    if (selectedSites.size === 0 && !customUrl) {
       toast({
         title: 'Select a site',
-        description: 'Please select a site or enter a custom URL to scrape.',
+        description: 'Please select at least one site or enter a custom URL to scrape.',
         variant: 'destructive',
       });
       return;
     }
-    startScrapeMutation.mutate({
-      siteId: selectedSite || undefined,
-      customUrl: customUrl || undefined,
-      maxPages,
+    if (customUrl) {
+      startScrapeMutation.mutate({ customUrl, maxPages });
+    } else {
+      // Scrape each selected site sequentially
+      const sites = Array.from(selectedSites);
+      const scrapeNext = (index: number) => {
+        if (index >= sites.length) return;
+        startScrapeMutation.mutate(
+          { siteId: sites[index], maxPages },
+          { onSettled: () => scrapeNext(index + 1) }
+        );
+      };
+      scrapeNext(0);
+    }
+  };
+
+  const toggleSite = (siteId: string) => {
+    setSelectedSites(prev => {
+      const next = new Set(prev);
+      if (next.has(siteId)) next.delete(siteId);
+      else next.add(siteId);
+      return next;
     });
+  };
+
+  const toggleAllSites = () => {
+    if (selectedSites.size === EU_BUS_SITES.length) {
+      setSelectedSites(new Set());
+    } else {
+      setSelectedSites(new Set(EU_BUS_SITES.map(s => s.id)));
+    }
   };
 
   const formatPrice = (price: number | null, currency: string | null) => {
@@ -1034,96 +1060,105 @@ export default function ComparablesDatabase() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {/* Site checkbox list */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-sm font-medium">Select Sites</label>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">
+                        {selectedSites.size} of {EU_BUS_SITES.length} selected
+                      </span>
+                      <Button variant="ghost" size="sm" onClick={toggleAllSites} className="h-7 text-xs">
+                        {selectedSites.size === EU_BUS_SITES.length ? 'Deselect All' : 'Select All'}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 rounded-lg border p-3 max-h-[280px] overflow-y-auto">
+                    {EU_BUS_SITES.map(site => {
+                      const domain = new URL(site.url).hostname;
+                      const checked = selectedSites.has(site.id);
+                      return (
+                        <label
+                          key={site.id}
+                          className={`flex items-center gap-2.5 rounded-md px-3 py-2 cursor-pointer transition-colors hover:bg-muted/60 ${checked ? 'bg-muted' : ''}`}
+                        >
+                          <Checkbox
+                            checked={checked}
+                            onCheckedChange={() => toggleSite(site.id)}
+                          />
+                          <img
+                            src={`https://www.google.com/s2/favicons?domain=${domain}&sz=16`}
+                            alt=""
+                            className="h-4 w-4 shrink-0"
+                            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                          />
+                          <span className="text-sm truncate">{site.name}</span>
+                          <Badge variant="outline" className="text-[10px] ml-auto shrink-0">{site.region}</Badge>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom URL fallback */}
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Or Custom URL</label>
+                  <Input
+                    placeholder="https://example.com/buses"
+                    value={customUrl}
+                    onChange={(e) => setCustomUrl(e.target.value)}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-end gap-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Select Site</label>
-                    <Select value={selectedSite} onValueChange={setSelectedSite}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Choose a pre-configured site" />
+                    <label className="text-sm font-medium">Max Pages per Site</label>
+                    <Select value={maxPages.toString()} onValueChange={(v) => setMaxPages(parseInt(v))}>
+                      <SelectTrigger className="w-[200px]">
+                        <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {EU_BUS_SITES.map(site => {
-                          const domain = new URL(site.url).hostname;
-                          return (
-                            <SelectItem key={site.id} value={site.id}>
-                              <span className="flex items-center gap-2">
-                                <img 
-                                  src={`https://www.google.com/s2/favicons?domain=${domain}&sz=16`} 
-                                  alt="" 
-                                  className="h-4 w-4 shrink-0" 
-                                  onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                                />
-                                {site.name} ({site.region})
-                              </span>
-                            </SelectItem>
-                          );
-                        })}
+                        <SelectItem value="5">5 pages</SelectItem>
+                        <SelectItem value="10">10 pages</SelectItem>
+                        <SelectItem value="25">25 pages</SelectItem>
+                        <SelectItem value="50">50 pages</SelectItem>
+                        <SelectItem value="100">100 pages (max)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium">Or Custom URL</label>
-                    <Input
-                      placeholder="https://example.com/buses"
-                      value={customUrl}
-                      onChange={(e) => setCustomUrl(e.target.value)}
-                    />
-                  </div>
-                </div>
 
-                <div className="space-y-2">
-                  <label className="text-sm font-medium">Max Pages to Scrape</label>
-                  <Select value={maxPages.toString()} onValueChange={(v) => setMaxPages(parseInt(v))}>
-                    <SelectTrigger className="w-[200px]">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="5">5 pages</SelectItem>
-                      <SelectItem value="10">10 pages</SelectItem>
-                      <SelectItem value="25">25 pages</SelectItem>
-                      <SelectItem value="50">50 pages</SelectItem>
-                      <SelectItem value="100">100 pages (max)</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* AI Options */}
-                <div className="flex flex-col gap-3 p-4 rounded-lg border bg-muted/30">
-                  <div className="flex items-center space-x-2">
+                  {/* AI Options */}
+                  <div className="flex items-center space-x-2 pb-1">
                     <Checkbox
                       id="ai-deep-scan"
                       checked={aiDeepScan}
                       onCheckedChange={(checked) => setAiDeepScan(checked === true)}
                     />
-                    <div className="grid gap-0.5 leading-none">
-                      <label htmlFor="ai-deep-scan" className="flex items-center gap-1.5 text-sm font-medium cursor-pointer">
-                        <Sparkles className="h-3.5 w-3.5 text-primary" />
-                        Smart Extraction (AI-Powered)
-                      </label>
-                      <p className="text-xs text-muted-foreground">
-                        Uses AI to deeply scan each listing for missing attributes. Recommended for new or unfamiliar sites.
-                      </p>
-                    </div>
+                    <label htmlFor="ai-deep-scan" className="flex items-center gap-1.5 text-sm font-medium cursor-pointer">
+                      <Sparkles className="h-3.5 w-3.5 text-primary" />
+                      Smart Extraction
+                    </label>
                   </div>
                 </div>
 
-                <Button 
-                  onClick={handleStartScrape}
-                  disabled={startScrapeMutation.isPending || (!selectedSite && !customUrl)}
-                  className="w-full md:w-auto"
-                >
-                  {startScrapeMutation.isPending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Scraping...
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-2" />
-                      Start Scraping
-                    </>
-                  )}
-                </Button>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={handleStartScrape}
+                    disabled={startScrapeMutation.isPending || (selectedSites.size === 0 && !customUrl)}
+                  >
+                    {startScrapeMutation.isPending ? (
+                      <>
+                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        Scraping...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                        Scrape Selected ({selectedSites.size || (customUrl ? 1 : 0)})
+                      </>
+                    )}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
 
