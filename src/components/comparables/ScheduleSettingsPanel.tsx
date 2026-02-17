@@ -52,25 +52,25 @@ export function ScheduleSettingsPanel({ isAdmin }: ScheduleSettingsPanelProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [scrapingSites, setScrapingSites] = useState<Set<string>>(new Set());
 
-  // Fetch Firecrawl usage stats
+  // Fetch usage stats from scrape_jobs (real data source)
   const { data: usageStats } = useQuery({
-    queryKey: ['firecrawl-usage'],
+    queryKey: ['scrape-usage-stats'],
     queryFn: async () => {
       const { data, error } = await supabase
-        .from('firecrawl_usage')
-        .select('pages_scraped, created_at')
-        .order('created_at', { ascending: false });
+        .from('scrape_jobs')
+        .select('pages_scraped, items_saved, created_at, status');
       
       if (error) throw error;
       
       const totalPages = data?.reduce((sum, row) => sum + (row.pages_scraped || 0), 0) || 0;
+      const totalItemsSaved = data?.reduce((sum, row) => sum + (row.items_saved || 0), 0) || 0;
       const thisMonth = data?.filter(row => {
         const date = new Date(row.created_at);
         const now = new Date();
         return date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
       }).reduce((sum, row) => sum + (row.pages_scraped || 0), 0) || 0;
       
-      return { totalPages, thisMonth, jobCount: data?.length || 0 };
+      return { totalPages, totalItemsSaved, thisMonth, jobCount: data?.length || 0 };
     },
   });
 
@@ -274,14 +274,18 @@ export function ScheduleSettingsPanel({ isAdmin }: ScheduleSettingsPanelProps) {
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
-              <div className="grid grid-cols-3 gap-4">
+              <div className="grid grid-cols-4 gap-4">
                 <div>
                   <p className="text-2xl font-bold">{usageStats?.totalPages?.toLocaleString() || 0}</p>
-                  <p className="text-xs text-muted-foreground">Total Pages Scraped</p>
+                  <p className="text-xs text-muted-foreground">Pages Scraped</p>
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{usageStats?.totalItemsSaved?.toLocaleString() || 0}</p>
+                  <p className="text-xs text-muted-foreground">Items Saved</p>
                 </div>
                 <div>
                   <p className="text-2xl font-bold">{usageStats?.thisMonth?.toLocaleString() || 0}</p>
-                  <p className="text-xs text-muted-foreground">This Month</p>
+                  <p className="text-xs text-muted-foreground">Pages This Month</p>
                 </div>
                 <div>
                   <p className="text-2xl font-bold">{usageStats?.jobCount || 0}</p>

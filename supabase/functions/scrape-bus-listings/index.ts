@@ -758,6 +758,13 @@ Deno.serve(async (req) => {
         error_message: null,
         completed_at: new Date().toISOString(),
       }).eq('id', jobId);
+
+      // Log to firecrawl_usage for historical tracking
+      await supabase.from('firecrawl_usage').insert({
+        pages_scraped: pagesScraped,
+        job_id: jobId,
+        source_site: siteName,
+      });
     }
 
     console.log(`Successfully saved ${itemsSaved} listings`);
