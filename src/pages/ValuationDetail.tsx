@@ -30,7 +30,7 @@ export default function ValuationDetail() {
           buses (id, make, model, year, mileage, condition_rating, service_history_type, euro_norm, scrap_flg, height, kw, brand)
         `)
         .eq("id", id)
-        .single();
+        .maybeSingle();
       if (error) throw error;
       return data;
     },

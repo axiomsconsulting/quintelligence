@@ -249,6 +249,14 @@ export default function ListMyBus() {
   const [isFleetMode, setIsFleetMode] = useState(false);
   const [selectedFleetBusIds, setSelectedFleetBusIds] = useState<string[]>([]);
   const [sellerUrgency, setSellerUrgency] = useState(5);
+  const [showOverrides, setShowOverrides] = useState(false);
+  const [valuationOverrides, setValuationOverrides] = useState<{
+    reservePrice?: number;
+    startingPrice?: number;
+    buyNowPrice?: number;
+    confidence?: number;
+    reasoning?: string;
+  }>({});
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -384,12 +392,23 @@ export default function ListMyBus() {
     }
     setIsSavingToHistory(true);
     try {
+      const priceToSave = valuationOverrides.reservePrice ?? valuation.recommendedReservePrice;
+      const confidenceToSave = (valuationOverrides.confidence ?? (valuation.confidenceScore * 100)) / 100;
+      const reasoningToSave = valuationOverrides.reasoning || valuation.reasoning;
+      
       const { data, error } = await supabase.from("valuation_logs").insert({
         input_data: JSON.parse(JSON.stringify({ busData: values })),
-        output_data: JSON.parse(JSON.stringify(valuation)),
-        recommended_price: valuation.recommendedReservePrice,
-        confidence_score: valuation.confidenceScore,
-        reasoning: valuation.reasoning,
+        output_data: JSON.parse(JSON.stringify({
+          ...valuation,
+          recommendedReservePrice: priceToSave,
+          recommendedStartingPrice: valuationOverrides.startingPrice ?? valuation.recommendedStartingPrice,
+          recommendedBuyItNowPrice: valuationOverrides.buyNowPrice ?? valuation.recommendedBuyItNowPrice,
+          confidenceScore: confidenceToSave,
+          reasoning: reasoningToSave,
+        })),
+        recommended_price: priceToSave,
+        confidence_score: confidenceToSave,
+        reasoning: reasoningToSave,
         user_id: user.id,
         image_url: listingImageUrl,
       } as any).select().single();
@@ -403,7 +422,7 @@ export default function ListMyBus() {
     } finally {
       setIsSavingToHistory(false);
     }
-  }, [user, valuation, queryClient, listingImageUrl]);
+  }, [user, valuation, queryClient, listingImageUrl, valuationOverrides]);
 
   const onSubmit = async (values: FormValues) => {
     if (!user) {
@@ -436,21 +455,39 @@ export default function ListMyBus() {
         .select()
         .single();
       if (busError) throw busError;
+      let valuationLogId: string | null = null;
       if (valuation) {
-        await supabase.from("valuation_logs").insert({
+        // Use overridden values if available
+        const priceToSave = valuationOverrides.reservePrice ?? valuation.recommendedReservePrice;
+        const confidenceToSave = (valuationOverrides.confidence ?? (valuation.confidenceScore * 100)) / 100;
+        const reasoningToSave = valuationOverrides.reasoning || valuation.reasoning;
+        
+        const overriddenValuation = {
+          ...JSON.parse(JSON.stringify(valuation)),
+          recommendedReservePrice: priceToSave,
+          recommendedStartingPrice: valuationOverrides.startingPrice ?? valuation.recommendedStartingPrice,
+          recommendedBuyItNowPrice: valuationOverrides.buyNowPrice ?? valuation.recommendedBuyItNowPrice,
+          confidenceScore: confidenceToSave,
+          reasoning: reasoningToSave,
+        };
+        
+        const { data: valLog, error: valError } = await supabase.from("valuation_logs").insert({
           bus_id: bus.id,
           input_data: JSON.parse(JSON.stringify({ busData: values })),
-          output_data: JSON.parse(JSON.stringify(valuation)),
-          recommended_price: valuation.recommendedReservePrice,
-          confidence_score: valuation.confidenceScore,
-          reasoning: valuation.reasoning,
+          output_data: overriddenValuation,
+          recommended_price: priceToSave,
+          confidence_score: confidenceToSave,
+          reasoning: reasoningToSave,
           user_id: user.id,
           image_url: listingImageUrl,
-        } as any);
+        } as any).select().single();
+        if (!valError && valLog) {
+          valuationLogId = valLog.id;
+        }
       }
       queryClient.invalidateQueries({ queryKey: ["valuation-history", user.id] });
       toast.success("Bus added to inventory with valuation!");
-      navigate(`/valuation/${bus.id}`);
+      navigate(`/valuation/${valuationLogId || bus.id}`);
     } catch (error) {
       console.error("Error listing bus:", error);
       toast.error("Failed to list bus");
@@ -1303,6 +1340,103 @@ export default function ListMyBus() {
                   brand: watchedValues.brand,
                 }}
               />
+
+              {/* Expert Override Panel */}
+              <Card className="border-amber-500/30 bg-amber-500/5">
+                <CardHeader className="pb-3 cursor-pointer" onClick={() => setShowOverrides(!showOverrides)}>
+                  <div className="flex items-center justify-between">
+                    <CardTitle className="text-base flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-amber-500" />
+                      Expert Overrides
+                      <Badge variant="outline" className="text-xs">Supervised Learning</Badge>
+                    </CardTitle>
+                    <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${showOverrides ? 'rotate-180' : ''}`} />
+                  </div>
+                  <CardDescription>Override model outputs before saving — your corrections improve future valuations</CardDescription>
+                </CardHeader>
+                {showOverrides && (
+                  <CardContent className="space-y-4">
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-sm">Reserve Price (€)</Label>
+                        <Input
+                          type="number"
+                          placeholder={valuation.recommendedReservePrice.toLocaleString()}
+                          value={valuationOverrides.reservePrice ?? ''}
+                          onChange={(e) => setValuationOverrides(prev => ({
+                            ...prev,
+                            reservePrice: e.target.value ? Number(e.target.value) : undefined
+                          }))}
+                        />
+                        <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedReservePrice.toLocaleString()}</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm">Starting Price (€)</Label>
+                        <Input
+                          type="number"
+                          placeholder={valuation.recommendedStartingPrice.toLocaleString()}
+                          value={valuationOverrides.startingPrice ?? ''}
+                          onChange={(e) => setValuationOverrides(prev => ({
+                            ...prev,
+                            startingPrice: e.target.value ? Number(e.target.value) : undefined
+                          }))}
+                        />
+                        <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedStartingPrice.toLocaleString()}</p>
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm">Buy Now Price (€)</Label>
+                        <Input
+                          type="number"
+                          placeholder={valuation.recommendedBuyItNowPrice.toLocaleString()}
+                          value={valuationOverrides.buyNowPrice ?? ''}
+                          onChange={(e) => setValuationOverrides(prev => ({
+                            ...prev,
+                            buyNowPrice: e.target.value ? Number(e.target.value) : undefined
+                          }))}
+                        />
+                        <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedBuyItNowPrice.toLocaleString()}</p>
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label className="text-sm">Confidence (%)</Label>
+                        <Input
+                          type="number"
+                          min={0}
+                          max={100}
+                          placeholder={`${(valuation.confidenceScore * 100).toFixed(0)}`}
+                          value={valuationOverrides.confidence ?? ''}
+                          onChange={(e) => setValuationOverrides(prev => ({
+                            ...prev,
+                            confidence: e.target.value ? Number(e.target.value) : undefined
+                          }))}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label className="text-sm">Reasoning / Notes</Label>
+                        <Input
+                          placeholder="Override reasoning..."
+                          value={valuationOverrides.reasoning ?? ''}
+                          onChange={(e) => setValuationOverrides(prev => ({
+                            ...prev,
+                            reasoning: e.target.value || undefined
+                          }))}
+                        />
+                      </div>
+                    </div>
+                    {Object.values(valuationOverrides).some(v => v !== undefined) && (
+                      <div className="flex items-center justify-between p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
+                        <p className="text-sm text-amber-700 dark:text-amber-300">
+                          Overrides active — these values will be saved instead of model outputs
+                        </p>
+                        <Button variant="ghost" size="sm" onClick={() => setValuationOverrides({})}>
+                          Reset All
+                        </Button>
+                      </div>
+                    )}
+                  </CardContent>
+                )}
+              </Card>
 
               {/* Action buttons below */}
               <div className="flex justify-center">
