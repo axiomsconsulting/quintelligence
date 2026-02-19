@@ -399,22 +399,6 @@ export default function Settings() {
               </div>
             </div>
 
-            {/* Security */}
-            <div className="stat-card">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <Shield className="w-5 h-5 text-primary" />
-                </div>
-                <h2 className="text-lg font-semibold">Security</h2>
-              </div>
-
-              <div className="p-4 rounded-lg bg-muted/50">
-                <p className="text-sm text-muted-foreground">
-                  Security settings and user authentication will be available in the next update.
-                  Contact support if you need to configure team access.
-                </p>
-              </div>
-            </div>
           </div>
         </TabsContent>
 
