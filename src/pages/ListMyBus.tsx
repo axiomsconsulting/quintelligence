@@ -990,11 +990,12 @@ export default function ListMyBus() {
                 extractionSources={extractionSources as Record<string, string>}
               />
 
-              {/* Listing Photo (compact) */}
+              {/* Listing Photo (compact icon) */}
               <ValuationImageUpload
                 imageUrl={listingImageUrl}
                 onImageChange={setListingImageUrl}
                 bucket="valuation-images"
+                compact
               />
 
               {/* Value Now + Actions */}
@@ -1462,6 +1463,8 @@ export default function ListMyBus() {
                           imageUrl={listingImageUrl}
                           onImageChange={setListingImageUrl}
                           bucket="valuation-images"
+                          compact
+                          showPreview
                         />
                       </div>
 
