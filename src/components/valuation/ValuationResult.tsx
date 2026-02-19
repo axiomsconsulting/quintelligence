@@ -557,12 +557,7 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
 
         {/* Confidence Meter */}
         <div className="flex items-center gap-4 bg-card rounded-xl border border-border px-5 py-4">
-          <div className="relative">
-            <Gauge className="w-10 h-10 text-primary" />
-            <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-xs font-bold">{(effectiveConfidenceScore * 100).toFixed(0)}</span>
-            </div>
-          </div>
+          <Gauge className="w-10 h-10 text-primary" />
           <div>
             <p className="text-xs text-muted-foreground">Confidence</p>
             <p className="text-lg font-semibold">{(effectiveConfidenceScore * 100).toFixed(0)}%</p>
@@ -615,39 +610,47 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
       </div>
 
 
-      {/* Market Position & Reserve Strategy Row */}
-      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-        {/* Market Position Chart - Shows where valuation fits in distribution */}
-        <MarketPositionChart 
-          currentPrice={adjustedReservePrice}
+      {/* Market Position - Full Width */}
+      <MarketPositionChart 
+        currentPrice={adjustedReservePrice}
+        make={busData?.make}
+        model={busData?.model}
+        year={busData?.year}
+      />
+
+      {/* Reserve Strategy & Academic Pricing Side by Side */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+        <ReserveStrategyMatrix
+          recommendedReservePrice={result.recommendedReservePrice}
+          strategyValue={strategyValue}
+          onStrategyChange={(value) => {
+            setStrategyValue(value);
+            // Sync strategy slider to reserve price ratio
+            const multiplier = getStrategyMultiplier(value[0]);
+            // Map multiplier (0.85-1.15) to ratio (0.70-1.10)
+            const ratio = Math.max(0.70, Math.min(1.10, multiplier));
+            setReservePriceRatio(ratio);
+          }}
+          comparablesCount={realComparables.length}
           make={busData?.make}
-          model={busData?.model}
           year={busData?.year}
         />
         
-        {/* Integrated Reserve Strategy & Trade-off Matrix - spans 2 columns on xl */}
-        <div className="xl:col-span-2">
-          <ReserveStrategyMatrix
-            recommendedReservePrice={result.recommendedReservePrice}
-            strategyValue={strategyValue}
-            onStrategyChange={setStrategyValue}
-            comparablesCount={realComparables.length}
-            make={busData?.make}
-            year={busData?.year}
-          />
-        </div>
+        <AcademicReservePricingPanel
+          mlValuation={result.recommendedReservePrice}
+          reservePriceRatio={reservePriceRatio}
+          onReservePriceRatioChange={(ratio) => {
+            setReservePriceRatio(ratio);
+            // Sync reserve ratio to strategy slider
+            // Map ratio (0.70-1.10) to slider (0-100)
+            const sliderValue = Math.round(((ratio - 0.70) / 0.40) * 100);
+            setStrategyValue([Math.max(0, Math.min(100, sliderValue))]);
+          }}
+          startingPriceRatio={startingPriceRatio}
+          onStartingPriceRatioChange={setStartingPriceRatio}
+          sellerAskPrice={result.reasonablenessScore?.sellerAsk}
+        />
       </div>
-
-
-      {/* Consolidated Reserve Pricing & Adjustment Panel */}
-      <AcademicReservePricingPanel
-        mlValuation={result.recommendedReservePrice}
-        reservePriceRatio={reservePriceRatio}
-        onReservePriceRatioChange={setReservePriceRatio}
-        startingPriceRatio={startingPriceRatio}
-        onStartingPriceRatioChange={setStartingPriceRatio}
-        sellerAskPrice={result.reasonablenessScore?.sellerAsk}
-      />
 
 
       {/* Feature Influence Analysis & Predictor Bubble Chart */}
@@ -732,6 +735,7 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Year</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Mileage</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Price</th>
+                    <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">vs Reserve</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Match</th>
                     <th className="text-left py-3 px-4 text-sm font-medium text-muted-foreground">Source</th>
                   </tr>
@@ -793,6 +797,19 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
                           </span>
                         </td>
                         <td className="py-4 px-4">
+                          {(() => {
+                            const diff = comp.soldPrice - adjustedReservePrice;
+                            const pct = ((diff / adjustedReservePrice) * 100).toFixed(0);
+                            return (
+                              <span className={`font-mono text-sm font-medium ${
+                                diff >= 0 ? 'text-emerald-600' : 'text-red-500'
+                              }`}>
+                                {diff >= 0 ? '+' : ''}{pct}%
+                              </span>
+                            );
+                          })()}
+                        </td>
+                        <td className="py-4 px-4">
                           <div className="flex flex-col gap-1">
                             <Badge variant="secondary" className={`text-xs ${matchBadge.className}`}>
                               {matchBadge.label} ({similarityScore}%)
@@ -835,11 +852,18 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
             
             <div className="mt-4 pt-4 border-t border-border">
               <div className="flex flex-wrap items-center gap-4 text-xs text-muted-foreground">
-                <span>
-                  Average comp price: <span className="font-mono font-medium text-foreground">
-                    €{Math.round(displayComparables.reduce((sum, c) => sum + c.soldPrice, 0) / displayComparables.length).toLocaleString()}
-                  </span>
-                </span>
+                {(() => {
+                  const avgPrice = Math.round(displayComparables.reduce((sum, c) => sum + c.soldPrice, 0) / displayComparables.length);
+                  const avgDiff = ((avgPrice - adjustedReservePrice) / adjustedReservePrice * 100).toFixed(0);
+                  return (
+                    <span>
+                      Avg comp price: <span className="font-mono font-medium text-foreground">€{avgPrice.toLocaleString()}</span>
+                      <span className={`ml-1 font-mono ${Number(avgDiff) >= 0 ? 'text-emerald-600' : 'text-red-500'}`}>
+                        ({Number(avgDiff) >= 0 ? '+' : ''}{avgDiff}% vs reserve)
+                      </span>
+                    </span>
+                  );
+                })()}
                 <span>• {displayComparables.length} comparable sales found</span>
                 {displayComparables.filter(c => (c.similarityScore || 0) >= 60).length > 0 && (
                   <span className="text-emerald-600">
