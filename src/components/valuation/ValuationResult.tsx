@@ -228,6 +228,27 @@ export function ValuationResultView({ result, onReset, busData, imageUrl }: Valu
         {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
       </div>
 
+      {/* Scrap Stamp Banner */}
+      {result.assetCategory === 'scrap' && (
+        <div className="relative rounded-2xl border-2 border-destructive/40 bg-destructive/5 p-5 overflow-hidden">
+          <div className="flex items-center gap-4">
+            <div className="flex-shrink-0 h-16 w-16 rounded-full border-4 border-destructive/60 flex items-center justify-center rotate-[-12deg]">
+              <span className="text-destructive font-black text-xs uppercase tracking-wider leading-tight text-center">SCRAP</span>
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-destructive">Scrap Vehicle</h3>
+              <p className="text-sm text-muted-foreground">
+                This vehicle is flagged for scrap sale. Valuation reflects flat-rate scrap pricing (€800–€1,500) rather than market value.
+              </p>
+            </div>
+          </div>
+          {/* Watermark stamp */}
+          <div className="absolute top-1/2 right-8 -translate-y-1/2 rotate-[-18deg] opacity-[0.07] pointer-events-none select-none">
+            <span className="text-destructive font-black text-[80px] uppercase tracking-[0.2em]">SCRAP</span>
+          </div>
+        </div>
+      )}
+
       {/* Header Stats Row - Four Price Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Original MSRP / Baseline Card */}

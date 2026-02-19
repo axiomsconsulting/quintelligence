@@ -432,9 +432,16 @@ export default function ValuationDetail() {
         </div>
         <div className="flex items-start justify-between gap-6">
           <div className="flex-1 min-w-0">
-            <h1 className="page-title">
-              {valuation.buses?.year} {valuation.buses?.make} {valuation.buses?.model}
-            </h1>
+            <div className="flex items-center gap-3">
+              <h1 className="page-title">
+                {valuation.buses?.year} {valuation.buses?.make} {valuation.buses?.model}
+              </h1>
+              {result.assetCategory === 'scrap' && (
+                <span className="inline-flex items-center px-3 py-1 rounded-md border-2 border-destructive/60 bg-destructive/10 text-destructive font-black text-xs uppercase tracking-wider rotate-[-3deg]">
+                  SCRAP
+                </span>
+              )}
+            </div>
             <p className="page-description">
               Full valuation report generated on {new Date(valuation.created_at).toLocaleDateString('en-GB', { 
                 day: 'numeric', 
