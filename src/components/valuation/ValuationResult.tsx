@@ -228,17 +228,6 @@ export function ValuationResultView({ result, onReset, busData, imageUrl }: Valu
         {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
       </div>
 
-      {/* Bus Hero Image — shown once as contained rectangle */}
-      {imageUrl && (
-        <div className="rounded-2xl border border-border overflow-hidden bg-muted/30 max-w-sm">
-          <img
-            src={imageUrl}
-            alt={busData ? `${busData.year} ${busData.make} ${busData.model}` : 'Vehicle'}
-            className="w-full h-auto object-contain"
-            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-          />
-        </div>
-      )}
       {/* Header Stats Row - Four Price Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         {/* Original MSRP / Baseline Card */}
