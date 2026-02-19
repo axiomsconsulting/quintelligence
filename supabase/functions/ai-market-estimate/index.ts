@@ -61,10 +61,10 @@ Respond with ONLY a JSON object with these exact fields:
   "marketContext": "<brief market trend note>"
 }`;
 
-    const models = ['google/gemini-2.5-flash', 'google/gemini-2.5-flash-lite', 'openai/gpt-5-nano'];
+    const models = ['google/gemini-3-flash-preview', 'google/gemini-2.5-flash', 'openai/gpt-5-mini'];
     let response: Response | null = null;
 
-    for (const model of models) {
+    for (const aiModel of models) {
       try {
         response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
           method: 'POST',
@@ -73,7 +73,7 @@ Respond with ONLY a JSON object with these exact fields:
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            model,
+            model: aiModel,
             messages: [
               { role: 'system', content: 'You are a valuation expert. Respond only with valid JSON. No markdown formatting.' },
               { role: 'user', content: prompt },
@@ -82,21 +82,50 @@ Respond with ONLY a JSON object with these exact fields:
           }),
         });
         if (response.ok) {
-          console.log(`AI model ${model} succeeded`);
+          console.log(`AI model ${aiModel} succeeded`);
           break;
         }
-        console.error(`AI model ${model} failed: ${response.status}`);
+        const errBody = await response.text();
+        console.error(`AI model ${aiModel} failed: ${response.status} - ${errBody}`);
         response = null;
       } catch (err) {
-        console.error(`AI model ${model} error:`, err);
+        console.error(`AI model ${aiModel} error:`, err);
         response = null;
       }
     }
 
+    // Local fallback when all AI models are unavailable
     if (!response || !response.ok) {
+      console.log('All AI models unavailable, using local MSRP depreciation fallback');
+      const basePrices: Record<string, number> = {
+        'citaro': 280000, 'lion\'s city': 290000, 'tourismo': 320000,
+        'setra': 350000, 'irizar': 340000, 'neoplan': 310000,
+        'crossway': 260000, 'intouro': 270000, 'conecto': 250000,
+      };
+      const modelLower = model.toLowerCase();
+      let msrp = 280000;
+      for (const [key, val] of Object.entries(basePrices)) {
+        if (modelLower.includes(key)) { msrp = val; break; }
+      }
+      const depreciationRate = 0.08;
+      const mileageFactor = mileage ? Math.max(0.3, 1.0 - 0.35 * Math.pow(mileage / 500000, 0.6)) : 0.7;
+      const condFactor = conditionRating ? (0.85 + (conditionRating / 10) * 0.30) : 1.0;
+      const ageDepreciation = Math.pow(1 - depreciationRate, age);
+      let estimated = msrp * ageDepreciation * mileageFactor * condFactor;
+      if (scrapFlg) estimated = Math.min(estimated, 1500);
+      estimated = Math.max(estimated, 5000);
+      estimated = Math.round(estimated / 100) * 100;
+
       return new Response(
-        JSON.stringify({ success: false, error: 'All AI models unavailable. Please try again later.' }),
-        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({
+          success: true,
+          estimatedPrice: estimated,
+          confidence: 0.45,
+          reasoning: 'Estimated using local MSRP depreciation model (AI gateway temporarily unavailable).',
+          priceRange: { low: Math.round(estimated * 0.8), high: Math.round(estimated * 1.2) },
+          marketContext: 'Fallback estimate — re-run valuation later for AI-enhanced accuracy.',
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
