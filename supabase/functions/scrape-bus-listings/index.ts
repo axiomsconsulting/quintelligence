@@ -741,6 +741,22 @@ async function aiScrapeWithPagination(
 
   console.log(`[AI Scraper] Page 1: extracted ${firstPageListings.length}, saved ${firstPageSaved} to DB`);
 
+  // Correct detected total pages using actual items-per-page from extraction
+  const actualPerPage = firstPageListings.length || pageAnalysis?.itemsPerPage || 18;
+  if (pageAnalysis && actualPerPage > 0) {
+    const correctedPages = Math.ceil(pageAnalysis.totalListings / actualPerPage);
+    if (correctedPages !== detectedTotalPages) {
+      console.log(`[AI Scraper] Corrected total pages: ${detectedTotalPages} → ${correctedPages} (${actualPerPage} items/page)`);
+      detectedTotalPages = correctedPages;
+      // Update the detection banner with corrected info
+      if (jobId) {
+        await supabase.from('scrape_jobs').update({
+          error_message: `Detected ${pageAnalysis.totalListings} listings across ${correctedPages} pages`,
+        }).eq('id', jobId);
+      }
+    }
+  }
+
   // Update job with first page results
   if (jobId) {
     await supabase.from('scrape_jobs').update({
@@ -880,14 +896,23 @@ Deno.serve(async (req) => {
           { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
+      // Get AI page analysis for total listings count
       const pageAnalysis = await aiAnalyzePage(firstPage.markdown, siteName, targetUrl);
+      // Also extract actual listings to get real items-per-page
+      const actualListings = await aiExtractListings(firstPage.markdown, siteName);
+      const actualPerPage = actualListings.length || pageAnalysis?.itemsPerPage || 18;
+      const totalListings = pageAnalysis?.totalListings || 0;
+      const correctedTotalPages = totalListings > 0 ? Math.ceil(totalListings / actualPerPage) : 0;
+      
+      console.log(`[AI Scraper] Probe corrected: ${actualPerPage} actual items/page → ${correctedTotalPages} total pages (was ${pageAnalysis?.totalPages})`);
+      
       return new Response(
         JSON.stringify({
           success: true,
           probeResult: {
-            totalListings: pageAnalysis?.totalListings || 0,
-            totalPages: pageAnalysis?.totalPages || 0,
-            itemsPerPage: pageAnalysis?.itemsPerPage || 0,
+            totalListings,
+            totalPages: correctedTotalPages,
+            itemsPerPage: actualPerPage,
           },
         }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
