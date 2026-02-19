@@ -38,6 +38,10 @@ const CREDENTIAL_SITES: SiteCredential[] = [
   { site_id: 'troostwijk', site_name: 'Troostwijk', hint: 'Closed lot details & pricing', configured: false },
   { site_id: 'bpi_auctions', site_name: 'BPI Auctions', hint: 'Historical pricing data', configured: false },
   { site_id: 'rbauction', site_name: 'Ritchie Bros', hint: 'Sold prices & buyer data', configured: false },
+  { site_id: 'truckscout24', site_name: 'TruckScout24', hint: 'Premium listing details', configured: false },
+  { site_id: 'autoline', site_name: 'Autoline', hint: 'Extended vehicle specifications', configured: false },
+  { site_id: 'tradus', site_name: 'Tradus', hint: 'Cross-border pricing data', configured: false },
+  { site_id: 'mascus', site_name: 'Mascus', hint: 'Dealer network pricing', configured: false },
 ];
 
 interface CredentialsManagerProps {

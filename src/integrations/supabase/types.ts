@@ -655,6 +655,33 @@ export type Database = {
         }
         Relationships: []
       }
+      scrape_credentials: {
+        Row: {
+          created_at: string
+          email_encrypted: string
+          id: string
+          site_id: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          created_at?: string
+          email_encrypted: string
+          id?: string
+          site_id: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          email_encrypted?: string
+          id?: string
+          site_id?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
       scrape_jobs: {
         Row: {
           completed_at: string | null
