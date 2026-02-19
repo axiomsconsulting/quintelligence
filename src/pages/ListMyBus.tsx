@@ -47,7 +47,8 @@ import {
   BuyerPersona, 
   ValuationResult,
   categorizeAsset,
-  getOriginalSellingPrice
+  getOriginalSellingPrice,
+  runChampionChallenger,
 } from "@/lib/valuation-engine";
 import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
 import { FetchProgressTracker, FetchStage } from "@/components/import/FetchProgressTracker";
@@ -306,16 +307,7 @@ export default function ListMyBus() {
   const calculateValuation = async (values: FormValues) => {
     setIsCalculating(true);
     try {
-      const [baselineResult, comparableResult] = await Promise.all([
-        getOriginalSellingPrice(values.brand, values.model, undefined, values.year),
-        fetchRealComparables({
-          make: values.brand,
-          model: values.model,
-          year: values.year,
-          mileage: values.mileage || 0,
-          euroNorm: values.euroNorm,
-        }),
-      ]);
+      const baselineResult = await getOriginalSellingPrice(values.brand, values.model, undefined, values.year);
       
       const busData: BusData = {
         make: values.brand,
@@ -339,9 +331,6 @@ export default function ListMyBus() {
         _baselinePrice: baselineResult.originalPrice,
         _baselineSource: baselineResult.source,
         _baselineConfidence: baselineResult.confidence,
-        _comparablePrice: comparableResult.weightedAveragePrice,
-        _comparableCount: comparableResult.totalFound,
-        _comparableThreshold: 10,
       };
 
       const sellerPersona: SellerPersona = {
@@ -376,8 +365,9 @@ export default function ListMyBus() {
         }
       }
 
-      const result = calculateReservePrice(busData, sellerPersona, buyerPersona, undefined, auctionHistory);
-      setValuation(result);
+      // Run Champion-Challenger: evaluates MSRP, Comparable, and AI strategies
+      const ccResult = await runChampionChallenger(busData, sellerPersona, buyerPersona, auctionHistory);
+      setValuation(ccResult.winner);
     } catch (error) {
       console.error("Valuation error:", error);
     } finally {
