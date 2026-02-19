@@ -776,7 +776,9 @@ export function calculateReservePrice(
       priceAfterFactor: currentPrice,
     });
   } else {
-    const mileageImpact = Math.max(0.5, 1 - (cleanedMileage / 1000000));
+    // Gentler power curve for buses (commonly run 500k-1M+ km)
+    const mileageFraction = cleanedMileage / 500000;
+    const mileageImpact = Math.max(0.50, 1.0 - 0.35 * Math.pow(mileageFraction, 0.6));
     priceBeforeFactor = currentPrice;
     currentPrice *= mileageImpact;
     const mileageContribution = currentPrice - priceBeforeFactor;
@@ -916,8 +918,10 @@ export function calculateReservePrice(
     }
   }
   
-  // 12. CONDITION RATING (1-10)
-  const conditionMultiplier = 0.5 + ((busData.conditionRating || 7) / 10) * 0.5;
+  // 12. CONDITION RATING (1-10) - centered at 5 (neutral)
+  // 10/10 = 1.15x (+15%), 7/10 = 1.06x (+6%), 5/10 = 1.00x, 3/10 = 0.94x, 1/10 = 0.88x
+  const rating = busData.conditionRating || 7;
+  const conditionMultiplier = 1.0 + (rating - 5) * 0.03;
   priceBeforeFactor = currentPrice;
   currentPrice *= conditionMultiplier;
   const conditionContribution = currentPrice - priceBeforeFactor;
@@ -1044,6 +1048,12 @@ export function calculateReservePrice(
     });
   }
   
+  // Active vehicle minimum price floor
+  const ACTIVE_BUS_MIN_PRICE = 5000;
+  if (assetCategory === 'active' && currentPrice < ACTIVE_BUS_MIN_PRICE) {
+    currentPrice = ACTIVE_BUS_MIN_PRICE;
+  }
+
   // Round to nearest 500
   const reservePrice = Math.round(currentPrice / 500) * 500;
   

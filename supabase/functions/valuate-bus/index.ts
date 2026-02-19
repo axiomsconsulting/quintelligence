@@ -129,18 +129,35 @@ function calculateBusAge(year: number): number {
   return new Date().getFullYear() - year;
 }
 
+// Minimum MSRP floor - no new bus in Europe costs less than this
+const MINIMUM_BUS_MSRP = 80000;
+const ACTIVE_BUS_MIN_PRICE = 5000;
+
+// Make-based fallback MSRPs
+const MAKE_BASELINE_PRICES: Record<string, number> = {
+  'Mercedes-Benz': 320000, 'Setra': 400000, 'MAN': 290000,
+  'Volvo': 320000, 'Scania': 300000, 'Iveco': 250000,
+  'Irisbus': 240000, 'VDL': 300000, 'Neoplan': 380000,
+  'default': 280000,
+};
+
 function calculateBasePrice(bus: BusData): number {
-  // Base price curve based on typical European coach values
   const age = calculateBusAge(bus.year);
   
-  // Start with age-based baseline (newer = higher)
-  let basePrice = 150000 * Math.exp(-0.12 * age);
+  // Use make-based MSRP as starting point (clamped to floor)
+  const makeMSRP = Math.max(
+    MINIMUM_BUS_MSRP,
+    MAKE_BASELINE_PRICES[bus.make] || MAKE_BASELINE_PRICES['default']
+  );
   
-  // Mileage adjustment (-0.00003 per km beyond 200k)
-  if (bus.mileage > 200000) {
-    const excessMileage = bus.mileage - 200000;
-    basePrice *= Math.max(0.4, 1 - (excessMileage * 0.00003));
-  }
+  // Age depreciation: 6.5% per year
+  const ageMultiplier = Math.pow(1 - 0.065, age);
+  let basePrice = makeMSRP * ageMultiplier;
+  
+  // Mileage: gentler power curve for buses
+  const mileageFraction = bus.mileage / 500000;
+  const mileageMultiplier = Math.max(0.50, 1.0 - 0.35 * Math.pow(mileageFraction, 0.6));
+  basePrice *= mileageMultiplier;
   
   // Height premium (luxury coach indicator)
   if (bus.height && bus.height > 3.4) {
@@ -286,7 +303,8 @@ function valuateSingleBus(bus: BusData, seller?: SellerPersona, buyer?: BuyerPer
   });
   
   // Mileage factor
-  const mileageImpact = bus.mileage > 500000 ? -20 : bus.mileage > 300000 ? -10 : bus.mileage < 150000 ? 10 : 0;
+    // Mileage impact already applied in basePrice via power curve; add factor for reporting only
+    const mileageImpact = bus.mileage > 500000 ? -10 : bus.mileage > 300000 ? -5 : bus.mileage < 150000 ? 5 : 0;
   if (mileageImpact !== 0) {
     factors.push({
       code: mileageImpact > 0 ? 'MIL001' : 'MIL002',
@@ -304,7 +322,7 @@ function valuateSingleBus(bus: BusData, seller?: SellerPersona, buyer?: BuyerPer
   
   // Condition rating
   if (bus.conditionRating) {
-    const conditionImpact = (bus.conditionRating - 5) * 3; // ±3% per point from average
+    const conditionImpact = (bus.conditionRating - 5) * 3; // ±3% per point from neutral (5)
     if (conditionImpact !== 0) {
       factors.push({
         code: conditionImpact > 0 ? 'CON001' : 'CON002',
@@ -357,6 +375,11 @@ function valuateSingleBus(bus: BusData, seller?: SellerPersona, buyer?: BuyerPer
     price *= (1 - urgencyDiscount);
   }
   
+  // Active vehicle minimum price floor
+  if (!bus.scrapFlg && !bus.toBeScrapped && price < ACTIVE_BUS_MIN_PRICE) {
+    price = ACTIVE_BUS_MIN_PRICE;
+  }
+
   // Calculate final prices
   const reservePrice = Math.round(price);
   const startingPrice = Math.round(price * 0.75);
