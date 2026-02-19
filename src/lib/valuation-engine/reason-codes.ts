@@ -453,7 +453,7 @@ export function buildExtendedPrediction(
       value: factor.description.split(' ')[0] || null,
       impact: factor.impact,
       priceImpact: factor.weight * 100,
-      confidence: 0.8 + Math.random() * 0.15,
+      confidence: matchingCode ? matchingCode.confidenceContribution + 0.8 : 0.8,
       reasoning: factor.description,
       category: matchingCode?.category || 'UNK',
       mlWeight: matchingCode?.mlWeight || 'medium',
@@ -463,7 +463,7 @@ export function buildExtendedPrediction(
   });
   
   // Calculate expected final price (typically ~95-105% of reserve for active assets)
-  const finalPriceMultiplier = valuationResult.assetCategory === 'scrap' ? 1.0 : (0.95 + Math.random() * 0.15);
+  const finalPriceMultiplier = valuationResult.assetCategory === 'scrap' ? 1.0 : 1.02; // Typical 2% above reserve
   const expectedFinalPrice = Math.round(valuationResult.recommendedReservePrice * finalPriceMultiplier / 100) * 100;
   
   // Generate request ID
@@ -499,21 +499,21 @@ export function buildExtendedPrediction(
              valuationResult.confidenceScore >= 0.6 ? 'medium' : 'low',
       factors: {
         dataCompleteness: busData.vin ? 0.9 : 0.7,
-        marketDataAvailability: 0.85,
+        marketDataAvailability: (valuationResult.comparables?.length || 0) > 3 ? 0.85 : 0.5,
         comparableSalesCount: Math.min(1, (valuationResult.comparables?.length || 0) / 5),
-        modelAccuracy: 0.87,
+        modelAccuracy: valuationResult.confidenceScore || 0.7,
       },
     },
     
     predictors,
     
     transparency: {
-      modelVersion: '2.0.0',
-      trainingDataCount: 15000,
-      lastTrainedAt: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString(),
-      comparableSales: valuationResult.comparables?.map((comp: any) => ({
+      modelVersion: '4.0.0-champion-challenger',
+      trainingDataCount: valuationResult.comparablesUsed || (valuationResult.comparables?.length || 0),
+      lastTrainedAt: new Date().toISOString(),
+      comparableSales: valuationResult.comparables?.map((comp: any, idx: number) => ({
         ...comp,
-        temporalWeight: 0.7 + Math.random() * 0.3,
+        temporalWeight: comp.similarityScore ? comp.similarityScore / 100 : Math.max(0.5, 1 - idx * 0.05),
       })) || [],
       reasonCodes: appliedReasonCodes,
       decisionPath,

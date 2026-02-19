@@ -486,57 +486,10 @@ export function applyTemporalWeighting(
  * This function generates synthetic data for demonstration/fallback only.
  * It should not be used when real database records are available.
  */
-export function findComps(busData: BusData, predictedPrice: number): ComparableSale[] {
-  const sources: ComparableSale['source'][] = ['Historical Auction', 'Truckscout24 Listing', 'Agorastore', 'Mobile.de', 'AutoScout24'];
-  const makes = [busData.make, 'MAN', 'Setra', 'Volvo', 'Scania', 'Iveco', 'VDL'];
-  const models = ['Tourismo', 'Lion\'s Coach', 'S 516 HD', 'Citaro', 'Irizar i6', 'Crossway'];
-  
-  const numComps = 3 + Math.floor(Math.random() * 3);
-  const comps: ComparableSale[] = [];
-  
-  for (let i = 0; i < numComps; i++) {
-    // Bias toward recent sales (more weight on last 90 days)
-    const recentBias = Math.random() * 0.7; // 70% chance of recent sale
-    const daysAgo = recentBias < 0.4 
-      ? Math.floor(Math.random() * 60)  // 40% within 60 days
-      : recentBias < 0.7 
-        ? 60 + Math.floor(Math.random() * 120)  // 30% 60-180 days
-        : 180 + Math.floor(Math.random() * 185); // 30% 180-365 days
-    
-    const saleDate = new Date();
-    saleDate.setDate(saleDate.getDate() - daysAgo);
-    
-    // Apply temporal weight to price variation
-    const temporalWeight = calculateTemporalWeight(saleDate);
-    
-    // More recent sales cluster closer to predicted price
-    const priceVariation = (Math.random() * 0.08 - 0.04) * (1 + (1 - temporalWeight) * 0.5);
-    const soldPrice = Math.round((predictedPrice * (1 + priceVariation)) / 500) * 500;
-    
-    const yearVariation = Math.floor(Math.random() * 5) - 2;
-    const year = Math.max(2010, Math.min(new Date().getFullYear(), busData.year + yearVariation));
-    
-    const mileageVariation = (Math.random() * 0.3 - 0.15);
-    const mileage = Math.round(busData.mileage * (1 + mileageVariation) / 1000) * 1000;
-    
-    const useSameMake = i === 0 || Math.random() > 0.5;
-    const make = useSameMake ? busData.make : makes[Math.floor(Math.random() * makes.length)];
-    const model = useSameMake ? busData.model : models[Math.floor(Math.random() * models.length)];
-    
-    comps.push({
-      vehicle: `${make} ${model}`,
-      year,
-      mileage,
-      soldPrice,
-      date: saleDate.toISOString().split('T')[0],
-      source: sources[Math.floor(Math.random() * sources.length)],
-    });
-  }
-  
-  // Sort by date (most recent first) and weight
-  comps.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  
-  return comps;
+export function findComps(_busData: BusData, _predictedPrice: number): ComparableSale[] {
+  // Deprecated: Returns empty array. Real comparables are fetched via
+  // fetchRealComparables() in comparables.ts and displayed in ValuationResult.
+  return [];
 }
 
 /**
@@ -612,10 +565,11 @@ export function calculateReservePrice(
   // ============= SCRAP ASSET PRICING (SEPARATE REGIME) =============
   // Only applies to scrapFlg = true (actually sold to scrapyard)
   if (assetCategory === 'scrap') {
-    // Use average scrap price with small variance
+    // Deterministic scrap price based on condition rating and age
     const basePrice = 150000; // Reference base for contribution tracking
-    const variance = (Math.random() - 0.5) * (SCRAP_PRICE_MAX - SCRAP_PRICE_MIN);
-    const scrapPrice = SCRAP_PRICE_AVG + variance;
+    const conditionOffset = ((busData.conditionRating || 5) - 5) * 70; // ±€350 range from condition
+    const ageOffset = Math.min(busData.year ? (new Date().getFullYear() - busData.year) : 15, 20) * -15; // newer = slightly higher
+    const scrapPrice = Math.max(SCRAP_PRICE_MIN, Math.min(SCRAP_PRICE_MAX, SCRAP_PRICE_AVG + conditionOffset + ageOffset));
     const reservePrice = Math.round(scrapPrice / 100) * 100;
     const scrapContribution = reservePrice - basePrice; // Large negative value showing price drop
     
