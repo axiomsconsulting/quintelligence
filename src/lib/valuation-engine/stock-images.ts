@@ -35,6 +35,7 @@ export async function batchGenerateStockImages(
     const { data: batch, error: batchError } = await supabase
       .from('valuation_logs')
       .select('id, image_url, buses(make, model, year)')
+      .is('image_url', null)
       .order('created_at', { ascending: false })
       .range(from, from + pageSize - 1);
 
@@ -45,18 +46,11 @@ export async function batchGenerateStockImages(
     from += pageSize;
   }
 
-  const records = allRecords;
-
-  if (!records || records.length === 0) {
-    return { total: 0, generated: 0, skipped: 0, errors: 0 };
-  }
-
-  // Filter to records without images or with stock images that could be regenerated
-  const needsImage = records.filter(r => !r.image_url);
+  const needsImage = allRecords;
   const total = needsImage.length;
 
   if (total === 0) {
-    return { total: records.length, generated: 0, skipped: records.length, errors: 0 };
+    return { total: 0, generated: 0, skipped: 0, errors: 0 };
   }
 
   let generated = 0;
