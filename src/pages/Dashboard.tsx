@@ -5,8 +5,6 @@ import { useNavigate } from "react-router-dom";
 import { 
   Bus, 
   TrendingUp, 
-  Clock, 
-  CheckCircle2,
   Search,
   Filter,
   X,
@@ -19,6 +17,8 @@ import {
   Upload,
   ExternalLink
 } from "lucide-react";
+import { useAuth } from "@/contexts/AuthContext";
+import { FeatureExplorerCard } from "@/components/dashboard/FeatureExplorerCard";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -150,9 +150,21 @@ export default function Dashboard() {
   );
 
   const totalBuses = buses?.length || 0;
-  const pendingBuses = buses?.filter(b => b.status === "pending").length || 0;
   const valuedBuses = buses?.filter(b => b.status === "valued").length || 0;
-  const soldBuses = buses?.filter(b => b.status === "sold").length || 0;
+  const { user } = useAuth();
+
+  const { data: profile } = useQuery({
+    queryKey: ['profile-name', user?.id],
+    queryFn: async () => {
+      const { data } = await supabase
+        .from('profiles')
+        .select('display_name, first_name')
+        .eq('user_id', user!.id)
+        .single();
+      return data;
+    },
+    enabled: !!user?.id,
+  });
 
   const handleDrillDown = (status: StatusFilter) => {
     setStatusFilter(status);
@@ -294,35 +306,23 @@ export default function Dashboard() {
       color: 'bg-primary/10 text-primary',
     },
     {
-      label: "Pending Valuation",
-      value: pendingBuses,
-      icon: Clock,
-      status: 'pending' as StatusFilter,
-      color: 'bg-amber-500/10 text-amber-500',
-    },
-    {
       label: "Valued",
       value: valuedBuses,
       icon: TrendingUp,
       status: 'valued' as StatusFilter,
       color: 'bg-blue-500/10 text-blue-500',
     },
-    {
-      label: "Sold",
-      value: soldBuses,
-      icon: CheckCircle2,
-      status: 'sold' as StatusFilter,
-      color: 'bg-emerald-500/10 text-emerald-500',
-    },
   ];
+
+  const displayName = profile?.display_name || profile?.first_name || user?.email?.split('@')[0] || 'there';
 
   return (
     <div className="animate-fade-in">
       <header className="page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="page-title">Dashboard</h1>
+          <h1 className="page-title">Welcome back, {displayName}!</h1>
           <p className="page-description">
-            Overview of your bus valuation operations
+            Here's an overview of your bus valuation operations
           </p>
         </div>
         <div className="flex items-center gap-3">
@@ -337,8 +337,8 @@ export default function Dashboard() {
         </div>
       </header>
 
-      {/* Stats Grid - Clickable for drill-down */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+      {/* Stats + Feature Explorer Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
         {stats.map((stat, index) => (
           <button 
             key={stat.label} 
@@ -359,6 +359,9 @@ export default function Dashboard() {
             </p>
           </button>
         ))}
+        <div className="animate-slide-up" style={{ animationDelay: '100ms' }}>
+          <FeatureExplorerCard />
+        </div>
       </div>
 
       {/* Asset List Section */}

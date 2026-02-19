@@ -1146,6 +1146,33 @@ export type Database = {
         }
         Relationships: []
       }
+      user_feature_exploration: {
+        Row: {
+          feature_id: string
+          first_visited_at: string
+          id: string
+          last_visited_at: string
+          user_id: string
+          visit_count: number
+        }
+        Insert: {
+          feature_id: string
+          first_visited_at?: string
+          id?: string
+          last_visited_at?: string
+          user_id: string
+          visit_count?: number
+        }
+        Update: {
+          feature_id?: string
+          first_visited_at?: string
+          id?: string
+          last_visited_at?: string
+          user_id?: string
+          visit_count?: number
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string

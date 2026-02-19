@@ -10,7 +10,7 @@ import { useLayout } from "@/contexts/LayoutContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import { GuidedTourOverlay } from "@/components/tour/GuidedTourOverlay";
-
+import { useFeatureExploration } from "@/hooks/useFeatureExploration";
 import { useBranding } from "@/contexts/BrandingContext";
 
 export function MainLayout() {
@@ -20,6 +20,7 @@ export function MainLayout() {
   const isMobile = useIsMobile();
   const location = useLocation();
   const { branding } = useBranding();
+  useFeatureExploration(); // Track feature exploration on every route change
 
   // Close mobile menu on route change
   useEffect(() => {
