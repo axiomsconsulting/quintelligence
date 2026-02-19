@@ -23,7 +23,7 @@ const EU_BUS_SITES = [
     busListingUrl: 'https://fleequid.com/en/auctions/bus?state[]=Expired',
     region: 'EU',
     isAuction: true,
-    useScrapeFallback: true, // Always use scrape mode for proper pagination
+    useScrapeFallback: true,
     pagination: { type: 'query', param: 'page', startAt: 1, increment: 1 } as SitePagination,
   },
   {
@@ -221,7 +221,6 @@ function buildPaginatedUrl(baseUrl: string, pagination: SitePagination, pageInde
 }
 
 // ─── AI-POWERED LISTING EXTRACTION ───────────────────────────
-// Uses Lovable AI to intelligently parse any listing page format
 async function aiExtractListings(markdown: string, sourceSite: string): Promise<BusListing[]> {
   const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
   if (!LOVABLE_API_KEY) {
@@ -229,7 +228,6 @@ async function aiExtractListings(markdown: string, sourceSite: string): Promise<
     return regexParseBusListings(markdown, sourceSite);
   }
 
-  // Truncate markdown to avoid token limits (keep first ~12000 chars which covers ~18-20 listings per page)
   const truncated = markdown.length > 15000 ? markdown.substring(0, 15000) : markdown;
 
   try {
@@ -368,7 +366,6 @@ async function aiAnalyzePage(markdown: string, sourceSite: string, currentUrl: s
   const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
   if (!LOVABLE_API_KEY) return null;
 
-  // Only need first portion for structure analysis
   const truncated = markdown.substring(0, 5000);
 
   try {
@@ -565,17 +562,17 @@ function calculateQualityScore(listing: BusListing): number {
   return score;
 }
 
-async function saveListings(
+// Save a single page's listings immediately to DB — returns count saved
+async function savePageListings(
   supabase: any,
-  allListings: BusListing[],
+  listings: BusListing[],
   siteName: string,
   isAuction: boolean,
   region: string,
   targetUrl: string,
-) {
+): Promise<number> {
   const uniqueListings = new Map<string, BusListing>();
-  for (const listing of allListings) {
-    // Use source_url as primary key if available, otherwise title+year+price
+  for (const listing of listings) {
     const key = listing.source_url || `${listing.title}-${listing.year}-${listing.asking_price}`;
     if (!uniqueListings.has(key)) uniqueListings.set(key, listing);
   }
@@ -608,7 +605,6 @@ async function saveListings(
 
   let insertedCount = 0;
   if (listingsToInsert.length > 0) {
-    // Insert in batches of 50 to avoid payload limits
     for (let i = 0; i < listingsToInsert.length; i += 50) {
       const batch = listingsToInsert.slice(i, i + 50);
       const { data: inserted, error: insertError } = await supabase
@@ -623,7 +619,7 @@ async function saveListings(
     }
   }
 
-  return { itemsFound: allListings.length, itemsSaved: insertedCount };
+  return insertedCount;
 }
 
 // Check if job has been cancelled
@@ -636,41 +632,61 @@ async function isJobCancelled(supabase: any, jobId: string): Promise<boolean> {
   return data?.status === 'cancelled';
 }
 
-// Scrape a single page
+// Scrape a single page with retry on timeout
 async function scrapeSinglePage(
   firecrawlApiKey: string,
   targetUrl: string,
   waitFor: number = 5000,
+  retries: number = 1,
 ): Promise<{ markdown: string; sourceURL: string } | null> {
-  console.log(`Scraping page: ${targetUrl}`);
-  
-  const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${firecrawlApiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      url: targetUrl,
-      formats: ['markdown'],
-      onlyMainContent: true,
-      waitFor,
-    }),
-  });
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    console.log(`Scraping page${attempt > 0 ? ` (retry ${attempt})` : ''}: ${targetUrl}`);
+    
+    try {
+      const response = await fetch('https://api.firecrawl.dev/v1/scrape', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${firecrawlApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          url: targetUrl,
+          formats: ['markdown'],
+          onlyMainContent: true,
+          waitFor: attempt > 0 ? waitFor + 3000 : waitFor, // increase wait on retry
+          timeout: 30000, // 30s timeout
+        }),
+      });
 
-  const data = await response.json();
-  if (!response.ok) {
-    console.error('Firecrawl scrape error:', data);
-    return null;
+      const data = await response.json();
+      if (!response.ok) {
+        const errorCode = data.code || data.error || '';
+        if (typeof errorCode === 'string' && errorCode.includes('TIMEOUT') && attempt < retries) {
+          console.warn(`Scrape timeout for ${targetUrl}, retrying...`);
+          await new Promise(r => setTimeout(r, 2000));
+          continue;
+        }
+        console.error('Firecrawl scrape error:', data);
+        return null;
+      }
+
+      const markdown = data.data?.markdown || data.markdown || '';
+      const sourceURL = data.data?.metadata?.sourceURL || targetUrl;
+      console.log(`Scrape returned ${markdown.length} chars of markdown`);
+      return { markdown, sourceURL };
+    } catch (error) {
+      console.error(`Scrape network error for ${targetUrl}:`, error);
+      if (attempt < retries) {
+        await new Promise(r => setTimeout(r, 2000));
+        continue;
+      }
+      return null;
+    }
   }
-
-  const markdown = data.data?.markdown || data.markdown || '';
-  const sourceURL = data.data?.metadata?.sourceURL || targetUrl;
-  console.log(`Scrape returned ${markdown.length} chars of markdown`);
-  return { markdown, sourceURL };
+  return null;
 }
 
-// ─── AI-ENHANCED SCRAPE WITH PAGINATION ──────────────────────────
+// ─── AI-ENHANCED SCRAPE WITH PER-PAGE SAVE ──────────────────────
 async function aiScrapeWithPagination(
   firecrawlApiKey: string,
   targetUrl: string,
@@ -681,28 +697,28 @@ async function aiScrapeWithPagination(
   maxPages: number,
   supabase: any,
   jobId: string | undefined,
-): Promise<{ allListings: BusListing[]; pagesScraped: number }> {
-  const allListings: BusListing[] = [];
+): Promise<{ totalItemsFound: number; totalItemsSaved: number; pagesScraped: number }> {
+  let totalItemsFound = 0;
+  let totalItemsSaved = 0;
   let pagesScraped = 0;
   let consecutiveEmpty = 0;
   let detectedTotalPages: number | null = null;
 
-  // Step 1: Scrape first page and analyze structure with AI
+  // Step 1: Scrape first page and analyze structure
   console.log(`[AI Scraper] Starting with page 1: ${targetUrl}`);
-  const firstPage = await scrapeSinglePage(firecrawlApiKey, targetUrl, 6000);
+  const firstPage = await scrapeSinglePage(firecrawlApiKey, targetUrl, 6000, 2);
   
   if (!firstPage || firstPage.markdown.length < 100) {
     console.log('[AI Scraper] First page returned insufficient content');
-    return { allListings: [], pagesScraped: 0 };
+    return { totalItemsFound: 0, totalItemsSaved: 0, pagesScraped: 0 };
   }
 
-  // Analyze page structure with AI to detect total listings/pages
+  // Analyze page structure
   const pageAnalysis = await aiAnalyzePage(firstPage.markdown, siteName, targetUrl);
   if (pageAnalysis) {
     detectedTotalPages = pageAnalysis.totalPages;
     console.log(`[AI Scraper] Detected ${pageAnalysis.totalListings} total listings across ${pageAnalysis.totalPages} pages (${pageAnalysis.itemsPerPage}/page)`);
     
-    // Update job with detected info
     if (jobId) {
       await supabase.from('scrape_jobs').update({
         error_message: `Detected ${pageAnalysis.totalListings} listings across ${pageAnalysis.totalPages} pages`,
@@ -710,23 +726,27 @@ async function aiScrapeWithPagination(
     }
   }
 
-  // Extract listings from first page using AI
+  // Extract + save first page immediately
   const firstPageListings = await aiExtractListings(firstPage.markdown, siteName);
   firstPageListings.forEach(l => {
     l.source_url = l.source_url || firstPage.sourceURL;
     l.is_auction = isAuction;
     l.country = region;
   });
-  allListings.push(...firstPageListings);
+  
+  const firstPageSaved = await savePageListings(supabase, firstPageListings, siteName, isAuction, region, targetUrl);
+  totalItemsFound += firstPageListings.length;
+  totalItemsSaved += firstPageSaved;
   pagesScraped = 1;
 
-  console.log(`[AI Scraper] Page 1: extracted ${firstPageListings.length} listings`);
+  console.log(`[AI Scraper] Page 1: extracted ${firstPageListings.length}, saved ${firstPageSaved} to DB`);
 
-  // Update progress
+  // Update job with first page results
   if (jobId) {
     await supabase.from('scrape_jobs').update({
       pages_scraped: pagesScraped,
-      items_found: allListings.length,
+      items_found: totalItemsFound,
+      items_saved: totalItemsSaved,
     }).eq('id', jobId);
   }
 
@@ -737,7 +757,7 @@ async function aiScrapeWithPagination(
 
   console.log(`[AI Scraper] Will scrape ${pagesToScrape} pages total`);
 
-  // Step 2: Scrape remaining pages
+  // Step 2: Loop through remaining pages — crawl/extract/save per page
   for (let pageIndex = 1; pageIndex < pagesToScrape; pageIndex++) {
     // Check cancellation
     if (jobId && await isJobCancelled(supabase, jobId)) {
@@ -748,7 +768,7 @@ async function aiScrapeWithPagination(
     const pageUrl = buildPaginatedUrl(targetUrl, pagination, pageIndex);
     console.log(`[AI Scraper] Scraping page ${pageIndex + 1}/${pagesToScrape}: ${pageUrl}`);
 
-    const result = await scrapeSinglePage(firecrawlApiKey, pageUrl, 5000);
+    const result = await scrapeSinglePage(firecrawlApiKey, pageUrl, 5000, 1);
     if (!result || result.markdown.length < 100) {
       console.log(`[AI Scraper] Page ${pageIndex + 1} returned insufficient content`);
       consecutiveEmpty++;
@@ -756,37 +776,47 @@ async function aiScrapeWithPagination(
         console.log('[AI Scraper] 3 consecutive empty pages, stopping');
         break;
       }
+      // Still count the page attempt
+      pagesScraped++;
+      if (jobId) {
+        await supabase.from('scrape_jobs').update({ pages_scraped: pagesScraped }).eq('id', jobId);
+      }
       continue;
     }
     consecutiveEmpty = 0;
 
-    // Use AI to extract listings
+    // Extract listings with AI
     const listings = await aiExtractListings(result.markdown, siteName);
     listings.forEach(l => {
       l.source_url = l.source_url || result.sourceURL;
       l.is_auction = isAuction;
       l.country = region;
     });
-    allListings.push(...listings);
+
+    // Save THIS page's listings to DB immediately
+    const pageSaved = await savePageListings(supabase, listings, siteName, isAuction, region, targetUrl);
+    totalItemsFound += listings.length;
+    totalItemsSaved += pageSaved;
     pagesScraped++;
 
-    // Update progress
+    console.log(`[AI Scraper] Page ${pageIndex + 1}: extracted ${listings.length}, saved ${pageSaved} (cumulative: ${totalItemsFound} found, ${totalItemsSaved} saved)`);
+
+    // Update job progress with items_saved in real-time
     if (jobId) {
       await supabase.from('scrape_jobs').update({
         pages_scraped: pagesScraped,
-        items_found: allListings.length,
+        items_found: totalItemsFound,
+        items_saved: totalItemsSaved,
       }).eq('id', jobId);
     }
 
-    console.log(`[AI Scraper] Page ${pageIndex + 1}: extracted ${listings.length} listings (total: ${allListings.length})`);
-
-    // Rate limit: wait between pages to avoid overwhelming
+    // Rate limit between pages
     if (pageIndex < pagesToScrape - 1) {
       await new Promise(r => setTimeout(r, 2000));
     }
   }
 
-  return { allListings, pagesScraped };
+  return { totalItemsFound, totalItemsSaved, pagesScraped };
 }
 
 Deno.serve(async (req) => {
@@ -843,7 +873,7 @@ Deno.serve(async (req) => {
 
     // ─── PROBE-ONLY MODE ────────────────────────────────────
     if (probeOnly) {
-      const firstPage = await scrapeSinglePage(firecrawlApiKey, targetUrl, 6000);
+      const firstPage = await scrapeSinglePage(firecrawlApiKey, targetUrl, 6000, 2);
       if (!firstPage || firstPage.markdown.length < 100) {
         return new Response(
           JSON.stringify({ success: true, probeResult: { totalListings: 0, totalPages: 0, itemsPerPage: 0 } }),
@@ -872,40 +902,35 @@ Deno.serve(async (req) => {
         .eq('id', jobId);
     }
 
-    // Always use AI-enhanced scrape mode with pagination
-    const { allListings, pagesScraped } = await aiScrapeWithPagination(
+    // Run scrape with per-page saving
+    const { totalItemsFound, totalItemsSaved, pagesScraped } = await aiScrapeWithPagination(
       firecrawlApiKey, targetUrl, siteName, isAuction, region,
       pagination, maxPages, supabase, jobId,
     );
 
-    // Check cancellation before saving
+    // Check cancellation
     if (jobId && await isJobCancelled(supabase, jobId)) {
-      console.log('[AI Scraper] Job was cancelled, skipping save');
+      console.log('[AI Scraper] Job was cancelled');
       return new Response(
-        JSON.stringify({ success: true, pagesScraped, itemsFound: allListings.length, itemsSaved: 0, site: siteName, cancelled: true }),
+        JSON.stringify({ success: true, pagesScraped, itemsFound: totalItemsFound, itemsSaved: totalItemsSaved, site: siteName, cancelled: true }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
 
-    console.log(`[AI Scraper] Parsed ${allListings.length} listings from ${pagesScraped} pages`);
-
-    // Save to database
-    const { itemsFound, itemsSaved } = await saveListings(
-      supabase, allListings, siteName, isAuction, region, targetUrl
-    );
+    console.log(`[AI Scraper] Complete: ${totalItemsSaved} listings saved from ${pagesScraped} pages`);
 
     // Final job update
     if (jobId) {
       await supabase.from('scrape_jobs').update({
         status: 'completed',
         pages_scraped: pagesScraped,
-        items_found: itemsFound,
-        items_saved: itemsSaved,
+        items_found: totalItemsFound,
+        items_saved: totalItemsSaved,
         error_message: null,
         completed_at: new Date().toISOString(),
       }).eq('id', jobId);
 
-      // Log to firecrawl_usage
+      // Log usage
       await supabase.from('firecrawl_usage').insert({
         pages_scraped: pagesScraped,
         job_id: jobId,
@@ -913,10 +938,8 @@ Deno.serve(async (req) => {
       });
     }
 
-    console.log(`[AI Scraper] Successfully saved ${itemsSaved} listings`);
-
     return new Response(
-      JSON.stringify({ success: true, pagesScraped, itemsFound, itemsSaved, site: siteName }),
+      JSON.stringify({ success: true, pagesScraped, itemsFound: totalItemsFound, itemsSaved: totalItemsSaved, site: siteName }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
 
