@@ -123,9 +123,10 @@ export async function batchRecalculateFactors(
           return;
         }
 
-        // Check if already has currency contributions
+        // Check if already has currency contributions (priceBeforeFactor is the reliable indicator,
+        // since currencyContribution can legitimately be 0 for neutral-impact factors)
         const needsUpdate = factors.some(
-          f => f.currencyContribution === undefined || f.currencyContribution === 0
+          f => f.priceBeforeFactor === undefined || f.priceBeforeFactor === null
         );
 
         if (!needsUpdate) {
