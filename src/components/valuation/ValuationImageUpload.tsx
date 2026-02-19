@@ -1,6 +1,5 @@
 import { useState, useRef } from "react";
-import { Button } from "@/components/ui/button";
-import { ImagePlus, X, Loader2 } from "lucide-react";
+import { ImagePlus, X, Loader2, Upload } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 
@@ -9,6 +8,10 @@ interface ValuationImageUploadProps {
   onImageChange: (url: string | null) => void;
   bucket: "valuation-images" | "comparable-images";
   recordId?: string;
+  /** compact: small icon button only, no inline preview */
+  compact?: boolean;
+  /** showPreview: render an image preview below the upload control */
+  showPreview?: boolean;
 }
 
 // Max 200KB optimised size
@@ -21,7 +24,6 @@ function resizeImage(file: File, maxKB: number): Promise<Blob> {
     img.onload = () => {
       URL.revokeObjectURL(url);
       let { width, height } = img;
-      // Scale down to max 800px on longest side
       const maxDim = 800;
       if (width > maxDim || height > maxDim) {
         const ratio = Math.min(maxDim / width, maxDim / height);
@@ -33,7 +35,6 @@ function resizeImage(file: File, maxKB: number): Promise<Blob> {
       canvas.height = height;
       const ctx = canvas.getContext("2d")!;
       ctx.drawImage(img, 0, 0, width, height);
-      // Try quality levels until under maxKB
       let quality = 0.8;
       const tryCompress = () => {
         canvas.toBlob(
@@ -57,7 +58,7 @@ function resizeImage(file: File, maxKB: number): Promise<Blob> {
   });
 }
 
-export function ValuationImageUpload({ imageUrl, onImageChange, bucket, recordId }: ValuationImageUploadProps) {
+export function ValuationImageUpload({ imageUrl, onImageChange, bucket, recordId, compact = false, showPreview = false }: ValuationImageUploadProps) {
   const [isUploading, setIsUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -95,7 +96,6 @@ export function ValuationImageUpload({ imageUrl, onImageChange, bucket, recordId
   const handleRemove = async () => {
     if (!imageUrl) return;
     try {
-      // Extract path from URL
       const pathMatch = imageUrl.match(new RegExp(`${bucket}/(.+)$`));
       if (pathMatch) {
         await supabase.storage.from(bucket).remove([pathMatch[1]]);
@@ -107,15 +107,58 @@ export function ValuationImageUpload({ imageUrl, onImageChange, bucket, recordId
     }
   };
 
+  // Compact mode: small icon button + optional separate preview
+  if (compact) {
+    return (
+      <div className="space-y-3">
+        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            disabled={isUploading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border text-sm text-muted-foreground hover:text-foreground hover:border-primary/50 transition-colors"
+          >
+            {isUploading ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Upload className="w-4 h-4" />
+            )}
+            {isUploading ? "Uploading..." : imageUrl ? "Replace photo" : "Upload photo"}
+          </button>
+          {imageUrl && (
+            <button
+              type="button"
+              onClick={handleRemove}
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-xs text-destructive hover:bg-destructive/10 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+              Remove
+            </button>
+          )}
+        </div>
+
+        {/* Separate image preview when showPreview is true */}
+        {showPreview && imageUrl && (
+          <div className="relative group rounded-lg overflow-hidden border border-border w-fit">
+            <img src={imageUrl} alt="Listing" className="h-36 w-auto max-w-full object-cover rounded-lg" />
+            <button
+              type="button"
+              onClick={handleRemove}
+              className="absolute top-1.5 right-1.5 p-1 rounded-full bg-destructive text-destructive-foreground opacity-0 group-hover:opacity-100 transition-opacity"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Default (full) mode — kept for backward compat
   return (
     <div className="space-y-2">
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={handleUpload}
-      />
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleUpload} />
       {imageUrl ? (
         <div className="relative group rounded-lg overflow-hidden border border-border">
           <img src={imageUrl} alt="Listing" className="w-full h-40 object-cover" />
