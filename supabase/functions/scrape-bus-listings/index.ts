@@ -20,7 +20,7 @@ const EU_BUS_SITES = [
     id: 'fleequid',
     name: 'Fleequid',
     url: 'https://fleequid.com/en',
-    busListingUrl: 'https://fleequid.com/en/auctions',
+    busListingUrl: 'https://fleequid.com/en/auctions/bus?state[]=Expired',
     region: 'EU',
     isAuction: true,
     useScrapeFallback: false,
@@ -50,7 +50,7 @@ const EU_BUS_SITES = [
     id: 'bpi_auctions',
     name: 'BPI Auctions',
     url: 'https://www.bpiauctions.com',
-    busListingUrl: 'https://www.bpiauctions.com/auctions/buy-cars-commercial-vehicles/buses-coaches/',
+    busListingUrl: 'https://www.bpiauctions.com/auctions/buy-cars-commercial-vehicles/buses-coaches/?auction_status=closed',
     region: 'UK',
     isAuction: true,
     useScrapeFallback: false,
@@ -60,7 +60,7 @@ const EU_BUS_SITES = [
     id: 'troostwijk',
     name: 'Troostwijk Auctions',
     url: 'https://www.troostwijkauctions.com',
-    busListingUrl: 'https://www.troostwijkauctions.com/en/c/transport-logistics/group-transport/touringcars/7a8b1d65-fedc-46e4-8506-5debb7136c8f',
+    busListingUrl: 'https://www.troostwijkauctions.com/en/c/transport-logistics/group-transport/touringcars/7a8b1d65-fedc-46e4-8506-5debb7136c8f?status=closed',
     region: 'EU',
     isAuction: true,
     useScrapeFallback: true,
@@ -70,7 +70,7 @@ const EU_BUS_SITES = [
     id: 'euro_auctions',
     name: 'Euro Auctions',
     url: 'https://www.euroauctions.com',
-    busListingUrl: 'https://www.euroauctions.com/en/equipment-search/commercial-vehicles/buses',
+    busListingUrl: 'https://www.euroauctions.com/en/lot-search/commercial-vehicles/buses?status=sold',
     region: 'EU',
     isAuction: true,
     useScrapeFallback: true,
@@ -562,7 +562,8 @@ async function scrapeWithPagination(
 ): Promise<{ allListings: BusListing[]; pagesScraped: number }> {
   const allListings: BusListing[] = [];
   let pagesScraped = 0;
-  const pagesToScrape = Math.min(maxPages, 10);
+  // maxPages=0 means unlimited (cap at 500 to prevent runaway)
+  const pagesToScrape = maxPages === 0 ? 500 : Math.min(maxPages, 500);
   let consecutiveEmpty = 0;
 
   for (let pageIndex = 0; pageIndex < pagesToScrape; pageIndex++) {
