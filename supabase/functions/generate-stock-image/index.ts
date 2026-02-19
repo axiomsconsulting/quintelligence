@@ -5,6 +5,116 @@ const corsHeaders = {
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version',
 };
 
+/**
+ * Phase 1: Try to find a real photo via Firecrawl web search.
+ * Returns image bytes + format if found, or null to fall through to AI.
+ */
+async function searchWebImage(
+  make: string,
+  model: string,
+  year?: number
+): Promise<{ bytes: Uint8Array; format: string; sourceUrl: string } | null> {
+  const FIRECRAWL_API_KEY = Deno.env.get('FIRECRAWL_API_KEY');
+  if (!FIRECRAWL_API_KEY) {
+    console.log('FIRECRAWL_API_KEY not set, skipping web search');
+    return null;
+  }
+
+  const yearStr = year ? `${year} ` : '';
+  const query = `${yearStr}${make} ${model} bus coach exterior photo`;
+  console.log(`Web image search: "${query}"`);
+
+  try {
+    const searchRes = await fetch('https://api.firecrawl.dev/v1/search', {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${FIRECRAWL_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        query,
+        limit: 5,
+        scrapeOptions: { formats: ['markdown', 'links'] },
+      }),
+    });
+
+    if (!searchRes.ok) {
+      console.log(`Firecrawl search failed [${searchRes.status}]`);
+      return null;
+    }
+
+    const searchData = await searchRes.json();
+    const results = searchData.data || searchData.results || [];
+
+    // Collect candidate image URLs from search results
+    const imageExtensions = /\.(jpg|jpeg|png|webp)(\?.*)?$/i;
+    const candidateUrls: string[] = [];
+
+    for (const result of results) {
+      // Check the result URL itself
+      if (result.url && imageExtensions.test(result.url)) {
+        candidateUrls.push(result.url);
+      }
+      // Check links array if present
+      if (Array.isArray(result.links)) {
+        for (const link of result.links) {
+          if (typeof link === 'string' && imageExtensions.test(link)) {
+            candidateUrls.push(link);
+          }
+        }
+      }
+      // Extract image URLs from markdown content
+      if (result.markdown) {
+        const mdImages = result.markdown.matchAll(/!\[.*?\]\((https?:\/\/[^\s)]+\.(jpg|jpeg|png|webp)[^\s)]*)\)/gi);
+        for (const match of mdImages) {
+          candidateUrls.push(match[1]);
+        }
+      }
+    }
+
+    console.log(`Found ${candidateUrls.length} candidate image URLs`);
+
+    // Try to download the first valid image
+    for (const url of candidateUrls.slice(0, 5)) {
+      try {
+        const imgRes = await fetch(url, {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+          redirect: 'follow',
+        });
+
+        if (!imgRes.ok) continue;
+
+        const contentType = imgRes.headers.get('content-type') || '';
+        if (!contentType.startsWith('image/')) continue;
+
+        const contentLength = parseInt(imgRes.headers.get('content-length') || '0', 10);
+        // Skip tiny images (likely icons/placeholders) and huge ones
+        if (contentLength > 0 && (contentLength < 5000 || contentLength > 10_000_000)) continue;
+
+        const bytes = new Uint8Array(await imgRes.arrayBuffer());
+        // Double-check size after download
+        if (bytes.length < 5000 || bytes.length > 10_000_000) continue;
+
+        const format = contentType.includes('png') ? 'png'
+          : contentType.includes('webp') ? 'webp'
+          : 'jpeg';
+
+        console.log(`Downloaded web image from ${url} (${bytes.length} bytes)`);
+        return { bytes, format, sourceUrl: url };
+      } catch (e) {
+        console.log(`Failed to fetch candidate ${url}:`, e);
+        continue;
+      }
+    }
+
+    console.log('No suitable web image found');
+    return null;
+  } catch (err) {
+    console.error('Web image search error:', err);
+    return null;
+  }
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
@@ -20,11 +130,6 @@ Deno.serve(async (req) => {
       );
     }
 
-    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
-    if (!LOVABLE_API_KEY) {
-      throw new Error('LOVABLE_API_KEY not configured');
-    }
-
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!;
     const supabaseKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseKey);
@@ -37,7 +142,6 @@ Deno.serve(async (req) => {
         .eq('id', valuation_id)
         .maybeSingle();
 
-      // If a real (non-stock) image exists, skip
       if (existing?.image_url && !existing.image_url.includes('/stock/')) {
         return new Response(
           JSON.stringify({ success: true, imageUrl: existing.image_url, skipped: true, reason: 'real_image_exists' }),
@@ -46,12 +150,54 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ── Phase 1: Web Search ──
+    const webImage = await searchWebImage(make, model, year);
+
+    if (webImage) {
+      const fileId = valuation_id || crypto.randomUUID();
+      const ext = webImage.format === 'jpeg' ? 'jpg' : webImage.format;
+      const filePath = `stock/${fileId}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('valuation-images')
+        .upload(filePath, webImage.bytes, {
+          contentType: `image/${webImage.format}`,
+          upsert: true,
+        });
+
+      if (!uploadError) {
+        const { data: { publicUrl } } = supabase.storage
+          .from('valuation-images')
+          .getPublicUrl(filePath);
+
+        if (valuation_id) {
+          await supabase
+            .from('valuation_logs')
+            .update({ image_url: publicUrl })
+            .eq('id', valuation_id);
+        }
+
+        console.log(`Web search image stored: ${filePath}`);
+        return new Response(
+          JSON.stringify({ success: true, imageUrl: publicUrl, isStock: true, source: 'web_search' }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      console.error('Web image upload failed:', uploadError);
+      // Fall through to AI
+    }
+
+    // ── Phase 2: AI Generation Fallback ──
+    const LOVABLE_API_KEY = Deno.env.get('LOVABLE_API_KEY');
+    if (!LOVABLE_API_KEY) {
+      throw new Error('LOVABLE_API_KEY not configured');
+    }
+
     const yearStr = year ? `${year} ` : '';
     const prompt = `Professional catalog photograph of a ${yearStr}${make} ${model} commercial bus or coach. Exterior three-quarter front view, parked on clean asphalt, bright daylight, sharp focus, no text or watermarks. Ultra high resolution.`;
 
-    console.log(`Generating stock image for ${yearStr}${make} ${model}`);
+    console.log(`AI generating stock image for ${yearStr}${make} ${model}`);
 
-    // Try with retry for transient gateway errors
     let aiResponse: Response | null = null;
     let lastError = '';
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -87,7 +233,6 @@ Deno.serve(async (req) => {
           );
         }
 
-        // Retry on 500/502/503
         if (attempt === 0 && [500, 502, 503].includes(aiResponse.status)) {
           console.log(`Retrying after ${aiResponse.status}...`);
           await new Promise(r => setTimeout(r, 2000));
@@ -117,23 +262,20 @@ Deno.serve(async (req) => {
       throw new Error('No image returned from AI model');
     }
 
-    // Extract base64 and convert to binary
     const base64Match = imageDataUrl.match(/^data:image\/(\w+);base64,(.+)$/);
     if (!base64Match) {
       throw new Error('Invalid image data format');
     }
 
-    const imageFormat = base64Match[1]; // png, jpeg, etc.
+    const imageFormat = base64Match[1];
     const base64Data = base64Match[2];
 
-    // Decode base64 to Uint8Array
     const binaryStr = atob(base64Data);
     const bytes = new Uint8Array(binaryStr.length);
     for (let i = 0; i < binaryStr.length; i++) {
       bytes[i] = binaryStr.charCodeAt(i);
     }
 
-    // Upload to storage under stock/ prefix
     const fileId = valuation_id || crypto.randomUUID();
     const filePath = `stock/${fileId}.${imageFormat === 'jpeg' ? 'jpg' : imageFormat}`;
 
@@ -152,7 +294,6 @@ Deno.serve(async (req) => {
       .from('valuation-images')
       .getPublicUrl(filePath);
 
-    // Update valuation_logs if valuation_id provided
     if (valuation_id) {
       const { error: updateError } = await supabase
         .from('valuation_logs')
@@ -164,10 +305,10 @@ Deno.serve(async (req) => {
       }
     }
 
-    console.log(`Stock image generated and stored: ${filePath}`);
+    console.log(`AI stock image generated and stored: ${filePath}`);
 
     return new Response(
-      JSON.stringify({ success: true, imageUrl: publicUrl, isStock: true }),
+      JSON.stringify({ success: true, imageUrl: publicUrl, isStock: true, source: 'ai_generated' }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (error) {
