@@ -29,8 +29,7 @@ import { useRolePermissions } from '@/hooks/useRolePermissions';
 import { ScheduleSettingsPanel } from '@/components/comparables/ScheduleSettingsPanel';
 import { DeduplicationPanel } from '@/components/comparables/DeduplicationPanel';
 import { ScrapeProgressTracker } from '@/components/comparables/ScrapeProgressTracker';
-import { ScrapeCredentialsManager } from '@/components/comparables/ScrapeCredentialsManager';
-import { PreScrapeProbe } from '@/components/comparables/PreScrapeProbe';
+import { IntegratedSiteList } from '@/components/comparables/IntegratedSiteList';
 import { BulkDeleteControls, SelectCheckbox, SelectAllCheckbox } from '@/components/admin/AdminDeleteControls';
 import { 
   Database, 
@@ -1108,48 +1107,15 @@ export default function ComparablesDatabase() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {/* Site checkbox list */}
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-sm font-medium">Select Sites</label>
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs text-muted-foreground">
-                        {selectedSites.size} of {EU_BUS_SITES.length} selected
-                      </span>
-                      <Button variant="ghost" size="sm" onClick={toggleAllSites} className="h-7 text-xs">
-                        {selectedSites.size === EU_BUS_SITES.length ? 'Deselect All' : 'Select All'}
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5 rounded-lg border p-3 max-h-[280px] overflow-y-auto">
-                    {EU_BUS_SITES.map(site => {
-                      const domain = new URL(site.url).hostname;
-                      const checked = selectedSites.has(site.id);
-                      return (
-                        <label
-                          key={site.id}
-                          className={`flex items-center gap-2.5 rounded-md px-3 py-2 cursor-pointer transition-colors hover:bg-muted/60 ${checked ? 'bg-muted' : ''}`}
-                        >
-                          <Checkbox
-                            checked={checked}
-                            onCheckedChange={() => toggleSite(site.id)}
-                          />
-                          <img
-                            src={`https://www.google.com/s2/favicons?domain=${domain}&sz=16`}
-                            alt=""
-                            className="h-4 w-4 shrink-0"
-                            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
-                          />
-                          <span className="text-sm truncate">{site.name}</span>
-                          {'label' in site && (site as any).label && (
-                            <Badge variant="secondary" className="text-[10px] shrink-0">{(site as any).label}</Badge>
-                          )}
-                          <Badge variant="outline" className="text-[10px] ml-auto shrink-0">{site.region}</Badge>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                {/* Integrated site list with credentials & probe */}
+                <IntegratedSiteList
+                  sites={EU_BUS_SITES}
+                  selectedSites={selectedSites}
+                  onToggleSite={toggleSite}
+                  onToggleAll={toggleAllSites}
+                  onSelectPages={(pages) => setMaxPages(pages)}
+                  isAdmin={isAdmin}
+                />
 
                 {/* Custom URL fallback */}
                 <div className="space-y-2">
@@ -1214,17 +1180,6 @@ export default function ComparablesDatabase() {
                 </div>
               </CardContent>
             </Card>
-
-            {/* Credential Management */}
-            {isAdmin && <ScrapeCredentialsManager isAdmin={isAdmin} />}
-
-            {/* Pre-Scrape Probe */}
-            <PreScrapeProbe
-              selectedSites={selectedSites}
-              siteConfigs={EU_BUS_SITES.map(s => ({ id: s.id, name: s.name, url: s.url }))}
-              onProbeComplete={() => {}}
-              onSelectPages={(pages) => setMaxPages(pages)}
-            />
 
             {/* Live Progress Tracker */}
             {(() => {
