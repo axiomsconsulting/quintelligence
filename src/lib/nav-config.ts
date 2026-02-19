@@ -170,7 +170,6 @@ export const navItemsConfig: NavItemConfig[] = [
       { label: "Branding", tabValue: "branding", icon: Palette, adminOnly: true },
       { label: "General", tabValue: "general", icon: SlidersHorizontal },
       { label: "Alerts", tabValue: "notifications", icon: Bell },
-      { label: "Data", tabValue: "data", icon: Shield },
       { label: "Users", tabValue: "users", icon: Users, adminOnly: true },
       { label: "Versions", tabValue: "versions", icon: History },
       { label: "About", tabValue: "about", icon: Info },
