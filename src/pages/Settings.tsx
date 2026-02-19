@@ -101,10 +101,6 @@ export default function Settings() {
             <Bell className="h-4 w-4" />
             Notifications
           </TabsTrigger>
-          <TabsTrigger value="data" className="gap-2">
-            <Shield className="h-4 w-4" />
-            Data
-          </TabsTrigger>
           <TabsTrigger value="storage" className="gap-2">
             <HardDrive className="h-4 w-4" />
             Storage
@@ -364,43 +360,6 @@ export default function Settings() {
           </div>
         </TabsContent>
 
-        {/* Data Management Tab */}
-        <TabsContent value="data" className="max-w-3xl">
-          <div className="space-y-6">
-            <div className="stat-card">
-              <div className="flex items-center gap-3 mb-6">
-                <div className="p-2 rounded-lg bg-primary/10">
-                  <Database className="w-5 h-5 text-primary" />
-                </div>
-                <h2 className="text-lg font-semibold">Data Management</h2>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex items-center justify-between py-2">
-                  <div>
-                    <p className="font-medium">Export All Data</p>
-                    <p className="text-sm text-muted-foreground">
-                      Download all buses, valuations, and settings as JSON
-                    </p>
-                  </div>
-                  <button className="btn-secondary">Export</button>
-                </div>
-                <div className="flex items-center justify-between py-2">
-                  <div>
-                    <p className="font-medium">Clear Valuation History</p>
-                    <p className="text-sm text-muted-foreground">
-                      Remove all valuation logs (buses will be preserved)
-                    </p>
-                  </div>
-                  <button className="btn-ghost text-destructive hover:bg-destructive/10">
-                    Clear
-                  </button>
-                </div>
-              </div>
-            </div>
-
-          </div>
-        </TabsContent>
 
         {/* Storage Tab */}
         <TabsContent value="storage" className="max-w-3xl">
