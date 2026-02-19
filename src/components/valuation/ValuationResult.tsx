@@ -21,7 +21,8 @@ import {
   Download,
   Loader2,
   Sparkles,
-  Calculator
+  Calculator,
+  RotateCcw
 } from "lucide-react";
 import { toast } from "sonner";
 import { fetchRealComparables, getTrainingDataCount, calculateDataConfidence } from "@/lib/valuation-engine/comparables";
@@ -35,10 +36,20 @@ import { ReserveStrategyMatrix } from "./ReserveStrategyMatrix";
 import { MarketPositionChart } from "./MarketPositionChart";
 import { AcademicReservePricingPanel } from "./AcademicReservePricingPanel";
 
+interface ValuationOverrides {
+  reservePrice?: number;
+  startingPrice?: number;
+  buyNowPrice?: number;
+  confidence?: number;
+  reasoning?: string;
+}
+
 interface ValuationResultViewProps {
   result: ValuationResult;
   onReset: () => void;
   imageUrl?: string | null;
+  overrides?: ValuationOverrides;
+  onResetOverrides?: () => void;
   busData?: {
     make: string;
     model: string;
@@ -64,7 +75,7 @@ const getStrategyMultiplier = (strategyValue: number): number => {
   return 1.15;
 };
 
-export function ValuationResultView({ result, onReset, busData, imageUrl }: ValuationResultViewProps) {
+export function ValuationResultView({ result, onReset, busData, imageUrl, overrides, onResetOverrides }: ValuationResultViewProps) {
   const [strategyValue, setStrategyValue] = useState([50]);
   const [isExporting, setIsExporting] = useState(false);
   const [realComparables, setRealComparables] = useState<ComparableSale[]>([]);
@@ -130,20 +141,27 @@ export function ValuationResultView({ result, onReset, busData, imageUrl }: Valu
   }, [result.reasonablenessScore, result.recommendedReservePrice]);
 
   const adjustedReservePrice = useMemo(() => {
+    if (overrides?.reservePrice) return overrides.reservePrice;
     const basePrice = aiEnhancement?.refinedPrice || result.recommendedReservePrice;
     const multiplier = getStrategyMultiplier(strategyValue[0]);
     const strategyAdjusted = basePrice * multiplier;
-    // Apply reserve ratio on top of strategy adjustment, round to nearest 100 (not 500) for precision
     return Math.round((strategyAdjusted * reservePriceRatio) / 100) * 100;
-  }, [result.recommendedReservePrice, strategyValue, aiEnhancement, reservePriceRatio]);
+  }, [result.recommendedReservePrice, strategyValue, aiEnhancement, reservePriceRatio, overrides?.reservePrice]);
 
   const adjustedStartingPrice = useMemo(() => {
+    if (overrides?.startingPrice) return overrides.startingPrice;
     return Math.round((adjustedReservePrice * startingPriceRatio) / 100) * 100;
-  }, [adjustedReservePrice, startingPriceRatio]);
+  }, [adjustedReservePrice, startingPriceRatio, overrides?.startingPrice]);
 
   const adjustedBuyNowPrice = useMemo(() => {
+    if (overrides?.buyNowPrice) return overrides.buyNowPrice;
     return Math.round((adjustedReservePrice * 1.10) / 100) * 100;
-  }, [adjustedReservePrice]);
+  }, [adjustedReservePrice, overrides?.buyNowPrice]);
+
+  const effectiveConfidenceScore = useMemo(() => {
+    if (overrides?.confidence !== undefined) return overrides.confidence / 100;
+    return effectiveConfidence;
+  }, [effectiveConfidence, overrides?.confidence]);
 
   const handleAIEnhancement = (enhancement: AIEnhancementResult) => {
     setAiEnhancement(enhancement);
@@ -228,7 +246,24 @@ export function ValuationResultView({ result, onReset, busData, imageUrl }: Valu
         {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
       </div>
 
-      {/* Scrap Stamp Banner */}
+      {/* Expert Override Banner */}
+      {overrides && (
+        <div className="flex items-center justify-between p-3 rounded-xl border border-amber-500/30 bg-amber-500/5">
+          <div className="flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-amber-500" />
+            <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
+              Expert overrides active — prices below reflect your adjustments
+            </p>
+          </div>
+          {onResetOverrides && (
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onResetOverrides}>
+              <RotateCcw className="mr-1 h-3 w-3" />
+              Reset
+            </Button>
+          )}
+        </div>
+      )}
+
       {result.assetCategory === 'scrap' && (
         <div className="relative rounded-2xl border-2 border-destructive/40 bg-destructive/5 p-5 overflow-hidden">
           <div className="flex items-center gap-4">
@@ -525,12 +560,12 @@ export function ValuationResultView({ result, onReset, busData, imageUrl }: Valu
           <div className="relative">
             <Gauge className="w-10 h-10 text-primary" />
             <div className="absolute inset-0 flex items-center justify-center">
-              <span className="text-xs font-bold">{(effectiveConfidence * 100).toFixed(0)}</span>
+              <span className="text-xs font-bold">{(effectiveConfidenceScore * 100).toFixed(0)}</span>
             </div>
           </div>
           <div>
             <p className="text-xs text-muted-foreground">Confidence</p>
-            <p className="text-lg font-semibold">{(effectiveConfidence * 100).toFixed(0)}%</p>
+            <p className="text-lg font-semibold">{(effectiveConfidenceScore * 100).toFixed(0)}%</p>
           </div>
         </div>
         

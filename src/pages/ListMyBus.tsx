@@ -25,7 +25,8 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers, RotateCcw } from "lucide-react";
 import { ValuationImageUpload } from "@/components/valuation/ValuationImageUpload";
 import {
   Collapsible,
@@ -368,6 +369,10 @@ export default function ListMyBus() {
       // Run Champion-Challenger: evaluates MSRP, Comparable, and AI strategies
       const ccResult = await runChampionChallenger(busData, sellerPersona, buyerPersona, auctionHistory);
       setValuation(ccResult.winner);
+      // Auto-scroll to full valuation report after calculation
+      setTimeout(() => {
+        valuationRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 300);
     } catch (error) {
       console.error("Valuation error:", error);
     } finally {
@@ -616,19 +621,158 @@ export default function ListMyBus() {
 
   const valuationRef = useRef<HTMLDivElement>(null);
 
+  const hasOverrides = Object.values(valuationOverrides).some(v => v !== undefined);
+
   // Action buttons component (reused above and below valuation)
   const ActionButtons = () => (
-    <div className="flex flex-wrap gap-3">
-      <Button
-        type="button"
-        variant={showOverrides ? "secondary" : "outline"}
-        size="default"
-        disabled={!valuation}
-        onClick={() => setShowOverrides(!showOverrides)}
-      >
-        <Sparkles className="mr-2 h-4 w-4" />
-        Expert Override
-      </Button>
+    <div className="flex flex-wrap gap-3 items-center">
+      <Popover open={showOverrides} onOpenChange={setShowOverrides}>
+        <PopoverTrigger asChild>
+          <Button
+            type="button"
+            variant={hasOverrides ? "secondary" : "outline"}
+            size="default"
+            disabled={!valuation}
+          >
+            <Sparkles className="mr-2 h-4 w-4" />
+            Expert Override
+            {hasOverrides && <Badge variant="destructive" className="ml-2 text-[10px] px-1.5 py-0">Active</Badge>}
+          </Button>
+        </PopoverTrigger>
+        {valuation && (
+          <PopoverContent className="w-96 p-4" align="start" sideOffset={8}>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-semibold flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-amber-500" />
+                  Expert Override
+                </h4>
+                {hasOverrides && (
+                  <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setValuationOverrides({})}>
+                    <RotateCcw className="mr-1 h-3 w-3" />
+                    Reset
+                  </Button>
+                )}
+              </div>
+
+              {/* Proportional Adjustment Slider */}
+              <div className="space-y-2 p-3 rounded-lg border bg-muted/30">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-medium flex items-center gap-1.5">
+                    <TrendingUp className="w-3.5 h-3.5 text-primary" />
+                    Proportional Adjustment
+                  </Label>
+                  <Badge variant="outline" className="font-mono text-[10px]">
+                    {(() => {
+                      const reserve = valuationOverrides.reservePrice ?? valuation.recommendedReservePrice;
+                      const pct = Math.round((reserve / valuation.recommendedReservePrice) * 100);
+                      return `${pct}%`;
+                    })()}
+                  </Badge>
+                </div>
+                <Slider
+                  value={[Math.round(((valuationOverrides.reservePrice ?? valuation.recommendedReservePrice) / valuation.recommendedReservePrice) * 100)]}
+                  onValueChange={(value) => {
+                    const ratio = value[0] / 100;
+                    setValuationOverrides(prev => ({
+                      ...prev,
+                      reservePrice: Math.round((valuation.recommendedReservePrice * ratio) / 100) * 100,
+                      startingPrice: Math.round((valuation.recommendedStartingPrice * ratio) / 100) * 100,
+                      buyNowPrice: Math.round((valuation.recommendedBuyItNowPrice * ratio) / 100) * 100,
+                    }));
+                  }}
+                  min={50}
+                  max={150}
+                  step={1}
+                  className="w-full"
+                />
+                <div className="flex justify-between text-[10px] text-muted-foreground">
+                  <span>−50%</span>
+                  <span className="font-medium">Model Output</span>
+                  <span>+50%</span>
+                </div>
+              </div>
+
+              {/* Individual price inputs */}
+              <div className="grid grid-cols-1 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Reserve Price (€)</Label>
+                  <Input
+                    type="number"
+                    placeholder={valuation.recommendedReservePrice.toLocaleString()}
+                    value={valuationOverrides.reservePrice ?? ''}
+                    onChange={(e) => setValuationOverrides(prev => ({
+                      ...prev,
+                      reservePrice: e.target.value ? Number(e.target.value) : undefined
+                    }))}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Starting Price (€)</Label>
+                  <Input
+                    type="number"
+                    placeholder={valuation.recommendedStartingPrice.toLocaleString()}
+                    value={valuationOverrides.startingPrice ?? ''}
+                    onChange={(e) => setValuationOverrides(prev => ({
+                      ...prev,
+                      startingPrice: e.target.value ? Number(e.target.value) : undefined
+                    }))}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Buy Now / Auction End Price (€)</Label>
+                  <Input
+                    type="number"
+                    placeholder={valuation.recommendedBuyItNowPrice.toLocaleString()}
+                    value={valuationOverrides.buyNowPrice ?? ''}
+                    onChange={(e) => setValuationOverrides(prev => ({
+                      ...prev,
+                      buyNowPrice: e.target.value ? Number(e.target.value) : undefined
+                    }))}
+                    className="h-8 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Confidence (%)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    placeholder={`${(valuation.confidenceScore * 100).toFixed(0)}`}
+                    value={valuationOverrides.confidence ?? ''}
+                    onChange={(e) => setValuationOverrides(prev => ({
+                      ...prev,
+                      confidence: e.target.value ? Number(e.target.value) : undefined
+                    }))}
+                    className="h-8 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Reasoning</Label>
+                  <Input
+                    placeholder="Notes..."
+                    value={valuationOverrides.reasoning ?? ''}
+                    onChange={(e) => setValuationOverrides(prev => ({
+                      ...prev,
+                      reasoning: e.target.value || undefined
+                    }))}
+                    className="h-8 text-sm"
+                  />
+                </div>
+              </div>
+
+              <p className="text-[10px] text-muted-foreground italic">
+                💡 Buy Now = Auction End Price. Overrides reflect immediately in the report.
+              </p>
+            </div>
+          </PopoverContent>
+        )}
+      </Popover>
       <Button 
         type="button"
         variant="outline"
@@ -1251,145 +1395,9 @@ export default function ListMyBus() {
                   scrapFlg: watchedValues.scrapFlg,
                   brand: watchedValues.brand,
                 }}
+                overrides={hasOverrides ? valuationOverrides : undefined}
+                onResetOverrides={() => setValuationOverrides({})}
               />
-
-              {/* Expert Override Panel */}
-              <Card className="border-amber-500/30 bg-amber-500/5">
-                <CardHeader className="pb-3 cursor-pointer" onClick={() => setShowOverrides(!showOverrides)}>
-                  <div className="flex items-center justify-between">
-                    <CardTitle className="text-base flex items-center gap-2">
-                      <Sparkles className="h-4 w-4 text-amber-500" />
-                      Expert Overrides
-                      <Badge variant="outline" className="text-xs">Supervised Learning</Badge>
-                    </CardTitle>
-                    <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${showOverrides ? 'rotate-180' : ''}`} />
-                  </div>
-                  <CardDescription>Override model outputs before saving — your corrections improve future valuations</CardDescription>
-                </CardHeader>
-                {showOverrides && (
-                  <CardContent className="space-y-4">
-                    {/* Proportional Adjustment Slider */}
-                    <div className="space-y-3 p-4 rounded-lg border bg-muted/30">
-                      <div className="flex items-center justify-between">
-                        <Label className="text-sm font-medium flex items-center gap-2">
-                          <TrendingUp className="w-4 h-4 text-primary" />
-                          Proportional Adjustment
-                        </Label>
-                        <Badge variant="outline" className="font-mono">
-                          {(() => {
-                            const reserve = valuationOverrides.reservePrice ?? valuation.recommendedReservePrice;
-                            const pct = Math.round((reserve / valuation.recommendedReservePrice) * 100);
-                            return `${pct}%`;
-                          })()}
-                        </Badge>
-                      </div>
-                      <Slider
-                        value={[Math.round(((valuationOverrides.reservePrice ?? valuation.recommendedReservePrice) / valuation.recommendedReservePrice) * 100)]}
-                        onValueChange={(value) => {
-                          const ratio = value[0] / 100;
-                          setValuationOverrides(prev => ({
-                            ...prev,
-                            reservePrice: Math.round((valuation.recommendedReservePrice * ratio) / 100) * 100,
-                            startingPrice: Math.round((valuation.recommendedStartingPrice * ratio) / 100) * 100,
-                            buyNowPrice: Math.round((valuation.recommendedBuyItNowPrice * ratio) / 100) * 100,
-                          }));
-                        }}
-                        min={50}
-                        max={150}
-                        step={1}
-                        className="w-full"
-                      />
-                      <div className="flex justify-between text-xs text-muted-foreground">
-                        <span>−50%</span>
-                        <span className="font-medium">Model Output</span>
-                        <span>+50%</span>
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="space-y-2">
-                        <Label className="text-sm">Reserve Price (€)</Label>
-                        <Input
-                          type="number"
-                          placeholder={valuation.recommendedReservePrice.toLocaleString()}
-                          value={valuationOverrides.reservePrice ?? ''}
-                          onChange={(e) => setValuationOverrides(prev => ({
-                            ...prev,
-                            reservePrice: e.target.value ? Number(e.target.value) : undefined
-                          }))}
-                        />
-                        <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedReservePrice.toLocaleString()}</p>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm">Starting Price (€)</Label>
-                        <Input
-                          type="number"
-                          placeholder={valuation.recommendedStartingPrice.toLocaleString()}
-                          value={valuationOverrides.startingPrice ?? ''}
-                          onChange={(e) => setValuationOverrides(prev => ({
-                            ...prev,
-                            startingPrice: e.target.value ? Number(e.target.value) : undefined
-                          }))}
-                        />
-                        <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedStartingPrice.toLocaleString()}</p>
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm">Buy Now / Auction End Price (€)</Label>
-                        <Input
-                          type="number"
-                          placeholder={valuation.recommendedBuyItNowPrice.toLocaleString()}
-                          value={valuationOverrides.buyNowPrice ?? ''}
-                          onChange={(e) => setValuationOverrides(prev => ({
-                            ...prev,
-                            buyNowPrice: e.target.value ? Number(e.target.value) : undefined
-                          }))}
-                        />
-                        <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedBuyItNowPrice.toLocaleString()}</p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <div className="space-y-2">
-                        <Label className="text-sm">Confidence (%)</Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          max={100}
-                          placeholder={`${(valuation.confidenceScore * 100).toFixed(0)}`}
-                          value={valuationOverrides.confidence ?? ''}
-                          onChange={(e) => setValuationOverrides(prev => ({
-                            ...prev,
-                            confidence: e.target.value ? Number(e.target.value) : undefined
-                          }))}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <Label className="text-sm">Reasoning / Notes</Label>
-                        <Input
-                          placeholder="Override reasoning..."
-                          value={valuationOverrides.reasoning ?? ''}
-                          onChange={(e) => setValuationOverrides(prev => ({
-                            ...prev,
-                            reasoning: e.target.value || undefined
-                          }))}
-                        />
-                      </div>
-                    </div>
-                    <p className="text-xs text-muted-foreground italic">
-                      💡 Buy Now Price is synonymous with Auction End Price — updating one applies to both contexts.
-                    </p>
-                    {Object.values(valuationOverrides).some(v => v !== undefined) && (
-                      <div className="flex items-center justify-between p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
-                        <p className="text-sm text-amber-700 dark:text-amber-300">
-                          Overrides active — these values will be saved instead of model outputs
-                        </p>
-                        <Button variant="ghost" size="sm" onClick={() => setValuationOverrides({})}>
-                          Reset All
-                        </Button>
-                      </div>
-                    )}
-                  </CardContent>
-                )}
-              </Card>
 
               {/* Action buttons below */}
               <div className="flex justify-center">
