@@ -589,11 +589,21 @@ export default function ComparablesDatabase() {
 
   const formatPrice = (price: number | null, currency: string | null) => {
     if (!price) return '—';
-    return new Intl.NumberFormat('en-EU', {
-      style: 'currency',
-      currency: currency || 'EUR',
-      maximumFractionDigits: 0,
-    }).format(price);
+    // Sanitize currency: map symbols/invalid codes to ISO 4217
+    const currencyMap: Record<string, string> = { '€': 'EUR', '$': 'USD', '£': 'GBP', '¥': 'JPY', 'kr': 'SEK' };
+    let safeCurrency = currency?.trim() || 'EUR';
+    if (currencyMap[safeCurrency]) safeCurrency = currencyMap[safeCurrency];
+    // Fallback if still not a valid 3-letter code
+    if (safeCurrency.length !== 3) safeCurrency = 'EUR';
+    try {
+      return new Intl.NumberFormat('en-EU', {
+        style: 'currency',
+        currency: safeCurrency,
+        maximumFractionDigits: 0,
+      }).format(price);
+    } catch {
+      return `€${price.toLocaleString()}`;
+    }
   };
 
   const formatNumber = (num: number | null) => {
