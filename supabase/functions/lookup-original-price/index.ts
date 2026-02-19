@@ -164,24 +164,35 @@ serve(async (req) => {
     // Call AI for price estimation
     console.log("Querying AI for original selling price...");
     
-    const prompt = `You are an expert in European commercial bus and coach pricing. Estimate the original MSRP (Manufacturer's Suggested Retail Price) in EUR for the following vehicle when new:
+    const prompt = `You are an expert in European commercial bus and coach ORIGINAL FACTORY pricing.
 
+CRITICAL: I need the ORIGINAL BRAND-NEW FACTORY PRICE (MSRP) — the price when this vehicle was FIRST SOLD NEW from the manufacturer/dealer. This is NOT the current used/secondhand market value.
+
+For reference:
+- A new European touring coach typically costs €250,000–€450,000
+- A new city bus typically costs €200,000–€350,000
+- A new minibus typically costs €80,000–€150,000
+- Even budget coaches cost at least €150,000 new
+
+Vehicle to price AS NEW:
 Make: ${make}
 Model: ${model}
 ${variant ? `Variant: ${variant}` : ''}
-${year ? `Year: ${year}` : 'Year: 2018-2023 (typical)'}
+${year ? `Manufacturing year: ${year}` : 'Year: 2018-2023 (typical)'}
 
-Consider:
-1. This is a European market bus/coach
-2. Prices should be in EUR
-3. Include typical options for the model class
-4. Consider if this is a city bus, intercity bus, or long-distance coach
+IMPORTANT RULES:
+1. Return the price THIS VEHICLE COST WHEN BRAND NEW from the factory/dealer
+2. Do NOT return the current secondhand/used market value
+3. A 15-year-old bus worth €15,000 today may have cost €300,000+ when new — I want the €300,000 figure
+4. European market, prices in EUR
+5. Include standard options for the model class
+6. Consider vehicle category: city bus, intercity, touring coach, minibus
 
-Respond with ONLY a JSON object (no markdown, no explanation):
+Respond with ONLY a JSON object (no markdown):
 {
-  "original_price_eur": <number>,
+  "original_price_eur": <number - MUST be the brand-new factory price>,
   "confidence": <number between 0.5 and 0.95>,
-  "reasoning": "<brief explanation>",
+  "reasoning": "<brief explanation of how you determined the NEW price>",
   "price_type": "msrp" | "estimated" | "market_average"
 }`;
 
@@ -256,12 +267,26 @@ Respond with ONLY a JSON object (no markdown, no explanation):
       aiPrice = parsed.original_price_eur || 280000;
       aiConfidence = Math.min(0.90, Math.max(0.50, parsed.confidence || 0.65));
       aiReasoning = parsed.reasoning || '';
+      
+      // SANITY CHECK: New European buses/coaches cost at minimum €80,000
+      // If AI returned less than €80,000, it likely returned current used market value
+      if (aiPrice < 80000) {
+        console.warn(`AI MSRP sanity check: €${aiPrice} is too low for a new bus. Likely returned current market value.`);
+        // Use make average if available, otherwise bump to reasonable minimum
+        if (makeAveragePrice > 0 && makeAveragePrice > aiPrice) {
+          aiPrice = Math.max(makeAveragePrice, 200000);
+        } else {
+          aiPrice = 280000; // Default European coach MSRP
+        }
+        aiConfidence = Math.min(aiConfidence, 0.55);
+        aiReasoning += ' [Corrected: original AI estimate appeared to be current market value, not MSRP]';
+      }
     } catch (parseError) {
       console.error("Failed to parse AI response:", content);
-      // Try to extract price with regex
       const priceMatch = content.match(/(\d{2,3}[,.]?\d{3})/);
       if (priceMatch) {
         aiPrice = parseInt(priceMatch[1].replace(/[,.]/g, ''));
+        if (aiPrice < 80000) aiPrice = 280000; // Sanity check
         aiConfidence = 0.55;
       }
     }
