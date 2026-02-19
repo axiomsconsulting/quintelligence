@@ -88,9 +88,9 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
 
   const isActive = activeJob && (activeJob.status === 'pending' || activeJob.status === 'running');
 
-  // Poll the latest scraped comparable from this source to show "currently processing" pill
-  const { data: latestComparable } = useQuery({
-    queryKey: ['scrape-latest-comparable', activeJob?.source_site],
+  // Poll the latest scraped comparables from this source to show "currently processing" pill
+  const { data: latestComparables } = useQuery({
+    queryKey: ['scrape-latest-comparables', activeJob?.source_site],
     queryFn: async () => {
       if (!activeJob) return null;
       const { data } = await supabase
@@ -98,13 +98,14 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
         .select('make, model, year, mileage')
         .eq('source_site', activeJob.source_site)
         .order('scraped_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+        .limit(3);
       return data;
     },
     enabled: !!isActive,
-    refetchInterval: isActive ? 3000 : false,
+    refetchInterval: isActive ? 2000 : false,
   });
+
+  const latestComparable = latestComparables?.[0] ?? null;
 
   useEffect(() => {
     if (!isActive || !activeJob) {
@@ -328,6 +329,7 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
             value={`${activeJob.items_saved ?? 0}`}
             icon={<Database className="h-3.5 w-3.5" />}
             highlight={(activeJob.items_saved ?? 0) > 0}
+            pulse={isActive && (activeJob.items_saved ?? 0) > 0}
           />
         </div>
 
@@ -361,7 +363,7 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
   );
 }
 
-function StatBox({ label, value, icon, highlight }: { label: string; value: string; icon: React.ReactNode; highlight?: boolean }) {
+function StatBox({ label, value, icon, highlight, pulse }: { label: string; value: string; icon: React.ReactNode; highlight?: boolean; pulse?: boolean }) {
   return (
     <div className={`p-2.5 rounded-lg border text-center transition-colors ${
       highlight ? 'bg-primary/10 border-primary/30' : 'bg-muted/50'
@@ -370,7 +372,7 @@ function StatBox({ label, value, icon, highlight }: { label: string; value: stri
         {icon}
         <span className="text-[10px] uppercase tracking-wider">{label}</span>
       </div>
-      <p className={`text-sm font-bold ${highlight ? 'text-primary' : ''}`}>{value}</p>
+      <p className={`text-sm font-bold ${highlight ? 'text-primary' : ''} ${pulse ? 'animate-pulse' : ''}`}>{value}</p>
     </div>
   );
 }
