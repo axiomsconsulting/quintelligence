@@ -1213,6 +1213,45 @@ export default function ComparablesDatabase() {
               </CardContent>
             </Card>
 
+            {/* Authenticated Scraping Suggestion */}
+            <Card className="border-dashed border-primary/30 bg-primary/5">
+              <CardContent className="pt-6">
+                <div className="flex items-start gap-3">
+                  <div className="p-2 rounded-full bg-primary/10">
+                    <Globe className="h-5 w-5 text-primary" />
+                  </div>
+                  <div className="flex-1 space-y-2">
+                    <h4 className="text-sm font-semibold">Sign in for deeper access</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Some sites restrict sold/closed listings to logged-in users. Providing your personal credentials 
+                      enables the scraper to access detailed pricing, VINs, and full auction history.
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {[
+                        { site: 'Ritchie Bros', hint: 'Sold prices & buyer data', configured: true },
+                        { site: 'Fleequid', hint: 'Full auction archive', configured: false },
+                        { site: 'Troostwijk', hint: 'Closed lot details', configured: false },
+                        { site: 'BPI Auctions', hint: 'Historical pricing', configured: false },
+                      ].map(s => (
+                        <Badge 
+                          key={s.site} 
+                          variant={s.configured ? 'default' : 'outline'} 
+                          className="text-xs cursor-default gap-1"
+                        >
+                          {s.configured ? <CheckCircle2 className="h-3 w-3" /> : <Globe className="h-3 w-3" />}
+                          {s.site}
+                          {s.configured && <span className="text-[10px] opacity-70">✓ configured</span>}
+                        </Badge>
+                      ))}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground italic">
+                      Credentials are stored encrypted and only used for automated scraping. Contact admin to configure.
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
             {/* Live Progress Tracker */}
             {(() => {
               const activeJob = scrapeJobs?.find(j => j.status === 'pending' || j.status === 'running');
@@ -1227,6 +1266,7 @@ export default function ComparablesDatabase() {
                   maxPages={maxPages} 
                   onCancel={(id) => cancelScrapeMutation.mutate(id)}
                   isCancelling={cancelScrapeMutation.isPending}
+                  onChangeMaxPages={(pages) => setMaxPages(pages)}
                 />
               ) : null;
             })()}

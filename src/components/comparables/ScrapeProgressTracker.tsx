@@ -38,6 +38,15 @@ interface ScrapeProgressTrackerProps {
   maxPages: number;
   onCancel?: (jobId: string) => void;
   isCancelling?: boolean;
+  onChangeMaxPages?: (pages: number) => void;
+}
+
+// Parse detection info from the job's error_message field (set by AI page analysis)
+function parseDetectionInfo(errorMessage: string | null): { totalListings: number; totalPages: number } | null {
+  if (!errorMessage) return null;
+  const match = errorMessage.match(/Detected (\d+) listings across (\d+) pages/);
+  if (!match) return null;
+  return { totalListings: parseInt(match[1]), totalPages: parseInt(match[2]) };
 }
 
 const STAGES = [
@@ -74,7 +83,7 @@ function getOverallProgress(job: ScrapeJob, maxPages: number): number {
   return Math.max(pagesProgress, 5);
 }
 
-export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancelling }: ScrapeProgressTrackerProps) {
+export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancelling, onChangeMaxPages }: ScrapeProgressTrackerProps) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
 
   const isActive = activeJob && (activeJob.status === 'pending' || activeJob.status === 'running');
@@ -197,6 +206,47 @@ export function ScrapeProgressTracker({ activeJob, maxPages, onCancel, isCancell
             </p>
           </div>
         )}
+
+        {/* Detection Info Banner */}
+        {(() => {
+          const detection = parseDetectionInfo(activeJob.error_message);
+          if (!detection || detection.totalListings === 0) return null;
+          const { totalListings, totalPages: detectedPages } = detection;
+          const quickOptions = [
+            { label: '5 pages', value: 5 },
+            { label: '10 pages', value: 10 },
+            { label: '20 pages', value: 20 },
+            { label: '50 pages', value: 50 },
+            ...(detectedPages > 50 ? [{ label: `All ${detectedPages}`, value: 0 }] : []),
+          ].filter(o => o.value === 0 || o.value <= detectedPages);
+
+          return (
+            <div className="p-3 rounded-md bg-primary/10 border border-primary/20 space-y-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <p className="text-sm font-semibold text-primary">
+                  Found {totalListings.toLocaleString()} listings across {detectedPages} pages
+                </p>
+              </div>
+              {onChangeMaxPages && isActive && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground mr-1">Scrape:</span>
+                  {quickOptions.map(opt => (
+                    <Button
+                      key={opt.value}
+                      variant={maxPages === opt.value ? 'default' : 'outline'}
+                      size="sm"
+                      className="h-6 px-2 text-xs"
+                      onClick={() => onChangeMaxPages(opt.value)}
+                    >
+                      {opt.label}
+                    </Button>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
         {/* Progress Bar */}
         <div className="space-y-1.5">
