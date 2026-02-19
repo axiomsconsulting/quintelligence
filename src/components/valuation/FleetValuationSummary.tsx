@@ -8,6 +8,10 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { 
   Accordion, 
   AccordionContent, 
@@ -26,6 +30,8 @@ import {
   AlertCircle,
   CheckCircle2,
   Percent,
+  ChevronDown,
+  Pencil,
 } from "lucide-react";
 import { 
   calculateFleetValuation, 
@@ -37,6 +43,19 @@ import { BusData, AuctionHistoryEntry } from "@/lib/valuation-engine/calculator"
 import { toast } from "sonner";
 import type { Tables } from "@/integrations/supabase/types";
 
+interface FleetOverrides {
+  totalReservePrice?: number;
+  fleetDiscountPercent?: number;
+  confidence?: number;
+  reasoning?: string;
+  // Per-bus overrides keyed by busId
+  busOverrides: Record<string, {
+    reservePrice?: number;
+    startingPrice?: number;
+    confidence?: number;
+  }>;
+}
+
 type BusRecord = Tables<"buses">;
 
 interface FleetValuationSummaryProps {
@@ -45,6 +64,8 @@ interface FleetValuationSummaryProps {
 
 export function FleetValuationSummary({ selectedBusIds }: FleetValuationSummaryProps) {
   const [isExporting, setIsExporting] = useState(false);
+  const [overridesOpen, setOverridesOpen] = useState(false);
+  const [overrides, setOverrides] = useState<FleetOverrides>({ busOverrides: {} });
 
   // Fetch selected buses
   const { data: buses, isLoading: busesLoading } = useQuery({
@@ -359,6 +380,158 @@ export function FleetValuationSummary({ selectedBusIds }: FleetValuationSummaryP
             <p className="text-sm text-muted-foreground mb-1">Analysis</p>
             <p className="text-sm">{fleetSummary.reasoning}</p>
           </div>
+
+          {/* Expert Overrides Panel */}
+          <Collapsible open={overridesOpen} onOpenChange={setOverridesOpen}>
+            <CollapsibleTrigger asChild>
+              <Button variant="outline" className="w-full justify-between">
+                <span className="flex items-center gap-2">
+                  <Pencil className="h-4 w-4" />
+                  Expert Overrides
+                  {Object.keys(overrides.busOverrides).length > 0 || overrides.totalReservePrice ? (
+                    <Badge variant="secondary" className="text-xs">Active</Badge>
+                  ) : null}
+                </span>
+                <ChevronDown className={`h-4 w-4 transition-transform ${overridesOpen ? 'rotate-180' : ''}`} />
+              </Button>
+            </CollapsibleTrigger>
+            <CollapsibleContent className="pt-4 space-y-4">
+              <p className="text-xs text-muted-foreground">
+                Override model-generated fleet prices. Changes are applied when saving.
+              </p>
+
+              {/* Fleet-level overrides */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Total Reserve Price (€)</Label>
+                  <Input
+                    type="number"
+                    placeholder={fleetSummary.fleetDiscountedTotal.toString()}
+                    value={overrides.totalReservePrice ?? ''}
+                    onChange={(e) => setOverrides(prev => ({
+                      ...prev,
+                      totalReservePrice: e.target.value ? Number(e.target.value) : undefined,
+                    }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Fleet Discount (%)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={30}
+                    placeholder={(fleetSummary.fleetDiscountPercent * 100).toFixed(0)}
+                    value={overrides.fleetDiscountPercent ?? ''}
+                    onChange={(e) => setOverrides(prev => ({
+                      ...prev,
+                      fleetDiscountPercent: e.target.value ? Number(e.target.value) : undefined,
+                    }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">Confidence (%)</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    max={100}
+                    placeholder={(fleetSummary.confidenceScore * 100).toFixed(0)}
+                    value={overrides.confidence ?? ''}
+                    onChange={(e) => setOverrides(prev => ({
+                      ...prev,
+                      confidence: e.target.value ? Number(e.target.value) : undefined,
+                    }))}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs">Reasoning Override</Label>
+                <Textarea
+                  placeholder={fleetSummary.reasoning}
+                  value={overrides.reasoning ?? ''}
+                  onChange={(e) => setOverrides(prev => ({ ...prev, reasoning: e.target.value || undefined }))}
+                  rows={2}
+                />
+              </div>
+
+              <Separator />
+
+              {/* Per-bus overrides */}
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Per-Bus Overrides</p>
+                {fleetValuation.buses.map((busVal) => (
+                  <div key={busVal.busId} className="flex items-center gap-3 p-2 rounded-lg bg-muted/30">
+                    <span className="text-xs font-medium min-w-[140px] truncate">
+                      {busVal.busData.year} {busVal.busData.make} {busVal.busData.model}
+                    </span>
+                    <div className="flex-1 grid grid-cols-3 gap-2">
+                      <Input
+                        type="number"
+                        placeholder={`Reserve: €${busVal.individualValuation.recommendedReservePrice.toLocaleString()}`}
+                        className="h-8 text-xs"
+                        value={overrides.busOverrides[busVal.busId]?.reservePrice ?? ''}
+                        onChange={(e) => setOverrides(prev => ({
+                          ...prev,
+                          busOverrides: {
+                            ...prev.busOverrides,
+                            [busVal.busId]: {
+                              ...prev.busOverrides[busVal.busId],
+                              reservePrice: e.target.value ? Number(e.target.value) : undefined,
+                            },
+                          },
+                        }))}
+                      />
+                      <Input
+                        type="number"
+                        placeholder={`Start: €${busVal.individualValuation.recommendedStartingPrice.toLocaleString()}`}
+                        className="h-8 text-xs"
+                        value={overrides.busOverrides[busVal.busId]?.startingPrice ?? ''}
+                        onChange={(e) => setOverrides(prev => ({
+                          ...prev,
+                          busOverrides: {
+                            ...prev.busOverrides,
+                            [busVal.busId]: {
+                              ...prev.busOverrides[busVal.busId],
+                              startingPrice: e.target.value ? Number(e.target.value) : undefined,
+                            },
+                          },
+                        }))}
+                      />
+                      <Input
+                        type="number"
+                        placeholder={`Conf: ${(busVal.individualValuation.confidenceScore * 100).toFixed(0)}%`}
+                        className="h-8 text-xs"
+                        min={0}
+                        max={100}
+                        value={overrides.busOverrides[busVal.busId]?.confidence ?? ''}
+                        onChange={(e) => setOverrides(prev => ({
+                          ...prev,
+                          busOverrides: {
+                            ...prev.busOverrides,
+                            [busVal.busId]: {
+                              ...prev.busOverrides[busVal.busId],
+                              confidence: e.target.value ? Number(e.target.value) : undefined,
+                            },
+                          },
+                        }))}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {Object.keys(overrides.busOverrides).some(k => overrides.busOverrides[k]?.reservePrice || overrides.busOverrides[k]?.startingPrice) || overrides.totalReservePrice ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setOverrides({ busOverrides: {} })}
+                  className="text-xs"
+                >
+                  Clear All Overrides
+                </Button>
+              ) : null}
+            </CollapsibleContent>
+          </Collapsible>
         </CardContent>
       </Card>
 
