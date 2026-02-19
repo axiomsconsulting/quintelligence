@@ -50,11 +50,24 @@ export function BulkRecalculationPanel() {
   const { data: stats, isLoading, refetch } = useQuery<RecalculationStats>({
     queryKey: ['valuation-recalc-stats'],
     queryFn: async () => {
-      const { data: records, error } = await supabase
-        .from('valuation_logs')
-        .select('id, output_data');
+      // Fetch ALL records using recursive batch fetching to bypass 1000-row limit
+      const allRecords: { id: string; output_data: any }[] = [];
+      const pageSize = 1000;
+      let from = 0;
+      while (true) {
+        const { data: batch, error } = await supabase
+          .from('valuation_logs')
+          .select('id, output_data')
+          .range(from, from + pageSize - 1);
 
-      if (error) throw error;
+        if (error) throw error;
+        if (!batch || batch.length === 0) break;
+        allRecords.push(...batch);
+        if (batch.length < pageSize) break;
+        from += pageSize;
+      }
+
+      const records = allRecords;
 
       let total = records?.length || 0;
       let hasFactors = 0;
@@ -137,13 +150,22 @@ export function BulkRecalculationPanel() {
     setLastRevalResult(null);
 
     try {
-      // Preload all baseline prices - fetch unique make/model combos first
-      const { data: uniqueBuses } = await supabase
-        .from('valuation_logs')
-        .select('input_data');
+      // Preload all baseline prices - fetch ALL unique make/model combos using batch fetching
+      const allInputData: { input_data: any }[] = [];
+      let preloadFrom = 0;
+      while (true) {
+        const { data: batch } = await supabase
+          .from('valuation_logs')
+          .select('input_data')
+          .range(preloadFrom, preloadFrom + 999);
+        if (!batch || batch.length === 0) break;
+        allInputData.push(...batch);
+        if (batch.length < 1000) break;
+        preloadFrom += 1000;
+      }
       
       const vehicleSet = new Map<string, { make: string; model: string; year?: number }>();
-      uniqueBuses?.forEach(r => {
+      allInputData.forEach(r => {
         const bus = (r.input_data as any)?.busData;
         if (bus?.make && bus?.model) {
           const key = `${bus.make}|${bus.model}`;

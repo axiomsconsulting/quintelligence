@@ -27,13 +27,26 @@ interface StockImageResult {
 export async function batchGenerateStockImages(
   onProgress?: (progress: StockImageProgress) => void
 ): Promise<StockImageResult> {
-  // Fetch records missing images (include bus data for make/model/year)
-  const { data: records, error } = await supabase
-    .from('valuation_logs')
-    .select('id, image_url, buses(make, model, year)')
-    .order('created_at', { ascending: false });
+  // Fetch ALL records using recursive batch fetching to bypass 1000-row limit
+  const allRecords: { id: string; image_url: string | null; buses: any }[] = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data: batch, error: batchError } = await supabase
+      .from('valuation_logs')
+      .select('id, image_url, buses(make, model, year)')
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
 
-  if (error) throw new Error(`Failed to fetch records: ${error.message}`);
+    if (batchError) throw new Error(`Failed to fetch records: ${batchError.message}`);
+    if (!batch || batch.length === 0) break;
+    allRecords.push(...batch);
+    if (batch.length < pageSize) break;
+    from += pageSize;
+  }
+
+  const records = allRecords;
+
   if (!records || records.length === 0) {
     return { total: 0, generated: 0, skipped: 0, errors: 0 };
   }

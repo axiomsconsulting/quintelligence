@@ -75,19 +75,29 @@ function reconstructBusData(inputData: Record<string, unknown>): BusData | null 
 export async function batchRevaluate(
   onProgress?: (progress: RevaluationProgress) => void
 ): Promise<RevaluationResult> {
-  // Fetch all valuation logs
-  const { data: records, error: fetchError } = await supabase
-    .from('valuation_logs')
-    .select('id, input_data, output_data, recommended_price')
-    .order('created_at', { ascending: false });
+  // Fetch ALL valuation logs using recursive batch fetching to bypass 1000-row limit
+  const allRecords: { id: string; input_data: any; output_data: any; recommended_price: number }[] = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data: batch, error: fetchError } = await supabase
+      .from('valuation_logs')
+      .select('id, input_data, output_data, recommended_price')
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
 
-  if (fetchError) {
-    throw new Error(`Failed to fetch records: ${fetchError.message}`);
+    if (fetchError) throw new Error(`Failed to fetch records: ${fetchError.message}`);
+    if (!batch || batch.length === 0) break;
+    allRecords.push(...batch);
+    if (batch.length < pageSize) break;
+    from += pageSize;
   }
 
-  if (!records || records.length === 0) {
+  if (allRecords.length === 0) {
     return { success: 0, errors: 0, skipped: 0, total: 0, details: [] };
   }
+
+  const records = allRecords;
 
   const total = records.length;
   let success = 0;
