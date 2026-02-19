@@ -78,15 +78,25 @@ export function enhanceFactorsWithCurrency(
 export async function batchRecalculateFactors(
   onProgress?: (processed: number, total: number, errors: number) => void
 ): Promise<{ success: number; errors: number; total: number }> {
-  // Fetch all valuation logs that need updating
-  const { data: records, error: fetchError } = await supabase
-    .from('valuation_logs')
-    .select('id, output_data, recommended_price')
-    .order('created_at', { ascending: false });
+  // Fetch ALL valuation logs using recursive batch fetching to bypass 1000-row limit
+  const allRecords: { id: string; output_data: any; recommended_price: number }[] = [];
+  const pageSize = 1000;
+  let from = 0;
+  while (true) {
+    const { data: batch, error: fetchError } = await supabase
+      .from('valuation_logs')
+      .select('id, output_data, recommended_price')
+      .order('created_at', { ascending: false })
+      .range(from, from + pageSize - 1);
 
-  if (fetchError) {
-    throw new Error(`Failed to fetch records: ${fetchError.message}`);
+    if (fetchError) throw new Error(`Failed to fetch records: ${fetchError.message}`);
+    if (!batch || batch.length === 0) break;
+    allRecords.push(...batch);
+    if (batch.length < pageSize) break;
+    from += pageSize;
   }
+
+  const records = allRecords;
 
   if (!records || records.length === 0) {
     return { success: 0, errors: 0, total: 0 };
