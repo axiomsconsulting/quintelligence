@@ -25,7 +25,7 @@ import {
   DialogTrigger,
   DialogFooter 
 } from "@/components/ui/dialog";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, History, Users, ChevronDown, Layers } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers } from "lucide-react";
 import { ValuationImageUpload } from "@/components/valuation/ValuationImageUpload";
 import {
   Collapsible,
@@ -35,7 +35,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
 import { ValuationExport } from "@/components/valuation/ValuationExport";
-import { ValuationHistory } from "@/components/valuation/ValuationHistory";
+
 import { FleetBusSelector } from "@/components/valuation/FleetBusSelector";
 import { FleetValuationSummary } from "@/components/valuation/FleetValuationSummary";
 import { ValuationResultView } from "@/components/valuation/ValuationResult";
@@ -486,26 +486,6 @@ export default function ListMyBus() {
     }
   };
 
-  const handleLoadFromHistory = useCallback((historyItem: any) => {
-    const busData = historyItem.input_data?.busData;
-    if (!busData) return;
-    if (busData.vin) form.setValue("vin", busData.vin);
-    if (busData.brand) form.setValue("brand", busData.brand);
-    if (busData.model) form.setValue("model", busData.model);
-    if (busData.year) form.setValue("year", busData.year);
-    if (busData.mileage !== undefined) form.setValue("mileage", busData.mileage);
-    if (busData.euroNorm) form.setValue("euroNorm", busData.euroNorm);
-    if (busData.height) form.setValue("height", busData.height);
-    if (busData.kw) form.setValue("kw", busData.kw);
-    if (busData.conditionRating) form.setValue("conditionRating", busData.conditionRating);
-    if (busData.serviceHistoryType) form.setValue("serviceHistoryType", busData.serviceHistoryType);
-    if (busData.scrapFlg !== undefined) form.setValue("scrapFlg", busData.scrapFlg);
-    if (busData.seats) form.setValue("seats", busData.seats);
-    if (busData.wifi !== undefined) form.setValue("wifi", busData.wifi);
-    if (busData.toilet !== undefined) form.setValue("toilet", busData.toilet);
-    if (busData.acPassengers !== undefined) form.setValue("acPassengers", busData.acPassengers);
-    toast.success("Loaded values from history");
-  }, [form]);
 
   const getImpactIcon = (impact: "positive" | "negative" | "neutral") => {
     switch (impact) {
@@ -816,7 +796,7 @@ export default function ListMyBus() {
         </div>
       ) : (
         <div className="space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+          <div className="max-w-2xl mx-auto">
             {/* Left: Form */}
             <Card>
               <CardHeader>
@@ -1189,11 +1169,6 @@ export default function ListMyBus() {
                         <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">4</span>
                         Listing Photo
                       </h3>
-                      {listingImageUrl && (
-                        <div className="rounded-lg overflow-hidden border mb-2">
-                          <img src={listingImageUrl} alt="Vehicle" className="w-full h-40 object-cover" />
-                        </div>
-                      )}
                       <ValuationImageUpload
                         imageUrl={listingImageUrl}
                         onImageChange={setListingImageUrl}
@@ -1236,69 +1211,6 @@ export default function ListMyBus() {
                 </TooltipProvider>
               </CardContent>
             </Card>
-
-            {/* Right: Compact summary while typing */}
-            <div className="space-y-6">
-              {valuation ? (
-                <Card className="border-2 border-primary sticky top-4">
-                  <CardHeader className="pb-3">
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="flex items-center gap-2 text-lg">
-                        Quick Summary
-                        {isCalculating && <Loader2 className="h-4 w-4 animate-spin" />}
-                      </CardTitle>
-                      {assetCategory && (
-                        <Badge variant={assetCategory === 'scrap' ? 'destructive' : 'default'}>
-                          {assetCategory === 'scrap' ? 'Scrap' : 'Active'}
-                        </Badge>
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-4">
-                    {listingImageUrl && (
-                      <div className="rounded-lg overflow-hidden border">
-                        <img src={listingImageUrl} alt="Vehicle" className="w-full h-32 object-cover" />
-                      </div>
-                    )}
-                    <div className="bg-muted/50 rounded-lg p-4 text-center">
-                      <p className="text-sm text-muted-foreground">Estimated Market Value</p>
-                      <p className="text-3xl font-bold text-primary">€{valuation.recommendedReservePrice.toLocaleString()}</p>
-                    </div>
-                    <div className="grid grid-cols-2 gap-3 text-center">
-                      <div className="bg-muted/30 rounded-lg p-3">
-                        <p className="text-xs text-muted-foreground">Starting</p>
-                        <p className="text-lg font-semibold font-mono">€{valuation.recommendedStartingPrice.toLocaleString()}</p>
-                      </div>
-                      <div className="bg-muted/30 rounded-lg p-3">
-                        <p className="text-xs text-muted-foreground">Buy Now</p>
-                        <p className="text-lg font-semibold font-mono">€{valuation.recommendedBuyItNowPrice.toLocaleString()}</p>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between p-2 rounded-lg bg-muted/30">
-                      <span className="text-sm">Confidence</span>
-                      <Badge variant={valuation.confidenceScore >= 0.8 ? 'default' : 'secondary'}>
-                        {(valuation.confidenceScore * 100).toFixed(0)}%
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground text-center">
-                      Scroll down for the full valuation report ↓
-                    </p>
-                  </CardContent>
-                </Card>
-              ) : (
-                <Card className="border-2 border-dashed">
-                  <CardContent className="pt-6">
-                    <div className="text-center py-12 text-muted-foreground">
-                      <Bus className="h-12 w-12 mx-auto mb-4 opacity-30" />
-                      <p>Fill in the form to see your valuation</p>
-                    </div>
-                  </CardContent>
-                </Card>
-              )}
-
-              {/* Valuation History */}
-              <ValuationHistory onLoadValuation={handleLoadFromHistory} compact={true} />
-            </div>
           </div>
 
           {/* Full Valuation Report - Below the form/summary grid */}
