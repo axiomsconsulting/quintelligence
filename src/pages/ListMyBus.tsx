@@ -26,7 +26,7 @@ import {
   DialogFooter 
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers, RotateCcw } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers, RotateCcw, PenLine, Trash2 } from "lucide-react";
 import { ValuationImageUpload } from "@/components/valuation/ValuationImageUpload";
 import {
   Collapsible,
@@ -53,6 +53,7 @@ import {
 } from "@/lib/valuation-engine";
 import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
 import { FetchProgressTracker, FetchStage } from "@/components/import/FetchProgressTracker";
+import { BusDetailsSummaryCard } from "@/components/valuation/BusDetailsSummaryCard";
 
 const formSchema = z.object({
   vin: z.string().min(1, "VIN is required"),
@@ -247,6 +248,8 @@ export default function ListMyBus() {
   const [lastSavedValuationId, setLastSavedValuationId] = useState<string | null>(null);
   const [forceAIParsing, setForceAIParsing] = useState(false);
   const [listingImageUrl, setListingImageUrl] = useState<string | null>(null);
+  const [isManualFormOpen, setIsManualFormOpen] = useState(false);
+  const [dataSource, setDataSource] = useState<'fetch' | 'manual' | null>(null);
   
   const [isFleetMode, setIsFleetMode] = useState(false);
   const [selectedFleetBusIds, setSelectedFleetBusIds] = useState<string[]>([]);
@@ -594,6 +597,8 @@ export default function ListMyBus() {
       }
       
       setFetchStage('complete');
+      setDataSource('fetch');
+      setIsManualFormOpen(false);
       setTimeout(() => {
         setFetchDialogOpen(false);
         setFetchUrl("");
@@ -622,6 +627,29 @@ export default function ListMyBus() {
   const valuationRef = useRef<HTMLDivElement>(null);
 
   const hasOverrides = Object.values(valuationOverrides).some(v => v !== undefined);
+
+  // Derived: has enough data to show summary card
+  const hasData = !!(watchedValues.brand && watchedValues.model && watchedValues.year);
+
+  const handleEditFromSummary = () => {
+    setIsManualFormOpen(true);
+  };
+
+  const handleDeleteData = () => {
+    form.reset();
+    setValuation(null);
+    setExtractionSources({});
+    setListingImageUrl(null);
+    setDataSource(null);
+    setIsManualFormOpen(false);
+    setValuationOverrides({});
+    setLastSavedValuationId(null);
+  };
+
+  const handleManualFormSave = () => {
+    setIsManualFormOpen(false);
+    if (!dataSource) setDataSource('manual');
+  };
 
   // Action buttons component (reused above and below valuation)
   const ActionButtons = () => (
@@ -949,423 +977,543 @@ export default function ListMyBus() {
           </div>
         </div>
       ) : (
-        <div className="space-y-8">
-          <div className="max-w-2xl mx-auto">
-            {/* Left: Form */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Bus Details</CardTitle>
-                <CardDescription>Fill in the details to get an accurate valuation</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <TooltipProvider>
-                <Form {...form}>
-                  <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                    {/* Required Fields Progress */}
-                    {(() => {
-                      const requiredFields = [watchedValues.vin, watchedValues.brand, watchedValues.model, watchedValues.year, watchedValues.mileage];
-                      const filled = requiredFields.filter(v => v && v !== '' && v !== 0).length;
-                      return (
-                        <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 border">
-                          <div className="flex-1">
-                            <div className="flex items-center justify-between mb-1">
-                              <span className="text-xs font-medium text-muted-foreground">{filled} of 5 required fields</span>
-                              <span className="text-xs text-muted-foreground">{Math.round((filled / 5) * 100)}%</span>
-                            </div>
-                            <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
-                              <div className="h-full bg-primary rounded-full transition-all duration-300" style={{ width: `${(filled / 5) * 100}%` }} />
+        <div className="space-y-6">
+          {/* Summary Card: shown when data exists and form is closed */}
+          {hasData && !isManualFormOpen && (
+            <div className="max-w-2xl mx-auto space-y-4">
+              <BusDetailsSummaryCard
+                values={watchedValues}
+                imageUrl={listingImageUrl}
+                dataSource={dataSource}
+                onEdit={handleEditFromSummary}
+                onDelete={handleDeleteData}
+                extractionSources={extractionSources as Record<string, string>}
+              />
+
+              {/* Listing Photo (compact) */}
+              <ValuationImageUpload
+                imageUrl={listingImageUrl}
+                onImageChange={setListingImageUrl}
+                bucket="valuation-images"
+              />
+
+              {/* Value Now + Actions */}
+              <div className="space-y-3">
+                <Button 
+                  type="button"
+                  variant="default"
+                  size="lg"
+                  className="w-full"
+                  disabled={isCalculating}
+                  onClick={() => calculateValuation(form.getValues())}
+                >
+                  {isCalculating ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Calculating...</>
+                  ) : (
+                    <><Calculator className="mr-2 h-4 w-4" />Value Now</>
+                  )}
+                </Button>
+                <div className="grid grid-cols-2 gap-3">
+                  <Button type="button" variant="outline" size="default" disabled={isSavingToHistory || !valuation || isSubmitting}
+                    onClick={() => saveToHistoryOnly(form.getValues())}>
+                    {isSavingToHistory ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</>) : (<><Save className="mr-2 h-4 w-4" />Save Valuation</>)}
+                  </Button>
+                  <Button type="button" size="default" disabled={isSubmitting || !valuation || isSavingToHistory}
+                    onClick={() => form.handleSubmit(onSubmit)()}>
+                    {isSubmitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Adding...</>) : (<><Package className="mr-2 h-4 w-4" />Add to Inventory</>)}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Entry options: shown when no data and form is closed */}
+          {!hasData && !isManualFormOpen && (
+            <div className="max-w-2xl mx-auto">
+              <Card>
+                <CardContent className="p-8 text-center space-y-6">
+                  <div>
+                    <Bus className="w-12 h-12 mx-auto text-muted-foreground/40 mb-3" />
+                    <h3 className="text-lg font-semibold">How would you like to add bus details?</h3>
+                    <p className="text-sm text-muted-foreground mt-1">
+                      Fetch from a listing URL for the fastest experience, or enter details manually.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <Button
+                      variant="outline"
+                      className="h-auto py-4 flex flex-col items-center gap-2"
+                      onClick={() => setFetchDialogOpen(true)}
+                    >
+                      <LinkIcon className="w-6 h-6 text-primary" />
+                      <span className="font-medium">Fetch from URL</span>
+                      <span className="text-[10px] text-muted-foreground">Auto-extract details</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-auto py-4 flex flex-col items-center gap-2"
+                      onClick={() => navigate("/bulk-valuation")}
+                    >
+                      <Layers className="w-6 h-6 text-primary" />
+                      <span className="font-medium">Bulk Valuation</span>
+                      <span className="text-[10px] text-muted-foreground">Multiple vehicles</span>
+                    </Button>
+                    <Button
+                      variant="outline"
+                      className="h-auto py-4 flex flex-col items-center gap-2"
+                      onClick={() => { setIsManualFormOpen(true); setDataSource('manual'); }}
+                    >
+                      <PenLine className="w-6 h-6 text-primary" />
+                      <span className="font-medium">Manually Enter</span>
+                      <span className="text-[10px] text-muted-foreground">Type all details</span>
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {/* Manual Form: shown when explicitly opened */}
+          {isManualFormOpen && (
+            <div className="max-w-2xl mx-auto">
+              <Card>
+                <CardHeader>
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <CardTitle>{hasData ? 'Edit Bus Details' : 'Enter Bus Details'}</CardTitle>
+                      <CardDescription>
+                        {hasData ? 'Update the details below and save' : 'Fill in the details to get an accurate valuation'}
+                      </CardDescription>
+                    </div>
+                    {hasData && (
+                      <Button variant="ghost" size="sm" onClick={handleManualFormSave}>
+                        Done
+                      </Button>
+                    )}
+                  </div>
+                </CardHeader>
+                <CardContent>
+                  <TooltipProvider>
+                  <Form {...form}>
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                      {/* Required Fields Progress */}
+                      {(() => {
+                        const requiredFields = [watchedValues.vin, watchedValues.brand, watchedValues.model, watchedValues.year, watchedValues.mileage];
+                        const filled = requiredFields.filter(v => v && v !== '' && v !== 0).length;
+                        return (
+                          <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 border">
+                            <div className="flex-1">
+                              <div className="flex items-center justify-between mb-1">
+                                <span className="text-xs font-medium text-muted-foreground">{filled} of 5 required fields</span>
+                                <span className="text-xs text-muted-foreground">{Math.round((filled / 5) * 100)}%</span>
+                              </div>
+                              <div className="w-full h-1.5 bg-muted rounded-full overflow-hidden">
+                                <div className="h-full bg-primary rounded-full transition-all duration-300" style={{ width: `${(filled / 5) * 100}%` }} />
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    })()}
+                        );
+                      })()}
 
-                    {/* Section 1: Identification */}
-                    <div className="space-y-4">
-                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">1</span>
-                        Identification
-                      </h3>
-                      <FormField control={form.control} name="vin" render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="flex items-center">
-                            VIN (Vehicle Identification Number)
-                            <ExtractionSourceBadge source={extractionSources.vin} fieldName="VIN" />
-                          </FormLabel>
-                          <FormControl><Input placeholder="e.g., WDB9066331S123456" {...field} /></FormControl>
-                          <FormDescription>Used to check auction history for this vehicle</FormDescription>
-                          <FormMessage />
-                        </FormItem>
-                      )} />
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <FormField control={form.control} name="brand" render={({ field }) => (
-                          <FormItem className="relative">
+                      {/* Section 1: Identification */}
+                      <div className="space-y-4">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">1</span>
+                          Identification
+                        </h3>
+                        <FormField control={form.control} name="vin" render={({ field }) => (
+                          <FormItem>
                             <FormLabel className="flex items-center">
-                              Brand
-                              <ExtractionSourceBadge source={extractionSources.make} fieldName="Brand" />
+                              VIN (Vehicle Identification Number)
+                              <ExtractionSourceBadge source={extractionSources.vin} fieldName="VIN" />
                             </FormLabel>
-                            <FormControl>
-                              <div className="relative">
-                                <Input 
-                                  placeholder="e.g., Mercedes-Benz" 
-                                  {...field}
-                                  onChange={(e) => {
-                                    field.onChange(e);
-                                    const suggestions = getBrandSuggestions(e.target.value);
-                                    setBrandSuggestions(suggestions);
-                                    setShowBrandSuggestions(suggestions.length > 0 && e.target.value.length >= 2);
-                                  }}
-                                  onFocus={() => {
-                                    if (field.value) {
-                                      const suggestions = getBrandSuggestions(field.value);
-                                      setBrandSuggestions(suggestions);
-                                      setShowBrandSuggestions(suggestions.length > 0);
-                                    }
-                                  }}
-                                  onBlur={() => setTimeout(() => setShowBrandSuggestions(false), 150)}
-                                />
-                                {showBrandSuggestions && brandSuggestions.length > 0 && (
-                                  <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
-                                    {brandSuggestions.map((brand) => (
-                                      <div key={brand} className="px-3 py-2 cursor-pointer hover:bg-accent hover:text-accent-foreground text-sm"
-                                        onClick={() => { field.onChange(brand); setShowBrandSuggestions(false); }}>
-                                        {brand}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </FormControl>
-                            <FormDescription className="text-xs">Type to search or enter custom brand</FormDescription>
+                            <FormControl><Input placeholder="e.g., WDB9066331S123456" {...field} /></FormControl>
+                            <FormDescription>Used to check auction history for this vehicle</FormDescription>
                             <FormMessage />
                           </FormItem>
                         )} />
 
-                        <FormField control={form.control} name="model" render={({ field }) => (
-                          <FormItem className="relative">
-                            <FormLabel className="flex items-center">
-                              Model
-                              <ExtractionSourceBadge source={extractionSources.model} fieldName="Model" />
-                            </FormLabel>
-                            <FormControl>
-                              <div className="relative">
-                                <Input 
-                                  placeholder="e.g., Tourismo" 
-                                  {...field}
-                                  onChange={(e) => {
-                                    field.onChange(e);
-                                    const currentBrand = form.getValues("brand");
-                                    const suggestions = getModelSuggestions(e.target.value, currentBrand);
-                                    setModelSuggestions(suggestions);
-                                    setShowModelSuggestions(suggestions.length > 0);
-                                  }}
-                                  onFocus={() => {
-                                    const currentBrand = form.getValues("brand");
-                                    const suggestions = getModelSuggestions(field.value, currentBrand);
-                                    setModelSuggestions(suggestions);
-                                    setShowModelSuggestions(suggestions.length > 0);
-                                  }}
-                                  onBlur={() => setTimeout(() => setShowModelSuggestions(false), 150)}
-                                />
-                                {showModelSuggestions && modelSuggestions.length > 0 && (
-                                  <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
-                                    {modelSuggestions.map((model) => (
-                                      <div key={model} className="px-3 py-2 cursor-pointer hover:bg-accent hover:text-accent-foreground text-sm"
-                                        onClick={() => { field.onChange(model); setShowModelSuggestions(false); }}>
-                                        {model}
-                                      </div>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </FormControl>
-                            <FormDescription className="text-xs">Type to search or enter custom model</FormDescription>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <FormField control={form.control} name="year" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Year<ExtractionSourceBadge source={extractionSources.year} fieldName="Year" /></FormLabel>
-                            <FormControl><Input type="number" {...field} /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                        <FormField control={form.control} name="mileage" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Mileage (km)<ExtractionSourceBadge source={extractionSources.mileage} fieldName="Mileage" /></FormLabel>
-                            <FormControl><Input type="number" placeholder="e.g., 350000" {...field} /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                      </div>
-                    </div>
-
-                    {/* Section 2: Condition & Specs */}
-                    <div className="space-y-4">
-                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">2</span>
-                        Condition & Specs
-                      </h3>
-                      <div className="grid grid-cols-2 gap-4">
-                        <FormField control={form.control} name="euroNorm" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Euro Standard<ExtractionSourceBadge source={extractionSources.euro_norm} fieldName="Euro Standard" /></FormLabel>
-                            <Select onValueChange={field.onChange} defaultValue={field.value}>
-                              <FormControl><SelectTrigger><SelectValue placeholder="Select standard" /></SelectTrigger></FormControl>
-                              <SelectContent>{EURO_NORMS.map((norm) => (<SelectItem key={norm} value={norm}>{norm}</SelectItem>))}</SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                        <FormField control={form.control} name="height" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Height (m)<ExtractionSourceBadge source={extractionSources.height} fieldName="Height" /></FormLabel>
-                            <FormControl><Input type="number" step="0.1" placeholder="e.g., 3.5" {...field} /></FormControl>
-                            <FormDescription>Luxury coaches &gt; 3.4m</FormDescription>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <FormField control={form.control} name="kw" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Power (kW)<ExtractionSourceBadge source={extractionSources.kw} fieldName="Power" /></FormLabel>
-                            <FormControl><Input type="number" placeholder="e.g., 300" {...field} /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                        <FormField control={form.control} name="seats" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Seats<ExtractionSourceBadge source={extractionSources.seats} fieldName="Seats" /></FormLabel>
-                            <FormControl><Input type="number" placeholder="e.g., 55" {...field} /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                      </div>
-
-                      <div className="grid grid-cols-2 gap-4">
-                        <FormField control={form.control} name="fuelType" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Fuel Type<ExtractionSourceBadge source={extractionSources.fuel_type} fieldName="Fuel Type" /></FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value}>
-                              <FormControl><SelectTrigger><SelectValue placeholder="Select fuel type" /></SelectTrigger></FormControl>
-                              <SelectContent>
-                                <SelectItem value="diesel">Diesel</SelectItem>
-                                <SelectItem value="electric">Electric</SelectItem>
-                                <SelectItem value="hybrid">Hybrid</SelectItem>
-                                <SelectItem value="cng">CNG</SelectItem>
-                                <SelectItem value="lng">LNG</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                        <FormField control={form.control} name="transmission" render={({ field }) => (
-                          <FormItem>
-                            <FormLabel className="flex items-center">Transmission<ExtractionSourceBadge source={extractionSources.transmission} fieldName="Transmission" /></FormLabel>
-                            <Select onValueChange={field.onChange} value={field.value}>
-                              <FormControl><SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger></FormControl>
-                              <SelectContent>
-                                <SelectItem value="automatic">Automatic</SelectItem>
-                                <SelectItem value="manual">Manual</SelectItem>
-                                <SelectItem value="semi-automatic">Semi-Automatic</SelectItem>
-                              </SelectContent>
-                            </Select>
-                            <FormMessage />
-                          </FormItem>
-                        )} />
-                      </div>
-                    </div>
-
-                    {/* Section 3: Advanced (Collapsible) */}
-                    <Collapsible>
-                      <CollapsibleTrigger asChild>
-                        <button type="button" className="flex items-center gap-2 text-sm font-semibold text-foreground w-full group">
-                          <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">3</span>
-                          Advanced Options & Features
-                          <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
-                        </button>
-                      </CollapsibleTrigger>
-                      <CollapsibleContent className="space-y-4 pt-3">
                         <div className="grid grid-cols-2 gap-4">
-                          <FormField control={form.control} name="conditionRating" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel className="flex items-center">Condition Rating (1-10)<ExtractionSourceBadge source={extractionSources.condition_rating} fieldName="Condition Rating" /></FormLabel>
-                              <FormControl><Input type="number" min={1} max={10} {...field} /></FormControl>
+                          <FormField control={form.control} name="brand" render={({ field }) => (
+                            <FormItem className="relative">
+                              <FormLabel className="flex items-center">
+                                Brand
+                                <ExtractionSourceBadge source={extractionSources.make} fieldName="Brand" />
+                              </FormLabel>
+                              <FormControl>
+                                <div className="relative">
+                                  <Input 
+                                    placeholder="e.g., Mercedes-Benz" 
+                                    {...field}
+                                    onChange={(e) => {
+                                      field.onChange(e);
+                                      const suggestions = getBrandSuggestions(e.target.value);
+                                      setBrandSuggestions(suggestions);
+                                      setShowBrandSuggestions(suggestions.length > 0 && e.target.value.length >= 2);
+                                    }}
+                                    onFocus={() => {
+                                      if (field.value) {
+                                        const suggestions = getBrandSuggestions(field.value);
+                                        setBrandSuggestions(suggestions);
+                                        setShowBrandSuggestions(suggestions.length > 0);
+                                      }
+                                    }}
+                                    onBlur={() => setTimeout(() => setShowBrandSuggestions(false), 150)}
+                                  />
+                                  {showBrandSuggestions && brandSuggestions.length > 0 && (
+                                    <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
+                                      {brandSuggestions.map((brand) => (
+                                        <div key={brand} className="px-3 py-2 cursor-pointer hover:bg-accent hover:text-accent-foreground text-sm"
+                                          onClick={() => { field.onChange(brand); setShowBrandSuggestions(false); }}>
+                                          {brand}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </FormControl>
+                              <FormDescription className="text-xs">Type to search or enter custom brand</FormDescription>
                               <FormMessage />
                             </FormItem>
                           )} />
-                          <FormField control={form.control} name="serviceHistoryType" render={({ field }) => (
+
+                          <FormField control={form.control} name="model" render={({ field }) => (
+                            <FormItem className="relative">
+                              <FormLabel className="flex items-center">
+                                Model
+                                <ExtractionSourceBadge source={extractionSources.model} fieldName="Model" />
+                              </FormLabel>
+                              <FormControl>
+                                <div className="relative">
+                                  <Input 
+                                    placeholder="e.g., Tourismo" 
+                                    {...field}
+                                    onChange={(e) => {
+                                      field.onChange(e);
+                                      const currentBrand = form.getValues("brand");
+                                      const suggestions = getModelSuggestions(e.target.value, currentBrand);
+                                      setModelSuggestions(suggestions);
+                                      setShowModelSuggestions(suggestions.length > 0);
+                                    }}
+                                    onFocus={() => {
+                                      const currentBrand = form.getValues("brand");
+                                      const suggestions = getModelSuggestions(field.value, currentBrand);
+                                      setModelSuggestions(suggestions);
+                                      setShowModelSuggestions(suggestions.length > 0);
+                                    }}
+                                    onBlur={() => setTimeout(() => setShowModelSuggestions(false), 150)}
+                                  />
+                                  {showModelSuggestions && modelSuggestions.length > 0 && (
+                                    <div className="absolute z-50 w-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-48 overflow-auto">
+                                      {modelSuggestions.map((model) => (
+                                        <div key={model} className="px-3 py-2 cursor-pointer hover:bg-accent hover:text-accent-foreground text-sm"
+                                          onClick={() => { field.onChange(model); setShowModelSuggestions(false); }}>
+                                          {model}
+                                        </div>
+                                      ))}
+                                    </div>
+                                  )}
+                                </div>
+                              </FormControl>
+                              <FormDescription className="text-xs">Type to search or enter custom model</FormDescription>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <FormField control={form.control} name="year" render={({ field }) => (
                             <FormItem>
-                              <FormLabel className="flex items-center">Service History<ExtractionSourceBadge source={extractionSources.service_history_type} fieldName="Service History" /></FormLabel>
+                              <FormLabel className="flex items-center">Year<ExtractionSourceBadge source={extractionSources.year} fieldName="Year" /></FormLabel>
+                              <FormControl><Input type="number" {...field} /></FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                          <FormField control={form.control} name="mileage" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Mileage (km)<ExtractionSourceBadge source={extractionSources.mileage} fieldName="Mileage" /></FormLabel>
+                              <FormControl><Input type="number" placeholder="e.g., 350000" {...field} /></FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                        </div>
+                      </div>
+
+                      {/* Section 2: Condition & Specs */}
+                      <div className="space-y-4">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-primary/10 text-primary flex items-center justify-center text-xs font-bold">2</span>
+                          Condition & Specs
+                        </h3>
+                        <div className="grid grid-cols-2 gap-4">
+                          <FormField control={form.control} name="euroNorm" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Euro Standard<ExtractionSourceBadge source={extractionSources.euro_norm} fieldName="Euro Standard" /></FormLabel>
                               <Select onValueChange={field.onChange} defaultValue={field.value}>
-                                <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                                <FormControl><SelectTrigger><SelectValue placeholder="Select standard" /></SelectTrigger></FormControl>
+                                <SelectContent>{EURO_NORMS.map((norm) => (<SelectItem key={norm} value={norm}>{norm}</SelectItem>))}</SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                          <FormField control={form.control} name="height" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Height (m)<ExtractionSourceBadge source={extractionSources.height} fieldName="Height" /></FormLabel>
+                              <FormControl><Input type="number" step="0.1" placeholder="e.g., 3.5" {...field} /></FormControl>
+                              <FormDescription>Luxury coaches &gt; 3.4m</FormDescription>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <FormField control={form.control} name="kw" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Power (kW)<ExtractionSourceBadge source={extractionSources.kw} fieldName="Power" /></FormLabel>
+                              <FormControl><Input type="number" placeholder="e.g., 300" {...field} /></FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                          <FormField control={form.control} name="seats" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Seats<ExtractionSourceBadge source={extractionSources.seats} fieldName="Seats" /></FormLabel>
+                              <FormControl><Input type="number" placeholder="e.g., 55" {...field} /></FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                          <FormField control={form.control} name="fuelType" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Fuel Type<ExtractionSourceBadge source={extractionSources.fuel_type} fieldName="Fuel Type" /></FormLabel>
+                              <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl><SelectTrigger><SelectValue placeholder="Select fuel type" /></SelectTrigger></FormControl>
                                 <SelectContent>
-                                  <SelectItem value="full">Full</SelectItem>
-                                  <SelectItem value="partial">Partial</SelectItem>
-                                  <SelectItem value="none">None</SelectItem>
+                                  <SelectItem value="diesel">Diesel</SelectItem>
+                                  <SelectItem value="electric">Electric</SelectItem>
+                                  <SelectItem value="hybrid">Hybrid</SelectItem>
+                                  <SelectItem value="cng">CNG</SelectItem>
+                                  <SelectItem value="lng">LNG</SelectItem>
+                                </SelectContent>
+                              </Select>
+                              <FormMessage />
+                            </FormItem>
+                          )} />
+                          <FormField control={form.control} name="transmission" render={({ field }) => (
+                            <FormItem>
+                              <FormLabel className="flex items-center">Transmission<ExtractionSourceBadge source={extractionSources.transmission} fieldName="Transmission" /></FormLabel>
+                              <Select onValueChange={field.onChange} value={field.value}>
+                                <FormControl><SelectTrigger><SelectValue placeholder="Select type" /></SelectTrigger></FormControl>
+                                <SelectContent>
+                                  <SelectItem value="automatic">Automatic</SelectItem>
+                                  <SelectItem value="manual">Manual</SelectItem>
+                                  <SelectItem value="semi-automatic">Semi-Automatic</SelectItem>
                                 </SelectContent>
                               </Select>
                               <FormMessage />
                             </FormItem>
                           )} />
                         </div>
+                      </div>
 
-                        <div className="grid grid-cols-3 gap-4">
-                          <FormField control={form.control} name="standingPlaces" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Standing Places</FormLabel>
-                              <FormControl><Input type="number" placeholder="e.g., 30" {...field} /></FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )} />
-                          <FormField control={form.control} name="length" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Length (m)</FormLabel>
-                              <FormControl><Input type="number" step="0.1" placeholder="e.g., 12.0" {...field} /></FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )} />
-                          <FormField control={form.control} name="doorCount" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Doors</FormLabel>
-                              <FormControl><Input type="number" placeholder="e.g., 2" {...field} /></FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )} />
-                        </div>
+                      {/* Section 3: Advanced (Collapsible) */}
+                      <Collapsible>
+                        <CollapsibleTrigger asChild>
+                          <button type="button" className="flex items-center gap-2 text-sm font-semibold text-foreground w-full group">
+                            <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">3</span>
+                            Advanced Options & Features
+                            <ChevronDown className="w-4 h-4 text-muted-foreground transition-transform group-data-[state=open]:rotate-180" />
+                          </button>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="space-y-4 pt-3">
+                          <div className="grid grid-cols-2 gap-4">
+                            <FormField control={form.control} name="conditionRating" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="flex items-center">Condition Rating (1-10)<ExtractionSourceBadge source={extractionSources.condition_rating} fieldName="Condition Rating" /></FormLabel>
+                                <FormControl><Input type="number" min={1} max={10} {...field} /></FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                            <FormField control={form.control} name="serviceHistoryType" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel className="flex items-center">Service History<ExtractionSourceBadge source={extractionSources.service_history_type} fieldName="Service History" /></FormLabel>
+                                <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                  <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                                  <SelectContent>
+                                    <SelectItem value="full">Full</SelectItem>
+                                    <SelectItem value="partial">Partial</SelectItem>
+                                    <SelectItem value="none">None</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                          </div>
 
-                        <div className="grid grid-cols-2 gap-4">
-                          <FormField control={form.control} name="previousOwners" render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Previous Owners</FormLabel>
-                              <FormControl><Input type="number" placeholder="e.g., 2" {...field} /></FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )} />
-                          <FormField control={form.control} name="accidentHistory" render={({ field }) => (
-                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
+                          <div className="grid grid-cols-3 gap-4">
+                            <FormField control={form.control} name="standingPlaces" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Standing Places</FormLabel>
+                                <FormControl><Input type="number" placeholder="e.g., 30" {...field} /></FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                            <FormField control={form.control} name="length" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Length (m)</FormLabel>
+                                <FormControl><Input type="number" step="0.1" placeholder="e.g., 12.0" {...field} /></FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                            <FormField control={form.control} name="doorCount" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Doors</FormLabel>
+                                <FormControl><Input type="number" placeholder="e.g., 2" {...field} /></FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-4">
+                            <FormField control={form.control} name="previousOwners" render={({ field }) => (
+                              <FormItem>
+                                <FormLabel>Previous Owners</FormLabel>
+                                <FormControl><Input type="number" placeholder="e.g., 2" {...field} /></FormControl>
+                                <FormMessage />
+                              </FormItem>
+                            )} />
+                            <FormField control={form.control} name="accidentHistory" render={({ field }) => (
+                              <FormItem className="flex flex-row items-center justify-between rounded-lg border p-3">
+                                <div className="space-y-0.5">
+                                  <FormLabel>Accident History</FormLabel>
+                                  <FormDescription className="text-xs">Known prior accidents</FormDescription>
+                                </div>
+                                <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
+                              </FormItem>
+                            )} />
+                          </div>
+
+                          {/* Comfort Features */}
+                          <div className="space-y-3">
+                            <Label className="text-sm font-medium">Comfort & Features</Label>
+                            <div className="grid grid-cols-2 gap-3">
+                              {[
+                                { name: "wifi" as const, label: "WiFi" },
+                                { name: "toilet" as const, label: "Toilet" },
+                                { name: "acPassengers" as const, label: "Passenger A/C" },
+                                { name: "wheelchairRamp" as const, label: "Wheelchair Ramp" },
+                                { name: "usbCharging" as const, label: "USB Charging" },
+                                { name: "luggageCompartment" as const, label: "Luggage Compartment" },
+                              ].map(({ name, label }) => (
+                                <FormField key={name} control={form.control} name={name} render={({ field }) => (
+                                  <FormItem className="flex flex-row items-center space-x-2 space-y-0">
+                                    <FormControl>
+                                      <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                    </FormControl>
+                                    <FormLabel className="text-sm font-normal cursor-pointer">{label}</FormLabel>
+                                  </FormItem>
+                                )} />
+                              ))}
+                            </div>
+                          </div>
+
+                          <FormField control={form.control} name="scrapFlg" render={({ field }) => (
+                            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
                               <div className="space-y-0.5">
-                                <FormLabel>Accident History</FormLabel>
-                                <FormDescription className="text-xs">Known prior accidents</FormDescription>
+                                <FormLabel className="text-base">Scrap / Blocked Asset</FormLabel>
+                                <FormDescription>Mark if this vehicle is for scrap or is blocked</FormDescription>
                               </div>
                               <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
                             </FormItem>
                           )} />
-                        </div>
 
-                        {/* Comfort Features */}
-                        <div className="space-y-3">
-                          <Label className="text-sm font-medium">Comfort & Features</Label>
-                          <div className="grid grid-cols-2 gap-3">
-                            {[
-                              { name: "wifi" as const, label: "WiFi" },
-                              { name: "toilet" as const, label: "Toilet" },
-                              { name: "acPassengers" as const, label: "Passenger A/C" },
-                              { name: "wheelchairRamp" as const, label: "Wheelchair Ramp" },
-                              { name: "usbCharging" as const, label: "USB Charging" },
-                              { name: "luggageCompartment" as const, label: "Luggage Compartment" },
-                            ].map(({ name, label }) => (
-                              <FormField key={name} control={form.control} name={name} render={({ field }) => (
-                                <FormItem className="flex flex-row items-center space-x-2 space-y-0">
-                                  <FormControl>
-                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                                  </FormControl>
-                                  <FormLabel className="text-sm font-normal cursor-pointer">{label}</FormLabel>
-                                </FormItem>
-                              )} />
-                            ))}
-                          </div>
-                        </div>
-
-                        <FormField control={form.control} name="scrapFlg" render={({ field }) => (
-                          <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-                            <div className="space-y-0.5">
-                              <FormLabel className="text-base">Scrap / Blocked Asset</FormLabel>
-                              <FormDescription>Mark if this vehicle is for scrap or is blocked</FormDescription>
+                          {/* Seller Urgency */}
+                          <div className="rounded-lg border p-4 space-y-3">
+                            <div className="flex items-center justify-between">
+                              <div className="space-y-0.5">
+                                <Label className="text-base font-medium flex items-center gap-2">
+                                  <Users className="w-4 h-4 text-primary" />
+                                  Seller Urgency
+                                </Label>
+                                <p className="text-xs text-muted-foreground">Higher urgency reduces reserve price to accelerate sale</p>
+                              </div>
+                              <Badge variant={sellerUrgency >= 8 ? 'destructive' : sellerUrgency >= 5 ? 'secondary' : 'outline'} className="font-mono">
+                                {sellerUrgency}/10
+                              </Badge>
                             </div>
-                            <FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl>
-                          </FormItem>
-                        )} />
-
-                        {/* Seller Urgency */}
-                        <div className="rounded-lg border p-4 space-y-3">
-                          <div className="flex items-center justify-between">
-                            <div className="space-y-0.5">
-                              <Label className="text-base font-medium flex items-center gap-2">
-                                <Users className="w-4 h-4 text-primary" />
-                                Seller Urgency
-                              </Label>
-                              <p className="text-xs text-muted-foreground">Higher urgency reduces reserve price to accelerate sale</p>
+                            <Slider value={[sellerUrgency]} onValueChange={(v) => setSellerUrgency(v[0])} min={1} max={10} step={1} className="w-full" />
+                            <div className="flex justify-between text-xs text-muted-foreground">
+                              <span>No rush</span>
+                              <span>Moderate</span>
+                              <span>Liquidate ASAP</span>
                             </div>
-                            <Badge variant={sellerUrgency >= 8 ? 'destructive' : sellerUrgency >= 5 ? 'secondary' : 'outline'} className="font-mono">
-                              {sellerUrgency}/10
-                            </Badge>
                           </div>
-                          <Slider value={[sellerUrgency]} onValueChange={(v) => setSellerUrgency(v[0])} min={1} max={10} step={1} className="w-full" />
-                          <div className="flex justify-between text-xs text-muted-foreground">
-                            <span>No rush</span>
-                            <span>Moderate</span>
-                            <span>Liquidate ASAP</span>
-                          </div>
-                        </div>
-                      </CollapsibleContent>
-                    </Collapsible>
+                        </CollapsibleContent>
+                      </Collapsible>
 
-                    {/* Section: Listing Photo */}
-                    <div className="space-y-2">
-                      <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
-                        <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">4</span>
-                        Listing Photo
-                      </h3>
-                      <ValuationImageUpload
-                        imageUrl={listingImageUrl}
-                        onImageChange={setListingImageUrl}
-                        bucket="valuation-images"
-                      />
-                    </div>
-
-                    {/* Action Buttons */}
-                    <div className="space-y-3 pt-2">
-                      <Button 
-                        type="button"
-                        variant="default"
-                        size="lg"
-                        className="w-full bg-primary hover:bg-primary/90"
-                        disabled={isCalculating || !watchedValues.brand || !watchedValues.model}
-                        onClick={() => calculateValuation(form.getValues())}
-                      >
-                        {isCalculating ? (
-                          <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Calculating...</>
-                        ) : (
-                          <><Calculator className="mr-2 h-4 w-4" />Value Now</>
-                        )}
-                      </Button>
-                      <Separator className="my-2" />
-                      <div className="grid grid-cols-2 gap-3">
-                        <Button type="button" variant="outline" size="default" disabled={isSavingToHistory || !valuation || isSubmitting}
-                          onClick={() => saveToHistoryOnly(form.getValues())}>
-                          {isSavingToHistory ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</>) : (<><Save className="mr-2 h-4 w-4" />Save Valuation</>)}
-                        </Button>
-                        <Button type="submit" size="default" disabled={isSubmitting || !valuation || isSavingToHistory}>
-                          {isSubmitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Adding...</>) : (<><Package className="mr-2 h-4 w-4" />Add to Inventory</>)}
-                        </Button>
+                      {/* Section: Listing Photo */}
+                      <div className="space-y-2">
+                        <h3 className="text-sm font-semibold text-foreground flex items-center gap-2">
+                          <span className="w-5 h-5 rounded-full bg-muted text-muted-foreground flex items-center justify-center text-xs font-bold">4</span>
+                          Listing Photo
+                        </h3>
+                        <ValuationImageUpload
+                          imageUrl={listingImageUrl}
+                          onImageChange={setListingImageUrl}
+                          bucket="valuation-images"
+                        />
                       </div>
-                      <p className="text-xs text-muted-foreground text-center">
-                        <span className="font-medium">Value Now</span> updates the valuation card. <span className="font-medium">Save</span> stores to history. <span className="font-medium">Add to Inventory</span> creates a bus record.
-                      </p>
-                    </div>
-                  </form>
-                </Form>
-                </TooltipProvider>
-              </CardContent>
-            </Card>
-          </div>
+
+                      {/* Action Buttons */}
+                      <div className="space-y-3 pt-2">
+                        {hasData && dataSource && (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="lg"
+                            className="w-full"
+                            onClick={handleManualFormSave}
+                          >
+                            <Save className="mr-2 h-4 w-4" />
+                            Save Changes & Return to Summary
+                          </Button>
+                        )}
+                        <Button 
+                          type="button"
+                          variant="default"
+                          size="lg"
+                          className="w-full"
+                          disabled={isCalculating || !watchedValues.brand || !watchedValues.model}
+                          onClick={() => { calculateValuation(form.getValues()); if (!dataSource) setDataSource('manual'); }}
+                        >
+                          {isCalculating ? (
+                            <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Calculating...</>
+                          ) : (
+                            <><Calculator className="mr-2 h-4 w-4" />Value Now</>
+                          )}
+                        </Button>
+                        <Separator className="my-2" />
+                        <div className="grid grid-cols-2 gap-3">
+                          <Button type="button" variant="outline" size="default" disabled={isSavingToHistory || !valuation || isSubmitting}
+                            onClick={() => saveToHistoryOnly(form.getValues())}>
+                            {isSavingToHistory ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</>) : (<><Save className="mr-2 h-4 w-4" />Save Valuation</>)}
+                          </Button>
+                          <Button type="submit" size="default" disabled={isSubmitting || !valuation || isSavingToHistory}>
+                            {isSubmitting ? (<><Loader2 className="mr-2 h-4 w-4 animate-spin" />Adding...</>) : (<><Package className="mr-2 h-4 w-4" />Add to Inventory</>)}
+                          </Button>
+                        </div>
+                        <p className="text-xs text-muted-foreground text-center">
+                          <span className="font-medium">Value Now</span> updates the valuation card. <span className="font-medium">Save</span> stores to history. <span className="font-medium">Add to Inventory</span> creates a bus record.
+                        </p>
+                      </div>
+                    </form>
+                  </Form>
+                  </TooltipProvider>
+                </CardContent>
+              </Card>
+            </div>
+          )}
 
           {/* Full Valuation Report - Below the form/summary grid */}
           {valuation && (
