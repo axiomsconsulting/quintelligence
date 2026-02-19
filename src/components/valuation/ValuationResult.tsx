@@ -71,8 +71,8 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
   const [isLoadingData, setIsLoadingData] = useState(true);
   const [aiEnhancement, setAiEnhancement] = useState<AIEnhancementResult | null>(null);
   
-  // Price adjustment controls
-  const [startingPriceRatio, setStartingPriceRatio] = useState(result.startingPricePercent || 0.75);
+  // Price adjustment controls - initialize from calculator values for consistency
+  const [startingPriceRatio, setStartingPriceRatio] = useState(result.startingPricePercent || 0.80);
   const [reservePriceRatio, setReservePriceRatio] = useState(1.0);
   const reportRef = useRef<HTMLDivElement>(null);
 
@@ -131,14 +131,18 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
   const adjustedReservePrice = useMemo(() => {
     const basePrice = aiEnhancement?.refinedPrice || result.recommendedReservePrice;
     const multiplier = getStrategyMultiplier(strategyValue[0]);
-    const strategyAdjusted = Math.round((basePrice * multiplier) / 500) * 500;
-    // Apply reserve ratio on top of strategy adjustment
-    return Math.round((strategyAdjusted * reservePriceRatio) / 500) * 500;
+    const strategyAdjusted = basePrice * multiplier;
+    // Apply reserve ratio on top of strategy adjustment, round to nearest 100 (not 500) for precision
+    return Math.round((strategyAdjusted * reservePriceRatio) / 100) * 100;
   }, [result.recommendedReservePrice, strategyValue, aiEnhancement, reservePriceRatio]);
 
   const adjustedStartingPrice = useMemo(() => {
-    return Math.round((adjustedReservePrice * startingPriceRatio) / 500) * 500;
+    return Math.round((adjustedReservePrice * startingPriceRatio) / 100) * 100;
   }, [adjustedReservePrice, startingPriceRatio]);
+
+  const adjustedBuyNowPrice = useMemo(() => {
+    return Math.round((adjustedReservePrice * 1.10) / 100) * 100;
+  }, [adjustedReservePrice]);
 
   const handleAIEnhancement = (enhancement: AIEnhancementResult) => {
     setAiEnhancement(enhancement);
@@ -310,10 +314,10 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
             </div>
           </div>
           <p className="text-2xl lg:text-3xl font-bold font-mono tracking-tight text-emerald-600 dark:text-emerald-400">
-            €{(Math.round(adjustedReservePrice * 1.15 / 500) * 500).toLocaleString()}
+            €{adjustedBuyNowPrice.toLocaleString()}
           </p>
           <p className="text-xs text-muted-foreground mt-3">
-            115% of reserve
+            110% of reserve
           </p>
         </div>
       </div>
@@ -387,7 +391,7 @@ export function ValuationResultView({ result, onReset, busData }: ValuationResul
               </div>
               <div className="flex justify-between text-xs">
                 <span className="text-muted-foreground">Buy Now (est.)</span>
-                <span className="font-mono font-medium text-emerald-600">€{(Math.round(adjustedReservePrice * 1.15 / 500) * 500).toLocaleString()}</span>
+                <span className="font-mono font-medium text-emerald-600">€{adjustedBuyNowPrice.toLocaleString()}</span>
               </div>
             </div>
           </div>
