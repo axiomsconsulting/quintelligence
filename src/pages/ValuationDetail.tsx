@@ -443,7 +443,7 @@ export default function ValuationDetail() {
       </header>
 
       <div id="valuation-report">
-        <ValuationResultView result={result} onReset={() => navigate('/valuation')} busData={extendedBusData} />
+        <ValuationResultView result={result} onReset={() => navigate('/valuation')} busData={extendedBusData} imageUrl={valuation.image_url} />
       </div>
     </div>
   );
