@@ -61,44 +61,45 @@ Respond with ONLY a JSON object with these exact fields:
   "marketContext": "<brief market trend note>"
 }`;
 
-    const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.5-flash',
-        messages: [
-          { role: 'system', content: 'You are a valuation expert. Respond only with valid JSON. No markdown formatting.' },
-          { role: 'user', content: prompt },
-        ],
-        temperature: 0.3,
-      }),
-    });
+    const models = ['google/gemini-2.5-flash', 'google/gemini-2.5-flash-lite', 'openai/gpt-5-nano'];
+    let response: Response | null = null;
 
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error('AI gateway error:', response.status, errorText);
-      
-      if (response.status === 429) {
-        return new Response(
-          JSON.stringify({ success: false, error: 'Rate limit exceeded. Please try again shortly.' }),
-          { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
+    for (const model of models) {
+      try {
+        response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model,
+            messages: [
+              { role: 'system', content: 'You are a valuation expert. Respond only with valid JSON. No markdown formatting.' },
+              { role: 'user', content: prompt },
+            ],
+            temperature: 0.3,
+          }),
+        });
+        if (response.ok) {
+          console.log(`AI model ${model} succeeded`);
+          break;
+        }
+        console.error(`AI model ${model} failed: ${response.status}`);
+        response = null;
+      } catch (err) {
+        console.error(`AI model ${model} error:`, err);
+        response = null;
       }
-      if (response.status === 402) {
-        return new Response(
-          JSON.stringify({ success: false, error: 'AI credits exhausted.' }),
-          { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-        );
-      }
-      
+    }
+
+    if (!response || !response.ok) {
       return new Response(
-        JSON.stringify({ success: false, error: `AI estimation failed (${response.status})` }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        JSON.stringify({ success: false, error: 'All AI models unavailable. Please try again later.' }),
+        { status: 503, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
+
 
     const aiResponse = await response.json();
     const content = aiResponse.choices?.[0]?.message?.content;
