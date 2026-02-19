@@ -32,6 +32,12 @@ function getCacheKey(make: string, model: string, variant?: string, year?: numbe
 }
 
 /**
+ * Absolute minimum MSRP floor for any bus.
+ * No new bus in Europe costs less than this.
+ */
+export const MINIMUM_BUS_MSRP = 80000;
+
+/**
  * Default baseline price for unknown vehicles (European coach average)
  */
 export const DEFAULT_BASELINE_PRICE = 280000;
@@ -95,13 +101,16 @@ export async function getOriginalSellingPrice(
     const dbResult = await lookupFromDatabase(make, model, variant, year);
     
     if (dbResult && dbResult.confidence >= 0.70) {
+      // Enforce MSRP floor
+      dbResult.originalPrice = Math.max(dbResult.originalPrice, MINIMUM_BUS_MSRP);
       priceCache.set(cacheKey, dbResult);
       return dbResult;
     }
     
     // For lower confidence matches, try AI enhancement
     if (dbResult && dbResult.confidence >= 0.50) {
-      // Use database result but mark as lower confidence
+      // Enforce MSRP floor
+      dbResult.originalPrice = Math.max(dbResult.originalPrice, MINIMUM_BUS_MSRP);
       priceCache.set(cacheKey, dbResult);
       return dbResult;
     }
@@ -134,6 +143,8 @@ export async function getOriginalSellingPrice(
         return correctedResult;
       }
       
+      // Enforce MSRP floor on AI result
+      aiResult.originalPrice = Math.max(aiResult.originalPrice, MINIMUM_BUS_MSRP);
       priceCache.set(cacheKey, aiResult);
       return aiResult;
     }
