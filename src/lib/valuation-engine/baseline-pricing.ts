@@ -110,6 +110,30 @@ export async function getOriginalSellingPrice(
     const aiResult = await callPriceLookupFunction(make, model, variant, year);
     
     if (aiResult) {
+      // SANITY CHECK: If AI-returned "MSRP" is less than 40% of the make fallback,
+      // it's likely a current used market value, not the original new price.
+      // In that case, prefer the make fallback which better represents new prices.
+      const makeFallback = getMakeFallbackPrice(make);
+      if (aiResult.originalPrice < makeFallback * 0.40) {
+        console.warn(
+          `AI MSRP sanity check failed: €${aiResult.originalPrice} < 40% of make fallback €${makeFallback}. ` +
+          `AI likely returned current market value instead of original MSRP. Using make fallback.`
+        );
+        const correctedResult: BaselinePriceResult = {
+          originalPrice: makeFallback,
+          confidence: 0.55,
+          source: 'fallback',
+          details: {
+            make,
+            model,
+            sourceDetails: `Make-based MSRP (AI returned €${aiResult.originalPrice} which appears to be current market value, not original MSRP)`,
+          },
+          aiReasoning: aiResult.aiReasoning,
+        };
+        priceCache.set(cacheKey, correctedResult);
+        return correctedResult;
+      }
+      
       priceCache.set(cacheKey, aiResult);
       return aiResult;
     }
