@@ -58,15 +58,22 @@ import {
 
 // EU-focused bus auction sites
 const EU_BUS_SITES = [
-  { id: 'fleequid', name: 'Fleequid', url: 'https://fleequid.com/en', region: 'EU' },
+  { id: 'fleequid', name: 'Fleequid', url: 'https://fleequid.com/en/auctions/bus?state[]=Expired', region: 'EU', label: 'Closed Auctions' },
   { id: 'truckscout24', name: 'TruckScout24', url: 'https://www.truckscout24.com/buses/used', region: 'EU' },
   { id: 'autoline', name: 'Autoline', url: 'https://autoline.info/-/buses--c65', region: 'EU' },
-  { id: 'bpi_auctions', name: 'BPI Auctions', url: 'https://www.bpiauctions.com/auctions/buy-cars-commercial-vehicles/buses-coaches/', region: 'UK' },
-  { id: 'troostwijk', name: 'Troostwijk', url: 'https://www.troostwijkauctions.com', region: 'EU' },
-  { id: 'euro_auctions', name: 'Euro Auctions', url: 'https://www.euroauctions.com/en/equipment-search/commercial-vehicles/buses', region: 'EU' },
+  { id: 'bpi_auctions', name: 'BPI Auctions', url: 'https://www.bpiauctions.com/auctions/buy-cars-commercial-vehicles/buses-coaches/?auction_status=closed', region: 'UK', label: 'Closed Auctions' },
+  { id: 'troostwijk', name: 'Troostwijk', url: 'https://www.troostwijkauctions.com', region: 'EU', label: 'Closed Auctions' },
+  { id: 'euro_auctions', name: 'Euro Auctions', url: 'https://www.euroauctions.com/en/lot-search/commercial-vehicles/buses?status=sold', region: 'EU', label: 'Sold Lots' },
   { id: 'tradus', name: 'Tradus', url: 'https://www.tradus.com/en/buses', region: 'EU' },
   { id: 'belgian_bus_sales', name: 'Belgian Bus Sales', url: 'https://www.belgianbussales.com/en/vehicles', region: 'BE' },
-  { id: 'rbauction', name: 'Ritchie Bros (RB Auction)', url: 'https://www.rbauction.eu/search?categories=buses&rbaLocationLevelOne=EUR', region: 'EU' },
+  { id: 'rbauction', name: 'Ritchie Bros (RB Auction)', url: 'https://www.rbauction.eu/search?listingStatuses=Sold&categories=buses&rbaLocationLevelOne=EUR', region: 'EU', label: 'Sold' },
+  { id: 'mascus', name: 'Mascus', url: 'https://www.mascus.com/transportation/used-buses', region: 'EU' },
+  { id: 'bus_trader_uk', name: 'Bus & Coach Buyer', url: 'https://www.busandcoachbuyer.com/buses-for-sale/', region: 'UK' },
+  { id: 'klein_anzeigen', name: 'Kleinanzeigen (eBay DE)', url: 'https://www.kleinanzeigen.de/s-busse-reisebusse/anzeige:angebote/c228', region: 'DE' },
+  { id: 'mobile_de', name: 'Mobile.de', url: 'https://suchen.mobile.de/fahrzeuge/search.html?dam=0&isSearchRequest=true&ms=;;;;&vc=Bus', region: 'DE' },
+  { id: 'marktplaats', name: 'Marktplaats', url: 'https://www.marktplaats.nl/l/auto-s/bussen/', region: 'NL' },
+  { id: 'leboncoin', name: 'Leboncoin', url: 'https://www.leboncoin.fr/recherche?category=5&vehicle_type=bus', region: 'FR' },
+  { id: 'subito', name: 'Subito', url: 'https://www.subito.it/annunci-italia/vendita/veicoli-commerciali/?qso=true&search=autobus', region: 'IT' },
 ];
 
 interface ScrapedComparable {
@@ -1095,7 +1102,7 @@ export default function ComparablesDatabase() {
                   Site Scraper
                 </CardTitle>
                 <CardDescription>
-                  Scrape bus listings from EU auction and marketplace sites. Limited to 100 pages per run.
+                  Scrape closed/sold bus listings from EU auction and marketplace sites for pricing data.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
@@ -1132,6 +1139,9 @@ export default function ComparablesDatabase() {
                             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
                           />
                           <span className="text-sm truncate">{site.name}</span>
+                          {'label' in site && (site as any).label && (
+                            <Badge variant="secondary" className="text-[10px] shrink-0">{(site as any).label}</Badge>
+                          )}
                           <Badge variant="outline" className="text-[10px] ml-auto shrink-0">{site.region}</Badge>
                         </label>
                       );
@@ -1151,17 +1161,19 @@ export default function ComparablesDatabase() {
 
                 <div className="flex flex-wrap items-end gap-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Max Pages per Site</label>
+                    <label className="text-sm font-medium">Pages per Site</label>
                     <Select value={maxPages.toString()} onValueChange={(v) => setMaxPages(parseInt(v))}>
-                      <SelectTrigger className="w-[200px]">
+                      <SelectTrigger className="w-[220px]">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="5">5 pages</SelectItem>
                         <SelectItem value="10">10 pages</SelectItem>
-                        <SelectItem value="25">25 pages</SelectItem>
+                        <SelectItem value="20">20 pages</SelectItem>
                         <SelectItem value="50">50 pages</SelectItem>
-                        <SelectItem value="100">100 pages (max)</SelectItem>
+                        <SelectItem value="100">100 pages</SelectItem>
+                        <SelectItem value="200">200 pages</SelectItem>
+                        <SelectItem value="0">Unlimited (all pages)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
