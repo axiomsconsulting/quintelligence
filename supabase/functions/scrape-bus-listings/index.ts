@@ -183,6 +183,7 @@ interface ScrapeRequest {
   customUrl?: string;
   maxPages?: number;
   jobId?: string;
+  probeOnly?: boolean;
 }
 
 interface BusListing {
@@ -806,7 +807,7 @@ Deno.serve(async (req) => {
     const supabaseServiceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!;
     const supabase = createClient(supabaseUrl, supabaseServiceKey);
 
-    const { siteId, customUrl, maxPages = 10, jobId }: ScrapeRequest = await req.json();
+    const { siteId, customUrl, maxPages = 10, jobId, probeOnly = false }: ScrapeRequest = await req.json();
 
     // Find the site config
     let targetUrl: string;
@@ -838,7 +839,30 @@ Deno.serve(async (req) => {
       );
     }
 
-    console.log(`[AI Scraper] Starting scrape of ${siteName} (${targetUrl}), max ${maxPages} pages`);
+    console.log(`[AI Scraper] Starting ${probeOnly ? 'probe' : 'scrape'} of ${siteName} (${targetUrl}), max ${maxPages} pages`);
+
+    // ─── PROBE-ONLY MODE ────────────────────────────────────
+    if (probeOnly) {
+      const firstPage = await scrapeSinglePage(firecrawlApiKey, targetUrl, 6000);
+      if (!firstPage || firstPage.markdown.length < 100) {
+        return new Response(
+          JSON.stringify({ success: true, probeResult: { totalListings: 0, totalPages: 0, itemsPerPage: 0 } }),
+          { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+      const pageAnalysis = await aiAnalyzePage(firstPage.markdown, siteName, targetUrl);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          probeResult: {
+            totalListings: pageAnalysis?.totalListings || 0,
+            totalPages: pageAnalysis?.totalPages || 0,
+            itemsPerPage: pageAnalysis?.itemsPerPage || 0,
+          },
+        }),
+        { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      );
+    }
 
     // Update job status
     if (jobId) {
