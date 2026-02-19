@@ -2,14 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { supabase } from '@/integrations/supabase/client';
 import {
-  Bus,
-  TrendingUp,
   Database,
   FileText,
   Brain,
   GraduationCap,
   BarChart3,
   Globe,
+  Target,
+  TrendingDown,
+  Layers,
+  Activity,
 } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -21,15 +23,7 @@ interface StatItem {
   color: string;
 }
 
-export function DashboardStatsGrid({
-  totalFleet,
-  valuedCount,
-  onDrillDown,
-}: {
-  totalFleet: number;
-  valuedCount: number;
-  onDrillDown: (status: string) => void;
-}) {
+export function DashboardStatsGrid() {
   const navigate = useNavigate();
 
   const { data: comparablesCount, isLoading: loadingComps } = useQuery({
@@ -59,14 +53,18 @@ export function DashboardStatsGrid({
     queryFn: async () => {
       const { data, error } = await supabase
         .from('model_versions')
-        .select('version_number, accuracy_score, is_active')
+        .select('version_number, accuracy_score, is_active, mae, r_squared, rmse, training_data_count')
         .order('version_number', { ascending: false })
         .limit(1);
       if (error) throw error;
       const active = data?.[0];
       return {
         version: active?.version_number || 0,
-        accuracy: active?.accuracy_score != null ? `${Math.round(active.accuracy_score * 100)}%` : '—',
+        accuracy: active?.accuracy_score != null ? `${Math.round(Number(active.accuracy_score) * 100)}%` : '—',
+        mae: active?.mae != null ? `€${Math.round(Number(active.mae)).toLocaleString()}` : '—',
+        rSquared: active?.r_squared != null ? Number(active.r_squared).toFixed(3) : '—',
+        rmse: active?.rmse != null ? `€${Math.round(Number(active.rmse)).toLocaleString()}` : '—',
+        trainingCount: active?.training_data_count || 0,
       };
     },
   });
@@ -104,57 +102,86 @@ export function DashboardStatsGrid({
     },
   });
 
-  const isLoading = loadingComps || loadingReports || loadingModels || loadingTraining || loadingScrapes || loadingAuctions;
+  const { data: dataQualityAvg, isLoading: loadingQuality } = useQuery({
+    queryKey: ['dashboard-stat-data-quality'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('scraped_comparables')
+        .select('data_quality_score')
+        .not('data_quality_score', 'is', null)
+        .limit(500);
+      if (error) throw error;
+      if (!data || data.length === 0) return '—';
+      const avg = data.reduce((sum, r) => sum + (r.data_quality_score || 0), 0) / data.length;
+      return `${Math.round(avg)}%`;
+    },
+  });
+
+  const isLoading = loadingComps || loadingReports || loadingModels || loadingTraining || loadingScrapes || loadingAuctions || loadingQuality;
 
   const stats: StatItem[] = [
     {
-      label: 'Total Fleet',
-      value: totalFleet,
-      icon: Bus,
-      route: '#fleet',
+      label: 'Model Version',
+      value: modelData?.version ? `v${modelData.version}` : '—',
+      icon: Layers,
+      route: '/model-hub?tab=analytics',
       color: 'text-primary bg-primary/10',
     },
     {
-      label: 'Valued',
-      value: valuedCount,
-      icon: TrendingUp,
-      route: '#valued',
-      color: 'text-blue-500 bg-blue-500/10',
-    },
-    {
-      label: 'Comparables',
-      value: comparablesCount ?? 0,
-      icon: Database,
-      route: '/comparables',
+      label: 'Accuracy',
+      value: modelData?.accuracy ?? '—',
+      icon: Target,
+      route: '/model-hub?tab=analytics',
       color: 'text-emerald-500 bg-emerald-500/10',
     },
     {
-      label: 'Valuations',
-      value: reportsCount ?? 0,
-      icon: FileText,
-      route: '/reports?tab=valuations',
-      color: 'text-amber-500 bg-amber-500/10',
+      label: 'MAE',
+      value: modelData?.mae ?? '—',
+      icon: TrendingDown,
+      route: '/model-hub?tab=analytics',
+      color: 'text-rose-500 bg-rose-500/10',
+    },
+    {
+      label: 'R² Score',
+      value: modelData?.rSquared ?? '—',
+      icon: Brain,
+      route: '/model-hub?tab=analytics',
+      color: 'text-violet-500 bg-violet-500/10',
     },
     {
       label: 'Training Data',
       value: trainingCount ?? 0,
       icon: GraduationCap,
       route: '/model-hub?tab=training',
-      color: 'text-violet-500 bg-violet-500/10',
+      color: 'text-amber-500 bg-amber-500/10',
     },
     {
-      label: 'Model Accuracy',
-      value: modelData?.accuracy ?? '—',
-      icon: Brain,
-      route: '/model-hub?tab=analytics',
-      color: 'text-rose-500 bg-rose-500/10',
+      label: 'Data Quality',
+      value: dataQualityAvg ?? '—',
+      icon: Activity,
+      route: '/comparables',
+      color: 'text-cyan-500 bg-cyan-500/10',
+    },
+    {
+      label: 'Comparables',
+      value: comparablesCount ?? 0,
+      icon: Database,
+      route: '/comparables',
+      color: 'text-blue-500 bg-blue-500/10',
+    },
+    {
+      label: 'Valuations',
+      value: reportsCount ?? 0,
+      icon: FileText,
+      route: '/reports?tab=valuations',
+      color: 'text-indigo-500 bg-indigo-500/10',
     },
     {
       label: 'Auction Records',
       value: auctionCount ?? 0,
       icon: BarChart3,
       route: '/model-hub?tab=analytics&subtab=vin-analytics',
-      color: 'text-cyan-500 bg-cyan-500/10',
+      color: 'text-teal-500 bg-teal-500/10',
     },
     {
       label: 'Scrape Jobs',
@@ -171,24 +198,14 @@ export function DashboardStatsGrid({
     return val.toString();
   };
 
-  const handleClick = (stat: StatItem) => {
-    if (stat.route === '#fleet') {
-      onDrillDown('all');
-    } else if (stat.route === '#valued') {
-      onDrillDown('valued');
-    } else {
-      navigate(stat.route);
-    }
-  };
-
   return (
     <div className="stat-card p-4">
       <h3 className="text-sm font-semibold text-muted-foreground mb-3">Platform Overview</h3>
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
         {stats.map((stat) => (
           <button
             key={stat.label}
-            onClick={() => handleClick(stat)}
+            onClick={() => navigate(stat.route)}
             className="flex flex-col items-start gap-1.5 rounded-lg border bg-background/50 p-3 text-left transition-all hover:bg-muted/50 hover:ring-1 hover:ring-primary/20 group"
           >
             <div className={`p-1.5 rounded-md ${stat.color}`}>

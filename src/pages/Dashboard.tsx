@@ -20,6 +20,7 @@ import {
 import { useAuth } from "@/contexts/AuthContext";
 import { FeatureExplorerCard } from "@/components/dashboard/FeatureExplorerCard";
 import { DashboardStatsGrid } from "@/components/dashboard/DashboardStatsGrid";
+import { ActivitySummaryBanner } from "@/components/dashboard/ActivitySummaryBanner";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -321,17 +322,16 @@ export default function Dashboard() {
         </div>
       </header>
 
+      {/* Activity Summary Banner */}
+      <ActivitySummaryBanner />
+
       {/* Stats + Feature Explorer Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
         <div className="animate-slide-up">
           <FeatureExplorerCard />
         </div>
         <div className="animate-slide-up" style={{ animationDelay: '50ms' }}>
-          <DashboardStatsGrid
-            totalFleet={totalBuses}
-            valuedCount={valuedBuses}
-            onDrillDown={(status) => handleDrillDown(status as StatusFilter)}
-          />
+          <DashboardStatsGrid />
         </div>
       </div>
 
