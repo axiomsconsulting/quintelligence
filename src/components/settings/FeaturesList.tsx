@@ -50,20 +50,22 @@ const FEATURES: Feature[] = [
   {
     id: 'valuation',
     name: 'Valuation Engine',
-    description: 'ML-powered bus valuation with grouped form sections, real-time price calculations, and scenario comparison',
+    description: 'Champion-Challenger multi-strategy valuation with MSRP, comparable market, and AI estimates shown side-by-side',
     category: 'core',
     status: 'stable',
     icon: <Calculator className="h-5 w-5" />,
     subFeatures: [
+      'Champion-Challenger: 3 strategies (MSRP, Comparable, AI) run in parallel',
+      'Consensus selection with 25% agreement threshold',
+      'All strategy prices shown side-by-side with winner badge',
+      'Comparable market pricing from auction history & scraped data',
+      'AI market estimate via Gemini (European bus market context)',
+      'Scrap vehicle detection with visual SCRAP stamp',
       'Grouped form with progress tracker',
-      'Collapsible advanced options',
-      'Real-time ML-based pricing',
       'Price waterfall visualisation',
       'What-if scenario comparison',
       'Feature influence panel',
-      'Predictor bubble chart analytics',
       'Academic reserve pricing strategies',
-      'Strategy explainer with research citations',
       'Fleet valuation mode',
       'PDF export with full report',
       'Valuation history tracking'
@@ -133,7 +135,7 @@ const FEATURES: Feature[] = [
   {
     id: 'model-hub',
     name: 'Model Hub',
-    description: 'Unified training, analytics, import, recalculation, and algorithm documentation',
+    description: 'Unified training, analytics, import, bulk recalculation with champion-challenger, and algorithm docs',
     category: 'analytics',
     status: 'stable',
     icon: <Brain className="h-5 w-5" />,
@@ -141,7 +143,7 @@ const FEATURES: Feature[] = [
       'Model training with quality checks',
       'ML Dashboard analytics (MAE, R², RMSE)',
       'Unified data import system',
-      'Bulk recalculation panel',
+      'Bulk recalculation with champion-challenger engine',
       'Algorithm documentation',
       'Training data management'
     ]
@@ -259,22 +261,22 @@ export function FeaturesList() {
             <div>
               <CardTitle className="text-lg">About {appName}</CardTitle>
               <CardDescription>
-                v3.0.0 • Built with Lovable
+                v3.2.0 • Built with Lovable
               </CardDescription>
             </div>
           </div>
         </CardHeader>
         <CardContent>
           <p className="text-sm text-muted-foreground leading-relaxed mb-4">
-            <strong>{appName}</strong> is an intelligent bus valuation platform that combines machine learning, 
-            market comparable data, and academic reserve pricing research to deliver accurate, transparent, 
-            and auditable price estimates for coaches and buses.
+            <strong>{appName}</strong> is an intelligent bus valuation platform powered by a Champion-Challenger 
+            engine that runs three independent pricing strategies — MSRP depreciation, comparable market 
+            analysis, and AI-driven market estimates — selecting the most accurate result automatically.
           </p>
           <p className="text-sm text-muted-foreground leading-relaxed mb-4">
             Designed for fleet operators, auction houses, and asset managers, the platform ingests data from 
             9 European auction sites, trains pricing models on real sale outcomes, and provides detailed 
-            valuations with waterfall breakdowns, confidence scores, and reason codes explaining every 
-            price adjustment.
+            valuations with all strategy prices shown side-by-side, confidence scores, and reason codes 
+            explaining every price adjustment.
           </p>
           <p className="text-sm text-muted-foreground leading-relaxed">
             The application is fully white-labelled with dynamic theming, multi-language support, and 
