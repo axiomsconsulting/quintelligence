@@ -430,16 +430,35 @@ export default function ValuationDetail() {
             </Button>
           </div>
         </div>
-        <h1 className="page-title">
-          {valuation.buses?.year} {valuation.buses?.make} {valuation.buses?.model}
-        </h1>
-        <p className="page-description">
-          Full valuation report generated on {new Date(valuation.created_at).toLocaleDateString('en-GB', { 
-            day: 'numeric', 
-            month: 'long', 
-            year: 'numeric' 
-          })}
-        </p>
+        <div className="flex items-start justify-between gap-6">
+          <div className="flex-1 min-w-0">
+            <h1 className="page-title">
+              {valuation.buses?.year} {valuation.buses?.make} {valuation.buses?.model}
+            </h1>
+            <p className="page-description">
+              Full valuation report generated on {new Date(valuation.created_at).toLocaleDateString('en-GB', { 
+                day: 'numeric', 
+                month: 'long', 
+                year: 'numeric' 
+              })}
+            </p>
+          </div>
+          {valuation.image_url && (
+            <div className="relative flex-shrink-0">
+              <img
+                src={valuation.image_url}
+                alt={`${valuation.buses?.year} ${valuation.buses?.make} ${valuation.buses?.model}`}
+                className="w-40 h-28 md:w-52 md:h-36 object-cover rounded-lg border shadow-sm"
+                onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+              />
+              {valuation.image_url.includes('/stock/') && (
+                <span className="absolute top-1.5 right-1.5 bg-muted/90 text-muted-foreground text-[10px] font-medium px-1.5 py-0.5 rounded">
+                  Stock Image
+                </span>
+              )}
+            </div>
+          )}
+        </div>
       </header>
 
       <div id="valuation-report">

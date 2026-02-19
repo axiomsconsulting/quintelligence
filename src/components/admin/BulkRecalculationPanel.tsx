@@ -10,6 +10,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useAuditLog } from '@/hooks/useAuditLog';
 import { batchRecalculateFactors } from '@/lib/valuation-engine/batch-recalculate';
 import { batchRevaluate } from '@/lib/valuation-engine/batch-revaluate';
+import { batchGenerateStockImages } from '@/lib/valuation-engine/stock-images';
 import { preloadPrices } from '@/lib/valuation-engine/index';
 import { 
   RefreshCw, 
@@ -20,7 +21,8 @@ import {
   Zap,
   Clock,
   BarChart3,
-  TrendingUp
+  TrendingUp,
+  ImageIcon
 } from 'lucide-react';
 
 interface RecalculationStats {
@@ -36,10 +38,13 @@ export function BulkRecalculationPanel() {
   const queryClient = useQueryClient();
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [isRevaluating, setIsRevaluating] = useState(false);
+  const [isGeneratingImages, setIsGeneratingImages] = useState(false);
   const [progress, setProgress] = useState({ processed: 0, total: 0, errors: 0 });
   const [revalProgress, setRevalProgress] = useState({ processed: 0, total: 0, errors: 0, updated: 0, skipped: 0 });
+  const [imageProgress, setImageProgress] = useState({ processed: 0, total: 0, generated: 0, skipped: 0, errors: 0 });
   const [lastResult, setLastResult] = useState<{ success: number; errors: number; total: number } | null>(null);
   const [lastRevalResult, setLastRevalResult] = useState<{ success: number; errors: number; skipped: number; total: number; details: { id: string; oldPrice: number; newPrice: number; change: number }[] } | null>(null);
+  const [lastImageResult, setLastImageResult] = useState<{ total: number; generated: number; skipped: number; errors: number } | null>(null);
 
   // Fetch stats about valuations needing recalculation
   const { data: stats, isLoading, refetch } = useQuery<RecalculationStats>({
@@ -190,12 +195,47 @@ export function BulkRecalculationPanel() {
     }
   };
 
+  const handleBatchStockImages = async () => {
+    setIsGeneratingImages(true);
+    setImageProgress({ processed: 0, total: 0, generated: 0, skipped: 0, errors: 0 });
+    setLastImageResult(null);
+
+    try {
+      const result = await batchGenerateStockImages((prog) => {
+        setImageProgress(prog);
+      });
+
+      setLastImageResult(result);
+
+      toast({
+        title: 'Stock image generation complete',
+        description: `Generated ${result.generated} images. ${result.skipped} skipped, ${result.errors} errors.`,
+      });
+
+      queryClient.invalidateQueries({ queryKey: ['valuation_logs'] });
+      queryClient.invalidateQueries({ queryKey: ['valuation-detail'] });
+    } catch (error) {
+      console.error('Stock image generation failed:', error);
+      toast({
+        title: 'Image generation failed',
+        description: error instanceof Error ? error.message : 'Unknown error',
+        variant: 'destructive',
+      });
+    } finally {
+      setIsGeneratingImages(false);
+    }
+  };
+
   const progressPercent = progress.total > 0 
     ? Math.round((progress.processed / progress.total) * 100) 
     : 0;
 
   const revalProgressPercent = revalProgress.total > 0
     ? Math.round((revalProgress.processed / revalProgress.total) * 100)
+    : 0;
+
+  const imageProgressPercent = imageProgress.total > 0
+    ? Math.round((imageProgress.processed / imageProgress.total) * 100)
     : 0;
 
   return (
@@ -406,6 +446,70 @@ export function BulkRecalculationPanel() {
                 <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Re-valuating...</>
               ) : (
                 <><TrendingUp className="h-4 w-4 mr-2" />Run Batch Re-valuation</>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Stock Image Generation Card */}
+      <Card>
+        <CardHeader>
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+              <ImageIcon className="h-5 w-5 text-primary" />
+            </div>
+            <div>
+              <CardTitle className="text-lg">Stock Image Generation</CardTitle>
+              <CardDescription>
+                Generate AI stock images for valuations without a real scraped or uploaded image
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          {isGeneratingImages && (
+            <div className="space-y-3 p-4 rounded-lg bg-muted/30 border">
+              <div className="flex items-center justify-between text-sm">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 animate-pulse text-primary" />
+                  <span>Generating stock images...</span>
+                </div>
+                <span className="font-medium">{imageProgress.processed} / {imageProgress.total}</span>
+              </div>
+              <Progress value={imageProgressPercent} className="h-2" />
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <span>{imageProgressPercent}% complete — {imageProgress.generated} generated, {imageProgress.skipped} skipped</span>
+                {imageProgress.errors > 0 && <span className="text-destructive">{imageProgress.errors} errors</span>}
+              </div>
+            </div>
+          )}
+
+          {lastImageResult && !isGeneratingImages && (
+            <Alert variant={lastImageResult.errors > 0 ? 'destructive' : 'default'} className="border-primary/20">
+              <CheckCircle2 className="h-4 w-4" />
+              <AlertTitle>Image Generation Complete</AlertTitle>
+              <AlertDescription>
+                Generated {lastImageResult.generated} stock images.
+                {lastImageResult.skipped > 0 && ` ${lastImageResult.skipped} skipped (already have images).`}
+                {lastImageResult.errors > 0 && ` ${lastImageResult.errors} errors.`}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="flex items-center justify-between pt-4 border-t">
+            <div className="text-sm text-muted-foreground">
+              Generates AI stock photos for records without real images. Real images are never overwritten.
+            </div>
+            <Button
+              onClick={handleBatchStockImages}
+              disabled={isGeneratingImages || isRevaluating || isRecalculating}
+              variant="default"
+            >
+              {isGeneratingImages ? (
+                <><RefreshCw className="h-4 w-4 mr-2 animate-spin" />Generating...</>
+              ) : (
+                <><ImageIcon className="h-4 w-4 mr-2" />Generate Stock Images</>
               )}
             </Button>
           </div>
