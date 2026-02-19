@@ -365,7 +365,7 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
             </div>
             <div>
               <p className="text-sm font-medium text-muted-foreground">
-                Buy Now Price
+                Buy Now / Auction End Price
               </p>
               <p className="text-xs text-muted-foreground">Instant purchase</p>
             </div>
