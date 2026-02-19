@@ -338,29 +338,30 @@ export default function Dashboard() {
       </header>
 
       {/* Stats + Feature Explorer Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-        {stats.map((stat, index) => (
-          <button 
-            key={stat.label} 
-            onClick={() => handleDrillDown(stat.status)}
-            className="stat-card animate-slide-up text-left hover:ring-2 hover:ring-primary/20 transition-all cursor-pointer group"
-            style={{ animationDelay: `${index * 50}ms` }}
-          >
-            <div className="flex items-start justify-between mb-4">
-              <div className={`p-2 rounded-lg ${stat.color}`}>
-                <stat.icon className="w-5 h-5" />
-              </div>
-              <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-            </div>
-            <div className="stat-value">{stat.value}</div>
-            <div className="stat-label mt-1">{stat.label}</div>
-            <p className="text-xs text-muted-foreground mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              Click to filter
-            </p>
-          </button>
-        ))}
-        <div className="animate-slide-up" style={{ animationDelay: '100ms' }}>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        {/* Feature Explorer — spans 2 columns on md+ */}
+        <div className="md:col-span-2 animate-slide-up">
           <FeatureExplorerCard />
+        </div>
+
+        {/* Stacked stat tiles in single column */}
+        <div className="flex flex-col gap-4 animate-slide-up" style={{ animationDelay: '50ms' }}>
+          {stats.map((stat) => (
+            <button 
+              key={stat.label} 
+              onClick={() => handleDrillDown(stat.status)}
+              className="stat-card text-left hover:ring-2 hover:ring-primary/20 transition-all cursor-pointer group flex-1"
+            >
+              <div className="flex items-start justify-between mb-2">
+                <div className={`p-2 rounded-lg ${stat.color}`}>
+                  <stat.icon className="w-5 h-5" />
+                </div>
+                <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+              </div>
+              <div className="stat-value">{stat.value}</div>
+              <div className="stat-label mt-1">{stat.label}</div>
+            </button>
+          ))}
         </div>
       </div>
 
