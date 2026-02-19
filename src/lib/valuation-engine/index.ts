@@ -70,3 +70,11 @@ export {
   DEFAULT_BASELINE_PRICE,
   type BaselinePriceResult,
 } from './baseline-pricing';
+
+// Champion-Challenger valuation
+export {
+  runChampionChallenger,
+  runChampionChallengerSync,
+  type ValuationStrategy,
+  type ChampionChallengerResult,
+} from './champion-challenger';

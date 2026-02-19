@@ -7,6 +7,8 @@
 import { supabase } from "@/integrations/supabase/client";
 import type { Json } from "@/integrations/supabase/types";
 import { calculateReservePrice, getOriginalSellingPriceSync, getMakeFallbackPrice } from "./index";
+import { runChampionChallengerSync, type ValuationStrategy } from "./champion-challenger";
+import { fetchRealComparables } from "./comparables";
 import type { BusData, SellerPersona, BuyerPersona, ValuationResult } from "./calculator";
 
 interface RevaluationProgress {
@@ -131,9 +133,23 @@ export async function batchRevaluate(
           ? { region: ((inputData.buyerPersona as any).region) || 'Western Europe', maxBudget: Number((inputData.buyerPersona as any).maxBudget) || 999999, shippingSensitivity: ((inputData.buyerPersona as any).shippingSensitivity) || 'medium' }
           : defaultBuyer;
 
-        // Re-run valuation with current formulas
-        const result: ValuationResult = calculateReservePrice(busData, seller, buyer);
+        // Fetch comparables for champion-challenger
+        const { weightedAveragePrice, totalFound } = await fetchRealComparables({
+          make: busData.make,
+          model: busData.model,
+          year: busData.year,
+          mileage: busData.mileage,
+          euroNorm: busData.euroNorm,
+          limit: 15,
+        });
 
+        // Run Champion-Challenger (sync version, no AI for batch performance)
+        const ccResult = runChampionChallengerSync(
+          busData, seller, buyer,
+          weightedAveragePrice, totalFound
+        );
+
+        const result = ccResult.winner;
         const oldPrice = Number(record.recommended_price);
         const newPrice = result.recommendedReservePrice;
         const change = oldPrice > 0 ? ((newPrice - oldPrice) / oldPrice) * 100 : 0;
@@ -155,9 +171,12 @@ export async function batchRevaluate(
           startingPrice: result.recommendedStartingPrice,
           buyItNowPrice: result.recommendedBuyItNowPrice,
           startingPricePercent: result.startingPricePercent,
+          strategies: ccResult.strategies,
+          winnerStrategy: ccResult.winnerStrategy,
+          selectionReasoning: ccResult.selectionReasoning,
           revaluatedAt: new Date().toISOString(),
-          revaluationEngine: 'v3.0-corrected',
-        } as Json;
+          revaluationEngine: 'v4.0-champion-challenger',
+        } as unknown as Json;
 
         const { error: updateError } = await supabase
           .from('valuation_logs')
