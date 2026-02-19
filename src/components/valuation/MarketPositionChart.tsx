@@ -258,6 +258,18 @@ export function MarketPositionChart({
                 fill="url(#colorFrequency)" 
               />
               <ReferenceLine 
+                x={Math.round(stats.mean / 1000) * 1000} 
+                stroke="hsl(var(--chart-3))" 
+                strokeWidth={2}
+                strokeDasharray="3 3"
+                label={{
+                  value: `Avg €${(stats.mean / 1000).toFixed(0)}k`,
+                  position: 'insideTopRight',
+                  fill: 'hsl(var(--chart-3))',
+                  fontSize: 10
+                }}
+              />
+              <ReferenceLine 
                 x={Math.round(currentPrice / 1000) * 1000} 
                 stroke="hsl(var(--destructive))" 
                 strokeWidth={2}
