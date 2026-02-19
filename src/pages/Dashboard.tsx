@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 import { FeatureExplorerCard } from "@/components/dashboard/FeatureExplorerCard";
+import { DashboardStatsGrid } from "@/components/dashboard/DashboardStatsGrid";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -297,23 +298,6 @@ export default function Dashboard() {
     setCurrentPage(1);
   };
 
-  const stats = [
-    {
-      label: "Total Fleet",
-      value: totalBuses,
-      icon: Bus,
-      status: 'all' as StatusFilter,
-      color: 'bg-primary/10 text-primary',
-    },
-    {
-      label: "Valued",
-      value: valuedBuses,
-      icon: TrendingUp,
-      status: 'valued' as StatusFilter,
-      color: 'bg-blue-500/10 text-blue-500',
-    },
-  ];
-
   const displayName = profile?.display_name || profile?.first_name || user?.email?.split('@')[0] || 'there';
 
   return (
@@ -338,30 +322,16 @@ export default function Dashboard() {
       </header>
 
       {/* Stats + Feature Explorer Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        {/* Feature Explorer — spans 2 columns on md+ */}
-        <div className="md:col-span-2 animate-slide-up">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div className="animate-slide-up">
           <FeatureExplorerCard />
         </div>
-
-        {/* Stacked stat tiles in single column */}
-        <div className="flex flex-col gap-4 animate-slide-up" style={{ animationDelay: '50ms' }}>
-          {stats.map((stat) => (
-            <button 
-              key={stat.label} 
-              onClick={() => handleDrillDown(stat.status)}
-              className="stat-card text-left hover:ring-2 hover:ring-primary/20 transition-all cursor-pointer group flex-1"
-            >
-              <div className="flex items-start justify-between mb-2">
-                <div className={`p-2 rounded-lg ${stat.color}`}>
-                  <stat.icon className="w-5 h-5" />
-                </div>
-                <ChevronRight className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
-              </div>
-              <div className="stat-value">{stat.value}</div>
-              <div className="stat-label mt-1">{stat.label}</div>
-            </button>
-          ))}
+        <div className="animate-slide-up" style={{ animationDelay: '50ms' }}>
+          <DashboardStatsGrid
+            totalFleet={totalBuses}
+            valuedCount={valuedBuses}
+            onDrillDown={(status) => handleDrillDown(status as StatusFilter)}
+          />
         </div>
       </div>
 
