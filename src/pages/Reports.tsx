@@ -2,7 +2,8 @@ import { useState, useRef, Suspense, lazy, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
-import { FileText, BarChart3, Brain, Clock, GraduationCap } from 'lucide-react';
+import { FileText, BarChart3, Brain, Clock, GraduationCap, BookOpen } from 'lucide-react';
+import { AlgorithmDocumentation } from '@/components/training/AlgorithmDocumentation';
 
 const ValuationReports = lazy(() => import('@/components/reports/ValuationReports').then(m => ({ default: m.ValuationReports })));
 const AnalyticsReports = lazy(() => import('@/components/reports/AnalyticsReports').then(m => ({ default: m.AnalyticsReports })));
@@ -26,6 +27,7 @@ function TabSkeleton() {
 export default function Reports() {
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
+  const subTabParam = searchParams.get('subtab');
   const [activeTab, setActiveTab] = useState(tabParam || 'valuations');
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export default function Reports() {
       </header>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
-        <TabsList className="grid w-full grid-cols-2 lg:grid-cols-5 h-auto gap-2 bg-transparent p-0">
+        <TabsList className="grid w-full grid-cols-3 lg:grid-cols-6 h-auto gap-2 bg-transparent p-0">
           <TabsTrigger 
             value="valuations" 
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
@@ -68,6 +70,14 @@ export default function Reports() {
             <Brain className="w-4 h-4" />
             <span className="hidden sm:inline">ML Performance</span>
             <span className="sm:hidden">ML</span>
+          </TabsTrigger>
+          <TabsTrigger 
+            value="algorithm" 
+            className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
+          >
+            <BookOpen className="w-4 h-4" />
+            <span className="hidden sm:inline">Algorithm</span>
+            <span className="sm:hidden">Algo</span>
           </TabsTrigger>
           <TabsTrigger 
             value="scheduled" 
@@ -103,6 +113,10 @@ export default function Reports() {
           <Suspense fallback={<TabSkeleton />}>
             <MLPerformanceReports />
           </Suspense>
+        </TabsContent>
+
+        <TabsContent value="algorithm" className="mt-6">
+          <AlgorithmDocumentation defaultTab={activeTab === 'algorithm' ? subTabParam || undefined : undefined} />
         </TabsContent>
 
         <TabsContent value="scheduled" className="mt-6">
