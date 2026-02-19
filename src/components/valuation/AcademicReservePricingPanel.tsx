@@ -35,6 +35,8 @@ interface AcademicReservePricingPanelProps {
   onStartingPriceRatioChange: (ratio: number) => void;
   startingPriceRatio: number;
   sellerAskPrice?: number;
+  /** Unified sale probability passed from parent to keep both panels in sync */
+  unifiedSaleProbability?: number;
 }
 
 // Academic research parameters from Han et al. (2021)
@@ -148,14 +150,18 @@ export function AcademicReservePricingPanel({
   onStartingPriceRatioChange,
   startingPriceRatio,
   sellerAskPrice,
+  unifiedSaleProbability,
 }: AcademicReservePricingPanelProps) {
   const [selectedStrategy, setSelectedStrategy] = useState<string | null>(null);
 
   const bidderAttraction = useMemo(() => 
     calculateBidderAttraction(reservePriceRatio), [reservePriceRatio]);
   
+  // Use unified probability from parent if available, otherwise calculate locally
   const saleProbability = useMemo(() => 
-    calculateSaleProbability(reservePriceRatio), [reservePriceRatio]);
+    unifiedSaleProbability !== undefined ? unifiedSaleProbability : calculateSaleProbability(reservePriceRatio), 
+    [reservePriceRatio, unifiedSaleProbability]
+  );
   
   const confidenceIntervals = useMemo(() => 
     calculateConfidenceIntervals(mlValuation, reservePriceRatio), 
@@ -163,12 +169,15 @@ export function AcademicReservePricingPanel({
   );
 
   const effectiveReserve = Math.round((mlValuation * reservePriceRatio) / 500) * 500;
-  const effectiveStarting = Math.round((effectiveReserve * startingPriceRatio) / 500) * 500;
+  // Ensure starting price never exceeds reserve price
+  const cappedStartingRatio = Math.min(startingPriceRatio, 1.0);
+  const effectiveStarting = Math.round((effectiveReserve * cappedStartingRatio) / 500) * 500;
 
   const handlePresetSelect = (preset: typeof STRATEGY_PRESETS[0]) => {
     setSelectedStrategy(preset.id);
     onReservePriceRatioChange(preset.reserveRatio);
-    onStartingPriceRatioChange(preset.startingRatio);
+    // Ensure preset starting ratio doesn't exceed 1.0
+    onStartingPriceRatioChange(Math.min(preset.startingRatio, 1.0));
   };
 
   const getSaleProbabilityColor = (prob: number) => {
@@ -471,36 +480,49 @@ export function AcademicReservePricingPanel({
           {/* Starting Price Slider */}
           <div className="space-y-3">
             <div className="flex items-center justify-between">
-              <Label className="flex items-center gap-2">
-                <Gavel className="w-4 h-4 text-amber-500" />
-                Starting Price Ratio
-              </Label>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className="font-mono text-amber-600">
-                  {(startingPriceRatio * 100).toFixed(0)}%
-                </Badge>
-                <span className="text-xs text-muted-foreground">of Reserve Price</span>
+                <Label className="flex items-center gap-2">
+                  <Gavel className="w-4 h-4 text-amber-500" />
+                  Starting Price Ratio
+                  <TooltipProvider>
+                    <Tooltip>
+                      <TooltipTrigger>
+                        <Info className="w-3 h-3 text-muted-foreground" />
+                      </TooltipTrigger>
+                      <TooltipContent className="max-w-xs">
+                        <p className="text-xs">
+                          The starting price is the opening bid in an auction. A lower starting price attracts more bidders (competition effect), 
+                          while a higher one filters for serious buyers. It must always be below the reserve price.
+                        </p>
+                      </TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </Label>
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline" className="font-mono text-amber-600">
+                    {(cappedStartingRatio * 100).toFixed(0)}%
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">of Reserve Price</span>
+                </div>
               </div>
-            </div>
-            <Slider
-              value={[startingPriceRatio * 100]}
-              onValueChange={(value) => onStartingPriceRatioChange(value[0] / 100)}
-              min={50}
-              max={95}
-              step={1}
-              className="w-full"
-            />
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <div className="flex items-center gap-1">
-                <TrendingDown className="w-3 h-3 text-emerald-500" />
-                <span>50% (High Volume)</span>
+              <Slider
+                value={[cappedStartingRatio * 100]}
+                onValueChange={(value) => onStartingPriceRatioChange(Math.min(value[0] / 100, 0.99))}
+                min={50}
+                max={99}
+                step={1}
+                className="w-full"
+              />
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <div className="flex items-center gap-1">
+                  <TrendingDown className="w-3 h-3 text-emerald-500" />
+                  <span>50% (Max Competition)</span>
+                </div>
+                <span className="font-medium">75% (Balanced)</span>
+                <div className="flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3 text-amber-500" />
+                  <span>99% (Near Reserve)</span>
+                </div>
               </div>
-              <span className="font-medium">75% (Balanced)</span>
-              <div className="flex items-center gap-1">
-                <TrendingUp className="w-3 h-3 text-amber-500" />
-                <span>95% (Cautious)</span>
-              </div>
-            </div>
           </div>
         </div>
 
