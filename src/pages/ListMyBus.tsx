@@ -619,6 +619,16 @@ export default function ListMyBus() {
   // Action buttons component (reused above and below valuation)
   const ActionButtons = () => (
     <div className="flex flex-wrap gap-3">
+      <Button
+        type="button"
+        variant={showOverrides ? "secondary" : "outline"}
+        size="default"
+        disabled={!valuation}
+        onClick={() => setShowOverrides(!showOverrides)}
+      >
+        <Sparkles className="mr-2 h-4 w-4" />
+        Expert Override
+      </Button>
       <Button 
         type="button"
         variant="outline"
@@ -1258,6 +1268,44 @@ export default function ListMyBus() {
                 </CardHeader>
                 {showOverrides && (
                   <CardContent className="space-y-4">
+                    {/* Proportional Adjustment Slider */}
+                    <div className="space-y-3 p-4 rounded-lg border bg-muted/30">
+                      <div className="flex items-center justify-between">
+                        <Label className="text-sm font-medium flex items-center gap-2">
+                          <TrendingUp className="w-4 h-4 text-primary" />
+                          Proportional Adjustment
+                        </Label>
+                        <Badge variant="outline" className="font-mono">
+                          {(() => {
+                            const reserve = valuationOverrides.reservePrice ?? valuation.recommendedReservePrice;
+                            const pct = Math.round((reserve / valuation.recommendedReservePrice) * 100);
+                            return `${pct}%`;
+                          })()}
+                        </Badge>
+                      </div>
+                      <Slider
+                        value={[Math.round(((valuationOverrides.reservePrice ?? valuation.recommendedReservePrice) / valuation.recommendedReservePrice) * 100)]}
+                        onValueChange={(value) => {
+                          const ratio = value[0] / 100;
+                          setValuationOverrides(prev => ({
+                            ...prev,
+                            reservePrice: Math.round((valuation.recommendedReservePrice * ratio) / 100) * 100,
+                            startingPrice: Math.round((valuation.recommendedStartingPrice * ratio) / 100) * 100,
+                            buyNowPrice: Math.round((valuation.recommendedBuyItNowPrice * ratio) / 100) * 100,
+                          }));
+                        }}
+                        min={50}
+                        max={150}
+                        step={1}
+                        className="w-full"
+                      />
+                      <div className="flex justify-between text-xs text-muted-foreground">
+                        <span>−50%</span>
+                        <span className="font-medium">Model Output</span>
+                        <span>+50%</span>
+                      </div>
+                    </div>
+
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-2">
                         <Label className="text-sm">Reserve Price (€)</Label>
@@ -1286,7 +1334,7 @@ export default function ListMyBus() {
                         <p className="text-xs text-muted-foreground">Model: €{valuation.recommendedStartingPrice.toLocaleString()}</p>
                       </div>
                       <div className="space-y-2">
-                        <Label className="text-sm">Buy Now Price (€)</Label>
+                        <Label className="text-sm">Buy Now / Auction End Price (€)</Label>
                         <Input
                           type="number"
                           placeholder={valuation.recommendedBuyItNowPrice.toLocaleString()}
@@ -1326,6 +1374,9 @@ export default function ListMyBus() {
                         />
                       </div>
                     </div>
+                    <p className="text-xs text-muted-foreground italic">
+                      💡 Buy Now Price is synonymous with Auction End Price — updating one applies to both contexts.
+                    </p>
                     {Object.values(valuationOverrides).some(v => v !== undefined) && (
                       <div className="flex items-center justify-between p-3 rounded-lg bg-amber-500/10 border border-amber-500/20">
                         <p className="text-sm text-amber-700 dark:text-amber-300">
