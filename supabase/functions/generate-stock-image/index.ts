@@ -51,22 +51,63 @@ Deno.serve(async (req) => {
 
     console.log(`Generating stock image for ${yearStr}${make} ${model}`);
 
-    const aiResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${LOVABLE_API_KEY}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: 'google/gemini-2.5-flash-image',
-        messages: [{ role: 'user', content: prompt }],
-        modalities: ['image', 'text'],
-      }),
-    });
+    // Try with retry for transient gateway errors
+    let aiResponse: Response | null = null;
+    let lastError = '';
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        aiResponse = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${LOVABLE_API_KEY}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'google/gemini-3-pro-image-preview',
+            messages: [{ role: 'user', content: prompt }],
+            modalities: ['image', 'text'],
+          }),
+        });
 
-    if (!aiResponse.ok) {
-      const errText = await aiResponse.text();
-      throw new Error(`AI gateway error [${aiResponse.status}]: ${errText}`);
+        if (aiResponse.ok) break;
+
+        const errText = await aiResponse.text();
+        lastError = `AI gateway error [${aiResponse.status}]: ${errText.substring(0, 200)}`;
+
+        if (aiResponse.status === 429) {
+          return new Response(
+            JSON.stringify({ success: false, error: 'Rate limit exceeded. Please try again shortly.' }),
+            { status: 429, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+        if (aiResponse.status === 402) {
+          return new Response(
+            JSON.stringify({ success: false, error: 'AI credits exhausted.' }),
+            { status: 402, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        // Retry on 500/502/503
+        if (attempt === 0 && [500, 502, 503].includes(aiResponse.status)) {
+          console.log(`Retrying after ${aiResponse.status}...`);
+          await new Promise(r => setTimeout(r, 2000));
+          aiResponse = null;
+          continue;
+        }
+
+        throw new Error(lastError);
+      } catch (fetchErr) {
+        if (attempt === 0) {
+          console.log('Fetch error, retrying...', fetchErr);
+          await new Promise(r => setTimeout(r, 2000));
+          continue;
+        }
+        throw fetchErr;
+      }
+    }
+
+    if (!aiResponse || !aiResponse.ok) {
+      throw new Error(lastError || 'AI gateway unavailable after retries');
     }
 
     const aiData = await aiResponse.json();
