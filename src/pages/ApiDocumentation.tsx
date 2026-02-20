@@ -25,7 +25,9 @@ import {
   Database,
   Search,
   FileText,
-  Layers
+  Layers,
+  Bell,
+  Webhook
 } from 'lucide-react';
 import { ApiTester } from '@/components/docs/ApiTester';
 import {
@@ -612,6 +614,317 @@ export default function ApiDocumentation() {
                 </CardContent>
               </Card>
             </div>
+          </CollapsibleContent>
+        </Collapsible>
+      </div>
+
+      <Separator />
+
+      {/* Webhooks Section */}
+      <div className="space-y-4">
+        <Collapsible open={expandedSection === 'webhooks'} onOpenChange={() => toggleSection('webhooks')}>
+          <CollapsibleTrigger asChild>
+            <Button variant="ghost" className="w-full justify-between p-4 h-auto">
+              <div className="flex items-center gap-3">
+                <Bell className="h-5 w-5 text-primary" />
+                <div className="text-left">
+                  <h2 className="text-xl font-semibold">Webhooks</h2>
+                  <p className="text-sm text-muted-foreground">Receive real-time notifications for valuations, scrape jobs & more</p>
+                </div>
+              </div>
+              <ChevronDown className={`h-5 w-5 transition-transform ${expandedSection === 'webhooks' ? 'rotate-180' : ''}`} />
+            </Button>
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-6 pt-4">
+
+            <Alert className="border-primary/50 bg-primary/5">
+              <Webhook className="w-4 h-4" />
+              <AlertTitle>Event-Driven Architecture</AlertTitle>
+              <AlertDescription>
+                Register a webhook URL to receive <code className="text-xs bg-muted px-1 rounded">POST</code> callbacks 
+                when asynchronous operations complete. All payloads are signed with HMAC-SHA256 for verification.
+              </AlertDescription>
+            </Alert>
+
+            {/* How It Works */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">How Webhooks Work</CardTitle>
+                <CardDescription>Three-step integration flow</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="p-4 rounded-lg bg-muted/50 space-y-2">
+                    <Badge className="mb-1">1</Badge>
+                    <h4 className="font-semibold text-sm">Register</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Call <code className="bg-muted px-1 rounded">POST /functions/v1/webhooks</code> with your callback URL 
+                      and the event types you want to subscribe to.
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-lg bg-muted/50 space-y-2">
+                    <Badge className="mb-1">2</Badge>
+                    <h4 className="font-semibold text-sm">Receive Events</h4>
+                    <p className="text-xs text-muted-foreground">
+                      When an event fires, we send a <code className="bg-muted px-1 rounded">POST</code> to your URL 
+                      with a JSON payload containing event type, timestamp, and data.
+                    </p>
+                  </div>
+                  <div className="p-4 rounded-lg bg-muted/50 space-y-2">
+                    <Badge className="mb-1">3</Badge>
+                    <h4 className="font-semibold text-sm">Acknowledge</h4>
+                    <p className="text-xs text-muted-foreground">
+                      Return a <code className="bg-muted px-1 rounded">2xx</code> status within 10 seconds. 
+                      Failed deliveries are retried up to 3 times with exponential backoff.
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Supported Events */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Supported Event Types</CardTitle>
+                <CardDescription>Subscribe to one or more of these events</CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  <div className="grid grid-cols-[200px_1fr] gap-2 text-sm items-start">
+                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">valuation.completed</code>
+                    <span className="text-muted-foreground">Fired when a single or fleet valuation finishes. Payload includes pricing, confidence score, reason codes, and asset classification.</span>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-[200px_1fr] gap-2 text-sm items-start">
+                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">valuation.failed</code>
+                    <span className="text-muted-foreground">Fired if a valuation request could not be processed. Includes error message and partial data if available.</span>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-[200px_1fr] gap-2 text-sm items-start">
+                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">scrape.completed</code>
+                    <span className="text-muted-foreground">Fired when a scrape job finishes. Includes items found, items saved, pages scraped, and source site.</span>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-[200px_1fr] gap-2 text-sm items-start">
+                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">scrape.failed</code>
+                    <span className="text-muted-foreground">Fired when a scrape job fails. Includes error message and partial progress data.</span>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-[200px_1fr] gap-2 text-sm items-start">
+                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">bulk.batch_complete</code>
+                    <span className="text-muted-foreground">Fired when a bulk valuation batch completes processing all items. Includes summary counts and per-item results.</span>
+                  </div>
+                  <Separator />
+                  <div className="grid grid-cols-[200px_1fr] gap-2 text-sm items-start">
+                    <code className="bg-muted px-2 py-1 rounded font-mono text-xs">model.trained</code>
+                    <span className="text-muted-foreground">Fired when a model training job completes. Includes model version, accuracy metrics (MAE, RMSE, R²), and data points used.</span>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Registration & Payload Examples */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">Register a Webhook</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="absolute top-2 right-2 z-10"
+                      onClick={() => handleCopy(`curl -X POST "${API_BASE_URL}/functions/v1/webhooks" \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "url": "https://your-app.com/api/webhook",
+    "events": ["valuation.completed", "scrape.completed"],
+    "secret": "whsec_your_signing_secret"
+  }'`, 'webhook-register')}
+                    >
+                      {copied === 'webhook-register' ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    </Button>
+                    <ScrollArea className="h-[200px]">
+                      <pre className="p-4 rounded-lg bg-sidebar text-sidebar-foreground text-xs font-mono whitespace-pre-wrap">{`curl -X POST "${API_BASE_URL}/functions/v1/webhooks" \\
+  -H "Authorization: Bearer YOUR_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "url": "https://your-app.com/api/webhook",
+    "events": [
+      "valuation.completed",
+      "scrape.completed"
+    ],
+    "secret": "whsec_your_signing_secret"
+  }'`}</pre>
+                    </ScrollArea>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm">Example: valuation.completed Payload</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="absolute top-2 right-2 z-10"
+                      onClick={() => handleCopy(JSON.stringify({
+                        event: "valuation.completed",
+                        timestamp: "2026-02-19T14:30:00Z",
+                        data: {
+                          valuationId: "a1b2c3d4-...",
+                          mode: "single",
+                          make: "Mercedes-Benz",
+                          model: "Tourismo",
+                          year: 2019,
+                          pricing: {
+                            suggestedReservePrice: 93500,
+                            suggestedStartingPrice: 78400,
+                            suggestedBuyItNowPrice: 110200
+                          },
+                          confidence: { overall: 0.82 },
+                          assetClassification: "active"
+                        }
+                      }, null, 2), 'webhook-payload')}
+                    >
+                      {copied === 'webhook-payload' ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    </Button>
+                    <ScrollArea className="h-[200px]">
+                      <pre className="p-4 rounded-lg bg-sidebar text-sidebar-foreground text-xs font-mono whitespace-pre-wrap">{JSON.stringify({
+                        event: "valuation.completed",
+                        timestamp: "2026-02-19T14:30:00Z",
+                        data: {
+                          valuationId: "a1b2c3d4-...",
+                          mode: "single",
+                          make: "Mercedes-Benz",
+                          model: "Tourismo",
+                          year: 2019,
+                          pricing: {
+                            suggestedReservePrice: 93500,
+                            suggestedStartingPrice: 78400,
+                            suggestedBuyItNowPrice: 110200
+                          },
+                          confidence: { overall: 0.82 },
+                          assetClassification: "active"
+                        }
+                      }, null, 2)}</pre>
+                    </ScrollArea>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+
+            {/* Signature Verification */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Shield className="h-4 w-4" />
+                  Signature Verification
+                </CardTitle>
+                <CardDescription>Verify webhook authenticity using HMAC-SHA256</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Every webhook request includes an <code className="text-xs bg-muted px-1 rounded">X-Webhook-Signature</code> header. 
+                  Compute an HMAC-SHA256 of the raw request body using your signing secret and compare it to the header value.
+                </p>
+                <div className="relative">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="absolute top-2 right-2 z-10"
+                    onClick={() => handleCopy(`import crypto from 'crypto';
+
+function verifyWebhook(body: string, signature: string, secret: string): boolean {
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(body, 'utf8')
+    .digest('hex');
+  return crypto.timingSafeEqual(
+    Buffer.from(signature),
+    Buffer.from(expected)
+  );
+}
+
+// In your Express handler:
+app.post('/api/webhook', (req, res) => {
+  const sig = req.headers['x-webhook-signature'] as string;
+  if (!verifyWebhook(JSON.stringify(req.body), sig, WEBHOOK_SECRET)) {
+    return res.status(401).send('Invalid signature');
+  }
+  
+  const { event, data } = req.body;
+  switch (event) {
+    case 'valuation.completed':
+      console.log('Valuation done:', data.pricing);
+      break;
+    case 'scrape.completed':
+      console.log('Scrape done:', data.itemsSaved, 'items');
+      break;
+  }
+  res.status(200).send('OK');
+});`, 'webhook-verify')}
+                  >
+                    {copied === 'webhook-verify' ? <CheckCircle className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  </Button>
+                  <ScrollArea className="h-[300px]">
+                    <pre className="p-4 rounded-lg bg-sidebar text-sidebar-foreground text-xs font-mono whitespace-pre-wrap">{`import crypto from 'crypto';
+
+function verifyWebhook(body: string, signature: string, secret: string): boolean {
+  const expected = crypto
+    .createHmac('sha256', secret)
+    .update(body, 'utf8')
+    .digest('hex');
+  return crypto.timingSafeEqual(
+    Buffer.from(signature),
+    Buffer.from(expected)
+  );
+}
+
+// In your Express handler:
+app.post('/api/webhook', (req, res) => {
+  const sig = req.headers['x-webhook-signature'] as string;
+  if (!verifyWebhook(JSON.stringify(req.body), sig, WEBHOOK_SECRET)) {
+    return res.status(401).send('Invalid signature');
+  }
+  
+  const { event, data } = req.body;
+  switch (event) {
+    case 'valuation.completed':
+      console.log('Valuation done:', data.pricing);
+      break;
+    case 'scrape.completed':
+      console.log('Scrape done:', data.itemsSaved, 'items');
+      break;
+  }
+  res.status(200).send('OK');
+});`}</pre>
+                  </ScrollArea>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Retry Policy */}
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-sm">Retry & Failure Policy</CardTitle>
+              </CardHeader>
+              <CardContent className="text-sm text-muted-foreground space-y-2">
+                <ul className="list-disc list-inside space-y-1">
+                  <li><strong>Timeout:</strong> Your endpoint must respond within 10 seconds</li>
+                  <li><strong>Retries:</strong> Up to 3 retries on non-2xx responses, with exponential backoff (5s, 25s, 125s)</li>
+                  <li><strong>Deactivation:</strong> After 10 consecutive failures, the webhook is automatically paused and you are notified via email</li>
+                  <li><strong>Idempotency:</strong> Each event includes a unique <code className="bg-muted px-1 rounded">eventId</code> — use it to deduplicate on your side</li>
+                  <li><strong>Ordering:</strong> Events are delivered in approximate chronological order but are not guaranteed to be strictly ordered</li>
+                </ul>
+              </CardContent>
+            </Card>
+
           </CollapsibleContent>
         </Collapsible>
       </div>
