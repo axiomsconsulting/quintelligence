@@ -276,13 +276,13 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
         {aiEnhancement && <AIEnhancedBadge tooltip="Price refined with AI insights" />}
       </div>
 
-      {/* Expert Override Banner */}
+      {/* Inspector Override Banner */}
       {overrides && (
         <div className="flex items-center justify-between p-3 rounded-xl border border-amber-500/30 bg-amber-500/5">
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-amber-500" />
             <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
-              Expert overrides active — prices below reflect your adjustments
+              Inspector overrides active — prices below reflect your adjustments
             </p>
           </div>
           {onResetOverrides && (

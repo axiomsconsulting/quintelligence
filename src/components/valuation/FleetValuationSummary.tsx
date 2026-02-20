@@ -381,13 +381,13 @@ export function FleetValuationSummary({ selectedBusIds }: FleetValuationSummaryP
             <p className="text-sm">{fleetSummary.reasoning}</p>
           </div>
 
-          {/* Expert Overrides Panel */}
+          {/* Inspector Overrides Panel */}
           <Collapsible open={overridesOpen} onOpenChange={setOverridesOpen}>
             <CollapsibleTrigger asChild>
               <Button variant="outline" className="w-full justify-between">
                 <span className="flex items-center gap-2">
                   <Pencil className="h-4 w-4" />
-                  Expert Overrides
+                  Inspector Overrides
                   {Object.keys(overrides.busOverrides).length > 0 || overrides.totalReservePrice ? (
                     <Badge variant="secondary" className="text-xs">Active</Badge>
                   ) : null}
