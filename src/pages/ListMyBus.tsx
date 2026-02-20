@@ -651,8 +651,8 @@ export default function ListMyBus() {
     if (!dataSource) setDataSource('manual');
   };
 
-  // Action buttons component (reused above and below valuation)
-  const ActionButtons = () => (
+  // Action buttons (JSX variable, not a component, to preserve Popover state)
+  const actionButtons = (
     <div className="flex flex-wrap gap-3 items-center">
       <Popover open={showOverrides} onOpenChange={setShowOverrides}>
         <PopoverTrigger asChild>
@@ -663,7 +663,7 @@ export default function ListMyBus() {
             disabled={!valuation}
           >
             <Sparkles className="mr-2 h-4 w-4" />
-            Expert Override
+            Inspector Override
             {hasOverrides && <Badge variant="destructive" className="ml-2 text-[10px] px-1.5 py-0">Active</Badge>}
           </Button>
         </PopoverTrigger>
@@ -673,7 +673,7 @@ export default function ListMyBus() {
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-semibold flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  Expert Override
+                  Inspector Override
                 </h4>
                 {hasOverrides && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setValuationOverrides({})}>
@@ -1527,7 +1527,7 @@ export default function ListMyBus() {
                   <BarChart3Icon className="w-5 h-5 text-primary" />
                   Full Valuation Report
                 </h2>
-                <ActionButtons />
+                {actionButtons}
               </div>
 
               <ValuationResultView
@@ -1550,9 +1550,33 @@ export default function ListMyBus() {
                 onResetOverrides={() => setValuationOverrides({})}
               />
 
-              {/* Action buttons below */}
-              <div className="flex justify-center">
-                <ActionButtons />
+              {/* Action buttons below (without override popover to avoid duplicate) */}
+              <div className="flex justify-center gap-3">
+                <Button 
+                  type="button"
+                  variant="outline"
+                  size="default"
+                  disabled={isSavingToHistory || !valuation || isSubmitting}
+                  onClick={() => saveToHistoryOnly(form.getValues())}
+                >
+                  {isSavingToHistory ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Saving...</>
+                  ) : (
+                    <><Save className="mr-2 h-4 w-4" />Save Valuation</>
+                  )}
+                </Button>
+                <Button 
+                  type="button"
+                  size="default"
+                  disabled={isSubmitting || !valuation || isSavingToHistory}
+                  onClick={() => form.handleSubmit(onSubmit)()}
+                >
+                  {isSubmitting ? (
+                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Adding...</>
+                  ) : (
+                    <><Package className="mr-2 h-4 w-4" />Add to Inventory</>
+                  )}
+                </Button>
               </div>
             </div>
           )}
