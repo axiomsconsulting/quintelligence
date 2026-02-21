@@ -14,7 +14,7 @@ export const TECH_STACK = [
   ['PDF Generation', 'jsPDF'],
   ['Backend', 'Supabase (PostgreSQL + Edge Functions on Deno)'],
   ['Authentication', 'Supabase Auth with JWT + RLS'],
-  ['AI Services', 'Google Gemini 2.5 Flash / Pro'],
+  ['AI Services', 'Google Gemini 2.5 Flash / Pro / Image Generation'],
   ['Web Scraping', 'Firecrawl API'],
   ['Email', 'Resend SMTP'],
 ];
@@ -32,6 +32,7 @@ export const FEATURES_LIST = [
   'Role-based access control (Admin / User / Superuser)',
   'Guided tour system with draggable overlay',
   'Full audit logging and data quality monitoring',
+  'Curated MSRP Reference Database with AI-populated 2025/2026 pricing and fuzzy model matching',
 ];
 
 export const EURO_NORM_TABLE = [
@@ -73,7 +74,7 @@ export const TABLE_DESCRIPTIONS: Record<string, string> = {
   auction_history: 'Historical sale outcomes from Fleequid',
   reason_codes: 'Explainability codes with impact ranges',
   profiles: 'User profile and notification preferences',
-  original_selling_prices: 'MSRP baseline prices for make/model combinations',
+  original_selling_prices: 'Curated 2025/2026 MSRP reference with AI-generated images and fuzzy matching',
   buyer_personas: 'Buyer profiles with budget and regional preferences',
   seller_profiles: 'Seller profiles with urgency and storage costs',
 };
