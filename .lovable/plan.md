@@ -1,65 +1,116 @@
 
 
-# Speed Up Stock Images: Web Search First, AI Fallback
+# MSRP Reference Database: Visible, Editable, AI-Populated
 
 ## Overview
-Instead of always generating images with AI (slow, expensive, uses credits), the system will first search the web for a real photo of the bus make/model using Firecrawl's image search. Only if no suitable image is found will it fall back to AI generation.
 
-## How It Works
+The `original_selling_prices` table already exists with 117 records across 20 makes and 74 models. This plan will:
 
-```text
-Request: "Mercedes-Benz Citaro 2013"
-        |
-        v
-  [1] Web Image Search (Firecrawl)
-  Search: "Mercedes-Benz Citaro 2013 bus exterior photo"
-        |
-   Found image URL?
-      /        \
-    Yes          No
-     |            |
-  Download &    [2] AI Generation
-  upload to     (existing Gemini flow)
-  storage           |
-     |          Upload to storage
-     v              v
-  Update valuation_logs with image_url
+1. Create a new **"MSRP Database"** tab in the Comparables section showing all records in an editable table with AI-generated images
+2. Build a backend function to bulk-populate the database with **current 2025/2026 MSRP data** for all major + minor manufacturers using AI grounding
+3. Update the valuation algorithm to use this curated MSRP table as the single source of truth, eliminating hardcoded fallback maps
+
+## What Changes
+
+### 1. New Edge Function: `populate-msrp-database`
+
+A new backend function that:
+- Accepts a list of make/model combinations (or "auto-discover" mode that pulls unique makes from `scraped_comparables` and `buses` tables)
+- For each make/model, queries AI (Gemini) with grounding instructions to find the **latest 2025/2026 new list price** for the current-generation model
+- Upserts results into `original_selling_prices` with `source: 'ai_grounded'`, `year_from: 2025`, `year_to: 2026`
+- Returns a progress summary of records added/updated
+- Covers all 20 existing makes plus any additional makes found in comparables (Bova, DAF, Heuliez, BredaMenarinibus, Optare, Renault, Beulas)
+
+### 2. Add `image_url` Column to `original_selling_prices`
+
+A database migration to add an `image_url TEXT` column to the existing table. This will store an AI-generated stock image for each make/model/variant combination, generated on-demand via the existing `generate-stock-image` infrastructure.
+
+### 3. New Tab: "MSRP Database" in Comparables Page
+
+A new tab added to `src/pages/ComparablesDatabase.tsx` (or a dedicated component) containing:
+- **Filterable table** of all `original_selling_prices` records showing: Make, Model, Variant, MSRP (EUR), Confidence, Source, Year Range, and a thumbnail image
+- **Inline editing**: Click any price/variant/year cell to edit in-place; changes save to database immediately
+- **"Refresh with AI" button** per row: re-queries the `lookup-original-price` function for that specific make/model to get updated pricing
+- **"Bulk Populate" button** (admin only): triggers `populate-msrp-database` to discover and fill gaps for all manufacturers found in comparables/valuations
+- **"Generate Image" button** per row: generates a stock image for that make/model using the existing stock image pipeline
+- **Add new record** form: manually add a make/model/variant with price
+- **Delete** individual records (admin only)
+- Statistics banner showing total records, coverage percentage (how many unique make/model combos in comparables have an MSRP entry)
+
+### 4. Update Valuation Algorithm
+
+Modify `src/lib/valuation-engine/calculator.ts` and `baseline-pricing.ts`:
+- Remove the hardcoded `MAKE_BASELINE_PRICES` and `MAKE_FALLBACK_PRICES` maps
+- The `getOriginalSellingPrice()` function already queries the database first -- this remains unchanged
+- Update the fallback chain: if no database record exists, the system now explicitly warns that no MSRP is available rather than silently using a generic average
+- The valuation result's `baselineInfo` already surfaces the source -- the UI will show whether the MSRP came from the curated database or a fallback
+
+### 5. Update `lookup-original-price` Edge Function
+
+Modify the AI prompt to emphasize:
+- Only return **current-generation (2025/2026) new list prices** as MSRP
+- Do not attempt to guess what a 2008 model cost when new in 2008 -- use the current equivalent model's price instead
+- This aligns with the user's requirement: "use only the latest available models pricing data as MSRP"
+
+## Technical Details
+
+### Database Migration
+
+```sql
+ALTER TABLE original_selling_prices 
+  ADD COLUMN IF NOT EXISTS image_url TEXT;
 ```
 
-## Technical Changes
+### New Edge Function: `populate-msrp-database`
 
-### 1. Update Edge Function: `supabase/functions/generate-stock-image/index.ts`
+- Queries `scraped_comparables` and `buses` for all distinct make/model combinations
+- Cross-references with existing `original_selling_prices` to find gaps
+- For each gap, calls AI with grounding to get 2025/2026 MSRP
+- Upserts into database with high confidence scores for verified data
+- Processes in batches of 5 to avoid rate limits
+- Returns summary: `{ total: N, added: N, updated: N, failed: N }`
 
-Add a new Phase 1 before the existing AI generation:
+### New Component: `src/components/comparables/MSRPDatabasePanel.tsx`
 
-- **Phase 1 -- Web Search**: Use Firecrawl's search API (`/v1/search`) with a query like `"{make} {model} {year} bus exterior photo"` and `scrapeOptions: { formats: ['links'] }`. Parse the search results for image URLs (look for `.jpg`, `.png`, `.webp` in result URLs or extract from page content).
-- If a valid image URL is found, fetch the image bytes, upload to storage under `stock/` prefix, and return -- skipping AI entirely.
-- **Phase 2 -- AI Fallback**: If Firecrawl returns no usable images (no results, no image URLs, or fetch fails), proceed with the existing Gemini image generation flow unchanged.
+- Fetches from `original_selling_prices` with React Query
+- Editable cells using controlled inputs with save-on-blur
+- Image thumbnails with lazy loading
+- Filter by make, source, confidence level
+- Sort by any column
+- Pagination (20 per page)
 
-Key implementation details:
-- Use `FIRECRAWL_API_KEY` (already configured) to call `https://api.firecrawl.dev/v1/search`
-- Search query: `"{year} {make} {model} bus coach exterior"` with `limit: 5`
-- Filter results for direct image URLs ending in common image extensions
-- If a candidate URL is found, fetch it and verify `content-type` starts with `image/`
-- Download, upload to storage, and update the valuation record -- same as current AI flow
-- The response will include `source: 'web_search'` vs `source: 'ai_generated'` so the UI can distinguish
+### Valuation Flow (Updated)
 
-### 2. No Frontend Changes Required
+```text
+Valuation Request (Make: Mercedes-Benz, Model: Tourismo, Year: 2013)
+    |
+    v
+[1] Query original_selling_prices for "Mercedes-Benz Tourismo"
+    -> Found: MSRP = EUR 320,000 (2025 list price, confidence: 0.90)
+    |
+    v
+[2] Apply depreciation factors:
+    - Age: 13 years -> 0.065^13 = 0.394 multiplier
+    - Euro Norm, Condition, Mileage, Features...
+    |
+    v
+[3] Reserve Price = EUR 320,000 * 0.394 * [other factors]
+    -> No more guessing what a 2013 Tourismo cost in 2013
+    -> Uses today's equivalent new price as the depreciation anchor
+```
 
-The existing UI already handles stock images via the `image_url` field. The only difference is the image will be a real photo found online rather than an AI-generated one. The response payload adds a `source` field for transparency but no UI changes are needed.
+### Coverage Gap Analysis
 
-### 3. No Database Changes Required
+Current MSRP database has 20 makes. Comparables database contains these additional makes not yet in MSRP: **Bova, DAF, Heuliez, BredaMenarinibus, Optare, Renault, Beulas Scania**. The bulk populate function will add these automatically.
 
-The `image_url` column on `valuation_logs` stores the public URL regardless of source.
+### Files to Create
+- `supabase/functions/populate-msrp-database/index.ts` -- new edge function
+- `src/components/comparables/MSRPDatabasePanel.tsx` -- new UI component
 
-## Performance Benefit
+### Files to Modify
+- `src/pages/ComparablesDatabase.tsx` -- add "MSRP Database" tab
+- `supabase/functions/lookup-original-price/index.ts` -- update AI prompt for 2025/2026 focus
+- `src/lib/valuation-engine/baseline-pricing.ts` -- remove hardcoded fallback maps, rely on database
+- `src/lib/valuation-engine/calculator.ts` -- remove duplicate `MAKE_BASELINE_PRICES` map
+- `supabase/config.toml` -- register new edge function
 
-- **Firecrawl search**: ~1-3 seconds per image
-- **AI generation**: ~10-30 seconds per image
-- For a batch of 100 missing images, this could reduce total time from ~30 minutes to ~3-5 minutes for most records (assuming web search succeeds for the majority of common bus makes/models)
-
-## Edge Cases
-
-- If Firecrawl API key is missing, skip straight to AI (graceful degradation)
-- If search returns no results or image fetch fails, fall through to AI seamlessly
-- Rate limits on Firecrawl are handled by catching errors and falling through to AI
