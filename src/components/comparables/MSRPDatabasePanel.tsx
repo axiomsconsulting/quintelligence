@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
 import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
@@ -23,7 +24,8 @@ import {
 } from '@/components/ui/pagination';
 import {
   Search, RefreshCw, Trash2, Plus, Loader2, Image, Edit,
-  ArrowUpDown, Sparkles, Database as DatabaseIcon, BarChart3
+  ArrowUpDown, Sparkles, Database as DatabaseIcon, BarChart3,
+  ImagePlus, Compass
 } from 'lucide-react';
 
 interface MSRPRecord {
@@ -62,6 +64,8 @@ export function MSRPDatabasePanel() {
   const [editRecord, setEditRecord] = useState<MSRPRecord | null>(null);
   const [editForm, setEditForm] = useState({ make: '', model: '', variant: '', price: '', year_from: '', year_to: '', confidence_score: '', source_details: '' });
   const [generatingImageForId, setGeneratingImageForId] = useState<string | null>(null);
+  const [bulkImageProgress, setBulkImageProgress] = useState<{ running: boolean; done: number; total: number; failed: number } | null>(null);
+  const [discovering, setDiscovering] = useState(false);
   const itemsPerPage = 20;
 
   // Fetch MSRP records
@@ -159,13 +163,10 @@ export function MSRPDatabasePanel() {
     else { setSortField(field); setSortDir('asc'); }
   };
 
-  // Update mutation (for edit dialog)
+  // Update mutation
   const updateMutation = useMutation({
     mutationFn: async ({ id, updates }: { id: string; updates: Record<string, any> }) => {
-      const { error } = await supabase
-        .from('original_selling_prices')
-        .update(updates)
-        .eq('id', id);
+      const { error } = await supabase.from('original_selling_prices').update(updates).eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
@@ -257,7 +258,6 @@ export function MSRPDatabasePanel() {
           .update({ image_url: data.imageUrl })
           .eq('id', row.id);
         queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
-        // Update editRecord in-place if open
         if (editRecord?.id === row.id) {
           setEditRecord(prev => prev ? { ...prev, image_url: data.imageUrl } : null);
         }
@@ -272,7 +272,49 @@ export function MSRPDatabasePanel() {
     }
   };
 
-  // Bulk populate
+  // Bulk generate AI images for records missing images
+  const handleBulkGenerateImages = async () => {
+    const missing = (records || []).filter(r => !r.image_url);
+    if (missing.length === 0) {
+      toast({ title: 'All records already have images' });
+      return;
+    }
+    setBulkImageProgress({ running: true, done: 0, total: missing.length, failed: 0 });
+    let done = 0;
+    let failed = 0;
+
+    // Process in batches of 2 to avoid rate limits
+    for (let i = 0; i < missing.length; i += 2) {
+      const batch = missing.slice(i, i + 2);
+      const results = await Promise.allSettled(
+        batch.map(async (row) => {
+          const { data, error } = await supabase.functions.invoke('generate-stock-image', {
+            body: { make: row.make, model: row.model, year: row.year_from || 2025 },
+          });
+          if (error) throw error;
+          if (data?.imageUrl) {
+            await supabase.from('original_selling_prices').update({ image_url: data.imageUrl }).eq('id', row.id);
+          } else {
+            throw new Error('No image returned');
+          }
+        })
+      );
+      for (const r of results) {
+        if (r.status === 'fulfilled') done++;
+        else failed++;
+      }
+      setBulkImageProgress({ running: true, done, total: missing.length, failed });
+      // Small delay between batches
+      if (i + 2 < missing.length) await new Promise(res => setTimeout(res, 2000));
+    }
+
+    setBulkImageProgress({ running: false, done, total: missing.length, failed });
+    queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
+    toast({ title: 'Bulk image generation complete', description: `Generated: ${done}, Failed: ${failed}` });
+    setTimeout(() => setBulkImageProgress(null), 5000);
+  };
+
+  // Bulk populate existing gaps
   const handleBulkPopulate = async () => {
     setBulkPopulating(true);
     try {
@@ -290,6 +332,27 @@ export function MSRPDatabasePanel() {
       toast({ title: 'Bulk populate failed', description: err.message, variant: 'destructive' });
     } finally {
       setBulkPopulating(false);
+    }
+  };
+
+  // Discover new manufacturers, models and variants not in the database
+  const handleDiscoverNewModels = async () => {
+    setDiscovering(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('populate-msrp-database', {
+        body: { mode: 'discover-new' },
+      });
+      if (error) throw error;
+      queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
+      queryClient.invalidateQueries({ queryKey: ['msrp-coverage'] });
+      toast({
+        title: 'Discovery complete',
+        description: `Found & added: ${data.added} new models/variants. Failed: ${data.failed}`,
+      });
+    } catch (err: any) {
+      toast({ title: 'Discovery failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setDiscovering(false);
     }
   };
 
@@ -342,7 +405,6 @@ export function MSRPDatabasePanel() {
     return <Badge className={colors[source] || 'bg-muted text-muted-foreground'}>{source}</Badge>;
   };
 
-  // Pagination page numbers
   const getPageNumbers = () => {
     const pages: (number | 'ellipsis')[] = [];
     if (totalPages <= 7) {
@@ -358,6 +420,8 @@ export function MSRPDatabasePanel() {
     }
     return pages;
   };
+
+  const missingImageCount = (records || []).filter(r => !r.image_url).length;
 
   if (isLoading) {
     return (
@@ -401,6 +465,24 @@ export function MSRPDatabasePanel() {
         </Card>
       </div>
 
+      {/* Bulk Image Progress */}
+      {bulkImageProgress && (
+        <Card>
+          <CardContent className="p-4 space-y-2">
+            <div className="flex items-center justify-between text-sm">
+              <span className="font-medium">
+                {bulkImageProgress.running ? 'Generating images...' : 'Image generation complete'}
+              </span>
+              <span className="text-muted-foreground">
+                {bulkImageProgress.done}/{bulkImageProgress.total} done
+                {bulkImageProgress.failed > 0 && `, ${bulkImageProgress.failed} failed`}
+              </span>
+            </div>
+            <Progress value={(bulkImageProgress.done / bulkImageProgress.total) * 100} />
+          </CardContent>
+        </Card>
+      )}
+
       {/* Controls */}
       <Card>
         <CardHeader>
@@ -419,6 +501,26 @@ export function MSRPDatabasePanel() {
                 <>
                   <Button onClick={() => setShowAddDialog(true)} variant="outline" size="sm" className="gap-1">
                     <Plus className="h-4 w-4" /> Add Record
+                  </Button>
+                  <Button
+                    onClick={handleBulkGenerateImages}
+                    disabled={bulkImageProgress?.running || missingImageCount === 0}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                  >
+                    {bulkImageProgress?.running ? <Loader2 className="h-4 w-4 animate-spin" /> : <ImagePlus className="h-4 w-4" />}
+                    {bulkImageProgress?.running ? 'Generating...' : `Bulk Generate Images (${missingImageCount})`}
+                  </Button>
+                  <Button
+                    onClick={handleDiscoverNewModels}
+                    disabled={discovering}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                  >
+                    {discovering ? <Loader2 className="h-4 w-4 animate-spin" /> : <Compass className="h-4 w-4" />}
+                    {discovering ? 'Discovering...' : 'Discover New Models'}
                   </Button>
                   <Button
                     onClick={handleBulkPopulate}
