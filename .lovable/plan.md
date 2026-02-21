@@ -1,116 +1,69 @@
 
 
-# MSRP Reference Database: Visible, Editable, AI-Populated
+# Update Documentation, Version, and Algorithm References
 
 ## Overview
 
-The `original_selling_prices` table already exists with 117 records across 20 makes and 74 models. This plan will:
+Update all documentation to reflect the new MSRP Database-driven valuation algorithm (v4.0), bump version from 3.2.0 to 4.0.0, add development log entries for recent changes, and update the About section.
 
-1. Create a new **"MSRP Database"** tab in the Comparables section showing all records in an editable table with AI-generated images
-2. Build a backend function to bulk-populate the database with **current 2025/2026 MSRP data** for all major + minor manufacturers using AI grounding
-3. Update the valuation algorithm to use this curated MSRP table as the single source of truth, eliminating hardcoded fallback maps
+## Changes
 
-## What Changes
+### 1. Capstone Report - `sections.ts`
 
-### 1. New Edge Function: `populate-msrp-database`
+**Section 6.1 (MSRP Baseline Resolution)** - Update the lookup priority chain:
+- Remove "Make-based fallback" and "Default European coach average" steps
+- Replace with: curated 2025/2026 MSRP database as primary source, fuzzy matching (exact make+model, partial model, token-overlap similarity, cross-make fuzzy), AI estimation as secondary, default baseline with explicit warning
+- Update the description to emphasize the database uses current-generation 2025/2026 new list prices rather than historical MSRP
+- Update the sanity check text to reflect the new approach
 
-A new backend function that:
-- Accepts a list of make/model combinations (or "auto-discover" mode that pulls unique makes from `scraped_comparables` and `buses` tables)
-- For each make/model, queries AI (Gemini) with grounding instructions to find the **latest 2025/2026 new list price** for the current-generation model
-- Upserts results into `original_selling_prices` with `source: 'ai_grounded'`, `year_from: 2025`, `year_to: 2026`
-- Returns a progress summary of records added/updated
-- Covers all 20 existing makes plus any additional makes found in comparables (Bova, DAF, Heuliez, BredaMenarinibus, Optare, Renault, Beulas)
+**Section 3.2 (Edge Functions)** - Add `populate-msrp-database` to the list of key functions
 
-### 2. Add `image_url` Column to `original_selling_prices`
+**Section 5.1 (Database Schema)** - Update `original_selling_prices` description to mention image_url and curated 2025/2026 pricing
 
-A database migration to add an `image_url TEXT` column to the existing table. This will store an AI-generated stock image for each make/model/variant combination, generated on-demand via the existing `generate-stock-image` infrastructure.
+**Section 7.1 (Strategy A: MSRP Depreciation)** - Update to mention the curated MSRP database replaces hardcoded fallback maps
 
-### 3. New Tab: "MSRP Database" in Comparables Page
+**Section 14 (Data Quality)** - Update MSRP sanity checking bullet to reflect database-first approach with fuzzy matching
 
-A new tab added to `src/pages/ComparablesDatabase.tsx` (or a dedicated component) containing:
-- **Filterable table** of all `original_selling_prices` records showing: Make, Model, Variant, MSRP (EUR), Confidence, Source, Year Range, and a thumbnail image
-- **Inline editing**: Click any price/variant/year cell to edit in-place; changes save to database immediately
-- **"Refresh with AI" button** per row: re-queries the `lookup-original-price` function for that specific make/model to get updated pricing
-- **"Bulk Populate" button** (admin only): triggers `populate-msrp-database` to discover and fill gaps for all manufacturers found in comparables/valuations
-- **"Generate Image" button** per row: generates a stock image for that make/model using the existing stock image pipeline
-- **Add new record** form: manually add a make/model/variant with price
-- **Delete** individual records (admin only)
-- Statistics banner showing total records, coverage percentage (how many unique make/model combos in comparables have an MSRP entry)
+### 2. Capstone Report - `constants.ts`
 
-### 4. Update Valuation Algorithm
+- Update `FEATURES_LIST` to add: "Curated MSRP Reference Database with AI-populated 2025/2026 pricing and fuzzy model matching"
+- Update `TABLE_DESCRIPTIONS` for `original_selling_prices` to: "Curated 2025/2026 MSRP reference with AI-generated images and fuzzy matching"
+- Update `TECH_STACK` AI Services line to include Gemini 2.5 Flash / Pro / Image generation
 
-Modify `src/lib/valuation-engine/calculator.ts` and `baseline-pricing.ts`:
-- Remove the hardcoded `MAKE_BASELINE_PRICES` and `MAKE_FALLBACK_PRICES` maps
-- The `getOriginalSellingPrice()` function already queries the database first -- this remains unchanged
-- Update the fallback chain: if no database record exists, the system now explicitly warns that no MSRP is available rather than silently using a generic average
-- The valuation result's `baselineInfo` already surfaces the source -- the UI will show whether the MSRP came from the curated database or a fallback
+### 3. Algorithm Documentation - `AlgorithmDocumentation.tsx`
 
-### 5. Update `lookup-original-price` Edge Function
+- Update `ALGORITHM_DETAILS.version` from "3.0" to "4.0"
+- Update methodology step 4 to describe the curated MSRP database with fuzzy matching (exact, partial, token-overlap, cross-make) replacing hardcoded fallback maps
+- Update `rationale` to mention the curated MSRP database with 2025/2026 data
+- Add a new factor entry for "MSRP Database Match" describing the fuzzy lookup strategy
 
-Modify the AI prompt to emphasize:
-- Only return **current-generation (2025/2026) new list prices** as MSRP
-- Do not attempt to guess what a 2008 model cost when new in 2008 -- use the current equivalent model's price instead
-- This aligns with the user's requirement: "use only the latest available models pricing data as MSRP"
+### 4. Features List (About) - `FeaturesList.tsx`
 
-## Technical Details
+- Bump version from `v3.2.0` to `v4.0.0`
+- Update the About description to mention the curated MSRP reference database as the depreciation anchor
+- Add sub-feature under Comparables: "MSRP Reference Database with AI-populated pricing and images"
+- Add sub-feature under Valuation Engine: "Fuzzy MSRP matching (exact, partial, token-overlap similarity)"
+- Add sub-feature under Valuation Engine: "Inspector Override for manual price adjustment"
 
-### Database Migration
+### 5. Development Log - New Version Entries (database insert)
 
-```sql
-ALTER TABLE original_selling_prices 
-  ADD COLUMN IF NOT EXISTS image_url TEXT;
-```
+Insert new version_history records:
+- **v3.3.0** - "Inspector Override & API Webhooks" - Renamed Expert Override to Inspector Override, fixed popover state bug, added Webhooks documentation to API Reference
+- **v3.4.0** - "MSRP Reference Database" - Curated editable MSRP database with AI population, fuzzy model matching in valuation engine, removed hardcoded baseline price maps, added image_url support
+- **v3.5.0** - "MSRP Bulk Operations" - Bulk AI image generation, Discover New Models button, MSRP export/clear in Data Management, MSRP navigation menu item
+- **v4.0.0** (current) - "MSRP-Anchored Valuation Engine v4" - Valuation algorithm now uses curated 2025/2026 MSRP database as single source of truth, fuzzy matching with string similarity, pagination and edit dialog for MSRP panel
 
-### New Edge Function: `populate-msrp-database`
+Set `is_current = false` on v3.2.0 and `is_current = true` on v4.0.0.
 
-- Queries `scraped_comparables` and `buses` for all distinct make/model combinations
-- Cross-references with existing `original_selling_prices` to find gaps
-- For each gap, calls AI with grounding to get 2025/2026 MSRP
-- Upserts into database with high confidence scores for verified data
-- Processes in batches of 5 to avoid rate limits
-- Returns summary: `{ total: N, added: N, updated: N, failed: N }`
+### Technical Details
 
-### New Component: `src/components/comparables/MSRPDatabasePanel.tsx`
+**Files to modify:**
+- `src/components/reports/capstone-report/sections.ts` - Update sections 3.2, 5.1, 6.1, 7.1, 14
+- `src/components/reports/capstone-report/constants.ts` - Update FEATURES_LIST, TABLE_DESCRIPTIONS, TECH_STACK
+- `src/components/training/AlgorithmDocumentation.tsx` - Update version, methodology, factors
+- `src/components/settings/FeaturesList.tsx` - Bump version, update descriptions and sub-features
 
-- Fetches from `original_selling_prices` with React Query
-- Editable cells using controlled inputs with save-on-blur
-- Image thumbnails with lazy loading
-- Filter by make, source, confidence level
-- Sort by any column
-- Pagination (20 per page)
-
-### Valuation Flow (Updated)
-
-```text
-Valuation Request (Make: Mercedes-Benz, Model: Tourismo, Year: 2013)
-    |
-    v
-[1] Query original_selling_prices for "Mercedes-Benz Tourismo"
-    -> Found: MSRP = EUR 320,000 (2025 list price, confidence: 0.90)
-    |
-    v
-[2] Apply depreciation factors:
-    - Age: 13 years -> 0.065^13 = 0.394 multiplier
-    - Euro Norm, Condition, Mileage, Features...
-    |
-    v
-[3] Reserve Price = EUR 320,000 * 0.394 * [other factors]
-    -> No more guessing what a 2013 Tourismo cost in 2013
-    -> Uses today's equivalent new price as the depreciation anchor
-```
-
-### Coverage Gap Analysis
-
-Current MSRP database has 20 makes. Comparables database contains these additional makes not yet in MSRP: **Bova, DAF, Heuliez, BredaMenarinibus, Optare, Renault, Beulas Scania**. The bulk populate function will add these automatically.
-
-### Files to Create
-- `supabase/functions/populate-msrp-database/index.ts` -- new edge function
-- `src/components/comparables/MSRPDatabasePanel.tsx` -- new UI component
-
-### Files to Modify
-- `src/pages/ComparablesDatabase.tsx` -- add "MSRP Database" tab
-- `supabase/functions/lookup-original-price/index.ts` -- update AI prompt for 2025/2026 focus
-- `src/lib/valuation-engine/baseline-pricing.ts` -- remove hardcoded fallback maps, rely on database
-- `src/lib/valuation-engine/calculator.ts` -- remove duplicate `MAKE_BASELINE_PRICES` map
-- `supabase/config.toml` -- register new edge function
+**Database operations:**
+- Update `version_history`: set `is_current = false` on v3.2.0
+- Insert 4 new version entries (v3.3.0 through v4.0.0) with v4.0.0 as current
 
