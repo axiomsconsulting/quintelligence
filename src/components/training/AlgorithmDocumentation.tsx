@@ -39,7 +39,7 @@ import { format } from "date-fns";
 // Algorithm constants from calculator.ts
 const ALGORITHM_DETAILS = {
   name: "Comparable-First Multiplicative Factor Model",
-  version: "3.0",
+  version: "4.0",
   type: "Ensemble (Comparable-Weighted + Factor-Adjusted)",
   description: "A hybrid valuation model that prioritises real comparable sales and historical auction data as the primary pricing signal. When sufficient comparables are available (tunable threshold, default ≥10), the weighted average of comparable sales becomes the baseline price. For unknown or rare bus models with insufficient comparables, the system falls back to MSRP as an initial propensity estimate, which is then refined by multiplicative pricing factors.",
   
@@ -49,11 +49,11 @@ const ALGORITHM_DETAILS = {
       "1. Fetch all comparable sales from auction_history and scraped_comparables tables.",
       "2. Score each comparable by similarity (Make 40%, Model 20%, Year 20%, Mileage 15%, Euro Norm 5%) and recency (exponential decay).",
       "3. If comparable count ≥ threshold (configurable: 10, 25, 50, 100), compute a weighted average price as the baseline.",
-      "4. If comparables are insufficient, fall back to dynamic MSRP (database → AI estimate → make fallback) as initial propensity.",
+      "4. If comparables are insufficient, fall back to curated 2025/2026 MSRP database with fuzzy matching (exact make+model → partial model → token-overlap similarity → cross-make fuzzy) as initial propensity.",
       "5. Apply multiplicative factor adjustments (age, emission standard, features, condition, etc.) to the chosen baseline.",
       "6. Round to nearest €500 and derive Starting Price (70-80% of reserve) and Buy Now Price (110% of reserve).",
     ],
-    rationale: "MSRP of used buses is often unavailable, unreliable, or AI-fabricated. Real comparable sales from auctions and marketplaces provide a factual market signal. As the comparable database grows, the model self-calibrates to market reality, reducing reliance on estimated baselines."
+    rationale: "MSRP of used buses is often unavailable, unreliable, or AI-fabricated. Real comparable sales from auctions and marketplaces provide a factual market signal. The curated 2025/2026 MSRP database with fuzzy string matching ensures accurate baseline pricing when comparables are insufficient. As the comparable database grows, the model self-calibrates to market reality."
   },
   
   factors: [
@@ -67,6 +67,7 @@ const ALGORITHM_DETAILS = {
     { name: "Fuel Type", weight: "Low", type: "Categorical", impact: "Electric: +25%, Hybrid: +15%, CNG: +10%", rationale: "Green fleet initiatives drive premium pricing" },
     { name: "Engine Condition", weight: "Low", type: "Categorical", impact: "Excellent: +10%, Critical: -30%", rationale: "Running condition directly impacts immediate usability" },
     { name: "Premium Features", weight: "Tie-breaker", type: "Additive", impact: "+0.8% per feature, max +7%", rationale: "WiFi, toilet, A/C, CCTV, leather seats etc. provide marginal differentiation for touring coaches" },
+    { name: "MSRP Database Match", weight: "High", type: "Fuzzy Lookup", impact: "4-tier: exact → partial → token → cross-make", rationale: "Curated 2025/2026 MSRP database with string similarity scoring replaces hardcoded fallback maps for accurate baseline pricing" },
   ],
   
   formula: `

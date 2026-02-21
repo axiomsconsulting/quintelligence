@@ -156,7 +156,7 @@ export function renderArchitecture(doc: jsPDF, margin: number, contentWidth: num
 
   y = addSubsectionTitle(doc, '3.2 Application Layer (Edge Functions)', margin, y);
   y = addWrappedText(doc,
-    'Fourteen serverless Edge Functions run on Deno Deploy, handling compute-intensive operations that cannot be performed client-side. Key functions include: valuate-bus (single valuation with champion-challenger), bulk-valuate (fleet processing), train-model (ML pipeline with Gemini analysis), scrape-bus-listings (Firecrawl orchestration), ai-market-estimate (Gemini-powered price estimation), and lookup-original-price (MSRP resolution with AI fallback). Each function validates JWT authentication and enforces row-level security.',
+    'Fifteen serverless Edge Functions run on Deno Deploy, handling compute-intensive operations that cannot be performed client-side. Key functions include: valuate-bus (single valuation with champion-challenger), bulk-valuate (fleet processing), train-model (ML pipeline with Gemini analysis), scrape-bus-listings (Firecrawl orchestration), ai-market-estimate (Gemini-powered price estimation), lookup-original-price (MSRP resolution with AI fallback), and populate-msrp-database (AI-driven MSRP discovery and population). Each function validates JWT authentication and enforces row-level security.',
     margin, y, contentWidth, 5);
   y += 4;
 
@@ -322,11 +322,12 @@ export function renderValuationMethodology(doc: jsPDF, margin: number, contentWi
     margin, y, contentWidth, 5);
   y += 2;
   const lookupPriority = [
-    '1. Database exact match (make + model + year range, confidence ≥70%)',
-    '2. Database partial match (make + partial model, confidence ≥50%)',
-    '3. AI estimation via Google Gemini (stored for future lookups)',
-    '4. Make-based fallback (e.g., Mercedes-Benz → €320,000)',
-    '5. Default European coach average: €280,000',
+    '1. Curated MSRP Database exact match (make + model + year range)',
+    '2. Fuzzy partial model match (model substring within same make)',
+    '3. Token-overlap similarity match (weighted token comparison across models)',
+    '4. Cross-make fuzzy match (best string-similarity score across all records)',
+    '5. AI estimation via Google Gemini (stored for future lookups)',
+    '6. Default baseline with explicit low-confidence warning',
   ];
   for (const step of lookupPriority) {
     doc.text(step, margin + 4, y);
@@ -334,7 +335,7 @@ export function renderValuationMethodology(doc: jsPDF, margin: number, contentWi
   }
   y += 2;
   y = addWrappedText(doc,
-    'Sanity check: If the AI returns a price below 40% of the make fallback, the system rejects it as likely a current market value rather than an original MSRP, and falls back to the make-based price. An absolute floor of €80,000 is enforced — no new European bus costs less than this. For our example Mercedes-Benz Tourismo, the database returns €320,000 with 0.92 confidence.',
+    'Sanity check: The curated MSRP database contains 2025/2026 new list prices for all major European bus manufacturers, populated via AI with manual curation. Fuzzy matching uses string similarity scoring to find the closest model even when naming conventions differ. An absolute floor of €80,000 is enforced. For our example Mercedes-Benz Tourismo, the database returns €320,000 with 0.92 confidence.',
     margin, y, contentWidth, 5);
   y += 2;
   doc.setFont('courier', 'normal');
@@ -550,7 +551,7 @@ export function renderChampionChallenger(doc: jsPDF, margin: number, contentWidt
 
   y = addSubsectionTitle(doc, '7.1 Strategy A: MSRP Depreciation', margin, y);
   y = addWrappedText(doc,
-    'The deterministic multiplicative model described in Section 6. It starts from the manufacturer\'s original selling price and applies compound adjustments for age, Euro standard, mileage, condition, and features. This strategy serves as the "initial propensity" — a physics-based estimate of what a vehicle should be worth given its specifications. Confidence is artificially reduced by 30% (multiplied by 0.7) because MSRP-based pricing alone does not account for real market dynamics like regional demand, seasonal effects, or market saturation.',
+    'The deterministic multiplicative model described in Section 6. It starts from a curated 2025/2026 MSRP reference database — replacing earlier hardcoded fallback maps — and applies compound adjustments for age, Euro standard, mileage, condition, and features. The MSRP database uses fuzzy string matching (exact, partial, token-overlap, and cross-make similarity) to find the closest model match. This strategy serves as the "initial propensity" — a physics-based estimate of what a vehicle should be worth given its specifications. Confidence is artificially reduced by 30% (multiplied by 0.7) because MSRP-based pricing alone does not account for real market dynamics like regional demand, seasonal effects, or market saturation.',
     margin, y, contentWidth, 5);
   y += 4;
 
@@ -927,7 +928,7 @@ export function renderDataQuality(doc: jsPDF, margin: number, contentWidth: numb
   const points = [
     'Scrap Flag Distinction: The system distinguishes between scrapFlg (bus was actually sold to a scrapyard — flat rate pricing) and toBeScrapped (bus is legally required to be scrapped but not yet sold — 15% penalty). This distinction, clarified through Q&A with Fleequid, prevents significant pricing errors.',
     'Unknown Mileage Detection: The 9,999,999 km placeholder affects ~30% of auction inventory. Rather than treating this as extreme mileage (which would price the bus near zero), the system flags it as "unknown" and applies a categorical risk discount.',
-    'MSRP Sanity Checking: When AI returns an MSRP estimate below 40% of the make fallback, the system rejects it as likely a current market value rather than the original new price. An absolute floor of €80,000 is enforced.',
+    'MSRP Database-First Resolution: The valuation engine resolves MSRP from a curated 2025/2026 reference database using a four-tier fuzzy matching strategy (exact → partial → token-overlap → cross-make). AI estimation serves as a secondary fallback, with sanity checks rejecting estimates below 40% of the database match. An absolute floor of €80,000 is enforced.',
     'Deduplication: Scraped comparables are deduplicated by vehicle + year + price band (nearest €1,000) to prevent the same listing from being counted multiple times across scraping sessions.',
     'Weighted Quality Scores: The ML Dashboard tracks data quality through a weighted composite score: 60% completeness (fields populated) and 40% bias/diversity (manufacturer distribution, temporal spread).',
     'Price Normalisation for Bundles: Bundle sale prices (e.g., 48 buses for €58,560 total) are normalised to per-unit prices before use in training or comparable analysis, preventing the raw bundle price from distorting models.',

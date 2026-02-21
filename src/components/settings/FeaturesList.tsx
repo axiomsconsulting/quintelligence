@@ -60,6 +60,8 @@ const FEATURES: Feature[] = [
       'All strategy prices shown side-by-side with winner badge',
       'Comparable market pricing from auction history & scraped data',
       'AI market estimate via Gemini (European bus market context)',
+      'Fuzzy MSRP matching (exact, partial, token-overlap similarity)',
+      'Inspector Override for manual price adjustment',
       'Scrap vehicle detection with visual SCRAP stamp',
       'Grouped form with progress tracker',
       'Price waterfall visualisation',
@@ -99,6 +101,7 @@ const FEATURES: Feature[] = [
       'Deduplication panel',
       'Schedule settings',
       'Export to ML training data',
+      'MSRP Reference Database with AI-populated pricing and images',
       'Tab icons matching navigation'
     ]
   },
@@ -261,7 +264,7 @@ export function FeaturesList() {
             <div>
               <CardTitle className="text-lg">About {appName}</CardTitle>
               <CardDescription>
-                v3.2.0 • Built with Lovable
+                v4.0.0 • Built with Lovable
               </CardDescription>
             </div>
           </div>
@@ -269,8 +272,9 @@ export function FeaturesList() {
         <CardContent>
           <p className="text-sm text-muted-foreground leading-relaxed mb-4">
             <strong>{appName}</strong> is an intelligent bus valuation platform powered by a Champion-Challenger 
-            engine that runs three independent pricing strategies — MSRP depreciation, comparable market 
-            analysis, and AI-driven market estimates — selecting the most accurate result automatically.
+            engine that runs three independent pricing strategies — MSRP depreciation anchored to a curated 
+            2025/2026 reference database, comparable market analysis, and AI-driven market estimates — 
+            selecting the most accurate result automatically.
           </p>
           <p className="text-sm text-muted-foreground leading-relaxed mb-4">
             Designed for fleet operators, auction houses, and asset managers, the platform ingests data from 
