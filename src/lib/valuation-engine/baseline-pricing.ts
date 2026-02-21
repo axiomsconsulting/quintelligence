@@ -178,6 +178,34 @@ export function getOriginalSellingPriceSync(
 /**
  * Look up price from database only
  */
+/**
+ * Calculate string similarity (Levenshtein-based) for fuzzy matching
+ */
+function stringSimilarity(a: string, b: string): number {
+  const al = a.toLowerCase().trim();
+  const bl = b.toLowerCase().trim();
+  if (al === bl) return 1;
+  if (al.length === 0 || bl.length === 0) return 0;
+  
+  // Check containment
+  if (al.includes(bl) || bl.includes(al)) return 0.85;
+  
+  // Simple token overlap
+  const aTokens = al.split(/[\s\-_/]+/);
+  const bTokens = bl.split(/[\s\-_/]+/);
+  let matchCount = 0;
+  for (const at of aTokens) {
+    if (bTokens.some(bt => bt === at || bt.includes(at) || at.includes(bt))) matchCount++;
+  }
+  const totalTokens = Math.max(aTokens.length, bTokens.length);
+  return totalTokens > 0 ? matchCount / totalTokens : 0;
+}
+
+/**
+ * Look up price from database with fuzzy matching.
+ * Tries exact make+model first, then partial model match,
+ * then falls back to closest model within the same make.
+ */
 async function lookupFromDatabase(
   make: string,
   model: string,
@@ -185,58 +213,128 @@ async function lookupFromDatabase(
   year?: number
 ): Promise<BaselinePriceResult | null> {
   try {
-    let query = supabase
+    // Step 1: Exact make + exact model
+    const { data: exactMatches } = await supabase
       .from('original_selling_prices')
       .select('*')
-      .ilike('make', make);
-    
-    // Model matching - try exact first, then partial
-    const { data: exactMatches } = await query
+      .ilike('make', make)
       .ilike('model', model)
       .order('confidence_score', { ascending: false })
       .limit(5);
-    
-    let matches = exactMatches;
-    
-    // If no exact match, try partial
-    if (!matches || matches.length === 0) {
+
+    let matches = exactMatches && exactMatches.length > 0 ? exactMatches : null;
+
+    // Step 2: Exact make + partial model (contains)
+    if (!matches) {
       const { data: partialMatches } = await supabase
         .from('original_selling_prices')
         .select('*')
         .ilike('make', make)
         .ilike('model', `%${model}%`)
         .order('confidence_score', { ascending: false })
-        .limit(5);
+        .limit(10);
       
-      matches = partialMatches;
+      matches = partialMatches && partialMatches.length > 0 ? partialMatches : null;
     }
-    
-    if (!matches || matches.length === 0) {
-      return null;
-    }
-    
-    // Filter by year if provided
-    let bestMatch = matches[0];
-    if (year) {
-      const yearMatches = matches.filter(m => 
-        (!m.year_from || m.year_from <= year) && 
-        (!m.year_to || m.year_to >= year)
-      );
-      if (yearMatches.length > 0) {
-        bestMatch = yearMatches[0];
+
+    // Step 3: Fuzzy — get ALL records for this make and find closest model match
+    if (!matches) {
+      const { data: allMakeRecords } = await supabase
+        .from('original_selling_prices')
+        .select('*')
+        .ilike('make', make)
+        .order('confidence_score', { ascending: false });
+
+      if (allMakeRecords && allMakeRecords.length > 0) {
+        // Score each record by model similarity
+        const scored = allMakeRecords.map(r => ({
+          record: r,
+          similarity: stringSimilarity(model, r.model),
+        })).filter(s => s.similarity > 0.3) // minimum 30% similarity
+          .sort((a, b) => b.similarity - a.similarity);
+
+        if (scored.length > 0) {
+          matches = scored.slice(0, 5).map(s => s.record);
+          // Reduce confidence slightly since it's a fuzzy match
+          const fuzzyPenalty = scored[0].similarity < 0.7 ? 0.15 : 0.05;
+          const best = matches[0];
+          return {
+            originalPrice: Number(best.original_price_eur),
+            confidence: Math.max(0.35, Number(best.confidence_score) - fuzzyPenalty),
+            source: 'database',
+            details: {
+              make: best.make,
+              model: best.model,
+              variant: best.variant || undefined,
+              yearRange: best.year_from && best.year_to ? `${best.year_from}-${best.year_to}` : undefined,
+              sourceDetails: `Closest model match for "${model}" → "${best.model}" (${(scored[0].similarity * 100).toFixed(0)}% match). ${best.source_details || best.source}`,
+            }
+          };
+        }
       }
     }
-    
-    // Filter by variant if provided
+
+    // Step 4: Try fuzzy make match (e.g. "Mercedes" → "Mercedes-Benz")
+    if (!matches) {
+      const { data: allRecords } = await supabase
+        .from('original_selling_prices')
+        .select('*')
+        .order('confidence_score', { ascending: false })
+        .limit(500);
+
+      if (allRecords && allRecords.length > 0) {
+        const scored = allRecords.map(r => ({
+          record: r,
+          makeSim: stringSimilarity(make, r.make),
+          modelSim: stringSimilarity(model, r.model),
+        })).filter(s => s.makeSim > 0.5 && s.modelSim > 0.3)
+          .sort((a, b) => (b.makeSim + b.modelSim) - (a.makeSim + a.modelSim));
+
+        if (scored.length > 0) {
+          const best = scored[0].record;
+          const combinedSim = (scored[0].makeSim + scored[0].modelSim) / 2;
+          return {
+            originalPrice: Number(best.original_price_eur),
+            confidence: Math.max(0.30, combinedSim * Number(best.confidence_score)),
+            source: 'database',
+            details: {
+              make: best.make,
+              model: best.model,
+              variant: best.variant || undefined,
+              yearRange: best.year_from && best.year_to ? `${best.year_from}-${best.year_to}` : undefined,
+              sourceDetails: `Fuzzy match: "${make} ${model}" → "${best.make} ${best.model}" (${(combinedSim * 100).toFixed(0)}% similarity). ${best.source_details || best.source}`,
+            }
+          };
+        }
+      }
+
+      return null;
+    }
+
+    // Best match selection from exact/partial matches
+    let bestMatch = matches[0];
+
+    // Prefer variant match if available
     if (variant && matches.length > 1) {
-      const variantMatches = matches.filter(m => 
+      const variantMatches = matches.filter(m =>
         m.variant && m.variant.toLowerCase().includes(variant.toLowerCase())
       );
       if (variantMatches.length > 0) {
         bestMatch = variantMatches[0];
       }
     }
-    
+
+    // Prefer year match if available
+    if (year && matches.length > 1) {
+      const yearMatches = matches.filter(m =>
+        (!m.year_from || m.year_from <= year) &&
+        (!m.year_to || m.year_to >= year)
+      );
+      if (yearMatches.length > 0) {
+        bestMatch = yearMatches[0];
+      }
+    }
+
     return {
       originalPrice: Number(bestMatch.original_price_eur),
       confidence: Number(bestMatch.confidence_score),
@@ -245,8 +343,8 @@ async function lookupFromDatabase(
         make: bestMatch.make,
         model: bestMatch.model,
         variant: bestMatch.variant || undefined,
-        yearRange: bestMatch.year_from && bestMatch.year_to 
-          ? `${bestMatch.year_from}-${bestMatch.year_to}` 
+        yearRange: bestMatch.year_from && bestMatch.year_to
+          ? `${bestMatch.year_from}-${bestMatch.year_to}`
           : undefined,
         sourceDetails: bestMatch.source_details || bestMatch.source,
       }
