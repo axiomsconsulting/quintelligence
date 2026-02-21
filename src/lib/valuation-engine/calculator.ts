@@ -189,32 +189,14 @@ export interface ValuationResult {
 // Default baseline price (European coach average)
 const DEFAULT_BASELINE_PRICE = 280000;
 
-// Make-based fallback prices for quick sync calculations
-const MAKE_BASELINE_PRICES: Record<string, number> = {
-  'mercedes-benz': 320000,
-  'mercedes': 320000,
-  'setra': 400000,
-  'man': 290000,
-  'volvo': 320000,
-  'scania': 300000,
-  'iveco': 250000,
-  'irisbus': 240000,
-  'vdl': 300000,
-  'solaris': 280000,
-  'neoplan': 380000,
-  'van hool': 400000,
-  'irizar': 380000,
-  'temsa': 250000,
-  'yutong': 200000,
-  'byd': 380000,
-};
-
 /**
- * Get default baseline price for a make/model (synchronous fallback)
+ * Get default baseline price for a make/model (synchronous fallback).
+ * Hardcoded maps removed — the system relies on the curated MSRP database.
+ * This fallback is only used when no database record exists.
  */
 function getDefaultBaselinePrice(make: string, _model?: string): number {
-  const normalizedMake = make.toLowerCase().trim();
-  return MAKE_BASELINE_PRICES[normalizedMake] || DEFAULT_BASELINE_PRICE;
+  console.warn(`No MSRP record for "${make}" — using default baseline €${DEFAULT_BASELINE_PRICE}`);
+  return DEFAULT_BASELINE_PRICE;
 }
 
 // Premium brands with 20% premium

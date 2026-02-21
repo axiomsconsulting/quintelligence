@@ -31,6 +31,7 @@ import { DeduplicationPanel } from '@/components/comparables/DeduplicationPanel'
 import { ScrapeProgressTracker } from '@/components/comparables/ScrapeProgressTracker';
 import { IntegratedSiteList } from '@/components/comparables/IntegratedSiteList';
 import { BulkDeleteControls, SelectCheckbox, SelectAllCheckbox } from '@/components/admin/AdminDeleteControls';
+import { MSRPDatabasePanel } from '@/components/comparables/MSRPDatabasePanel';
 import { 
   Database, 
   Globe, 
@@ -54,7 +55,8 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  ArrowUpDown
+  ArrowUpDown,
+  DollarSign
 } from 'lucide-react';
 
 // EU-focused bus auction sites
@@ -699,6 +701,10 @@ export default function ComparablesDatabase() {
               <Clock className="h-4 w-4" />
               History
             </TabsTrigger>
+            <TabsTrigger value="msrp" className="gap-2">
+              <DollarSign className="h-4 w-4" />
+              MSRP Database
+            </TabsTrigger>
           </TabsList>
 
           {/* Browse Tab */}
@@ -1291,6 +1297,11 @@ export default function ComparablesDatabase() {
                 )}
               </CardContent>
             </Card>
+          </TabsContent>
+
+          {/* MSRP Database Tab */}
+          <TabsContent value="msrp" className="space-y-4">
+            <MSRPDatabasePanel />
           </TabsContent>
         </Tabs>
       </div>
