@@ -44,9 +44,10 @@ interface DataCounts {
   comparables: number;
   modelVersions: number;
   scheduledReports: number;
+  msrpRecords: number;
 }
 
-type FlushType = 'historical' | 'training' | 'comparables' | 'models' | 'reports' | 'all';
+type FlushType = 'historical' | 'training' | 'comparables' | 'models' | 'reports' | 'msrp' | 'all';
 
 export function DataManagement() {
   const queryClient = useQueryClient();
@@ -60,7 +61,7 @@ export function DataManagement() {
   const { data: counts, isLoading: countsLoading } = useQuery({
     queryKey: ['data-counts'],
     queryFn: async (): Promise<DataCounts> => {
-      const [buses, auctionHistory, trainingData, valuationLogs, comparables, modelVersions, scheduledReports] = await Promise.all([
+      const [buses, auctionHistory, trainingData, valuationLogs, comparables, modelVersions, scheduledReports, msrpRecords] = await Promise.all([
         supabase.from('buses').select('id', { count: 'exact', head: true }),
         supabase.from('auction_history').select('id', { count: 'exact', head: true }),
         supabase.from('training_data').select('id', { count: 'exact', head: true }),
@@ -68,6 +69,7 @@ export function DataManagement() {
         supabase.from('scraped_comparables').select('id', { count: 'exact', head: true }),
         supabase.from('model_versions').select('id', { count: 'exact', head: true }),
         supabase.from('scheduled_reports').select('id', { count: 'exact', head: true }),
+        supabase.from('original_selling_prices').select('id', { count: 'exact', head: true }),
       ]);
       return {
         buses: buses.count || 0,
@@ -77,6 +79,7 @@ export function DataManagement() {
         comparables: comparables.count || 0,
         modelVersions: modelVersions.count || 0,
         scheduledReports: scheduledReports.count || 0,
+        msrpRecords: msrpRecords.count || 0,
       };
     }
   });
@@ -84,7 +87,6 @@ export function DataManagement() {
   const flushMutation = useMutation({
     mutationFn: async (type: FlushType) => {
       if (type === 'historical') {
-        // Delete in order due to foreign keys
         await supabase.from('valuation_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         await supabase.from('auction_history').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         await supabase.from('buses').delete().neq('id', '00000000-0000-0000-0000-000000000000');
@@ -93,12 +95,12 @@ export function DataManagement() {
       } else if (type === 'comparables') {
         await supabase.from('scraped_comparables').delete().neq('id', '00000000-0000-0000-0000-000000000000');
       } else if (type === 'models') {
-        // Only delete non-active models
         await supabase.from('model_versions').delete().eq('is_active', false);
       } else if (type === 'reports') {
         await supabase.from('scheduled_reports').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+      } else if (type === 'msrp') {
+        await supabase.from('original_selling_prices').delete().neq('id', '00000000-0000-0000-0000-000000000000');
       } else if (type === 'all') {
-        // Global reset - delete everything in order
         await supabase.from('valuation_logs').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         await supabase.from('training_data').delete().neq('id', '00000000-0000-0000-0000-000000000000');
         await supabase.from('auction_history').delete().neq('id', '00000000-0000-0000-0000-000000000000');
@@ -116,13 +118,15 @@ export function DataManagement() {
       queryClient.invalidateQueries({ queryKey: ['scraped-comparables'] });
       queryClient.invalidateQueries({ queryKey: ['model-versions'] });
       queryClient.invalidateQueries({ queryKey: ['scheduled-reports'] });
-      
+      queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
+      queryClient.invalidateQueries({ queryKey: ['msrp-coverage'] });
       const typeLabels: Record<FlushType, string> = {
         historical: 'Historical',
         training: 'Training',
         comparables: 'Comparables',
         models: 'Inactive model versions',
         reports: 'Scheduled reports',
+        msrp: 'MSRP',
         all: 'All',
       };
       toast.success(`${typeLabels[flushType!]} data cleared successfully`);
@@ -136,7 +140,7 @@ export function DataManagement() {
     }
   });
 
-  const handleExport = async (type: 'historical' | 'training') => {
+  const handleExport = async (type: 'historical' | 'training' | 'msrp') => {
     setIsExporting(true);
     try {
       let data: any[] = [];
@@ -165,6 +169,22 @@ export function DataManagement() {
           created_at: bus.created_at,
         }));
         filename = `historical-data-export-${new Date().toISOString().split('T')[0]}.csv`;
+      } else if (type === 'msrp') {
+        const allRows: any[] = [];
+        let from = 0;
+        const batchSize = 1000;
+        while (true) {
+          const { data: rows } = await supabase
+            .from('original_selling_prices')
+            .select('*')
+            .range(from, from + batchSize - 1);
+          if (!rows || rows.length === 0) break;
+          allRows.push(...rows);
+          if (rows.length < batchSize) break;
+          from += batchSize;
+        }
+        data = allRows;
+        filename = `msrp-data-export-${new Date().toISOString().split('T')[0]}.csv`;
       } else {
         const { data: training } = await supabase
           .from('training_data')
@@ -212,6 +232,7 @@ export function DataManagement() {
       comparables: 'DELETE COMPARABLES',
       models: 'DELETE MODELS',
       reports: 'DELETE REPORTS',
+      msrp: 'DELETE MSRP',
       all: 'DELETE ALL DATA',
     };
     return type ? confirmations[type] : '';
@@ -234,7 +255,7 @@ export function DataManagement() {
         </CardHeader>
         <CardContent className="space-y-6">
           {/* Current Data Counts */}
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-4">
             <div className="p-4 rounded-lg bg-muted/50 text-center">
               <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.buses || 0}</p>
               <p className="text-sm text-muted-foreground">Buses</p>
@@ -262,6 +283,10 @@ export function DataManagement() {
             <div className="p-4 rounded-lg bg-muted/50 text-center">
               <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.scheduledReports || 0}</p>
               <p className="text-sm text-muted-foreground">Reports</p>
+            </div>
+            <div className="p-4 rounded-lg bg-muted/50 text-center">
+              <p className="text-2xl font-bold">{countsLoading ? '...' : counts?.msrpRecords || 0}</p>
+              <p className="text-sm text-muted-foreground">MSRP Records</p>
             </div>
           </div>
 
@@ -409,7 +434,41 @@ export function DataManagement() {
             </div>
           </div>
 
-          {/* Global Reset Section */}
+          {/* MSRP Reference Data Section */}
+          <div className="p-4 border rounded-lg space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Database className="w-5 h-5 text-amber-500" />
+                <div>
+                  <h4 className="font-medium">MSRP Reference Data</h4>
+                  <p className="text-sm text-muted-foreground">Manufacturer suggested retail prices used as valuation anchors</p>
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button 
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => handleExport('msrp')}
+                  disabled={isExporting || !counts?.msrpRecords}
+                >
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <FileDown className="w-4 h-4 mr-1" />}
+                  Export
+                </Button>
+                {canPerformDestructiveActions && (
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => openFlushDialog('msrp')}
+                    disabled={!counts?.msrpRecords}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    Clear All ({counts?.msrpRecords || 0})
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
+
           {canPerformDestructiveActions && (
             <>
               <Separator />
@@ -460,6 +519,7 @@ export function DataManagement() {
               {flushType === 'comparables' && `${counts?.comparables || 0} comparables will be deleted.`}
               {flushType === 'models' && `All inactive model versions will be deleted. The active model will be preserved.`}
               {flushType === 'reports' && `${counts?.scheduledReports || 0} scheduled reports will be deleted.`}
+              {flushType === 'msrp' && `${counts?.msrpRecords || 0} MSRP reference records will be deleted. This will affect all future valuations.`}
             </AlertDescription>
           </Alert>
 

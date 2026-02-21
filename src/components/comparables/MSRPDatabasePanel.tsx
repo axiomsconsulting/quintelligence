@@ -13,7 +13,16 @@ import { useToast } from '@/hooks/use-toast';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  Search, RefreshCw, Trash2, Plus, Loader2, Image, ChevronLeft, ChevronRight,
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationLink,
+  PaginationNext,
+  PaginationPrevious,
+  PaginationEllipsis,
+} from '@/components/ui/pagination';
+import {
+  Search, RefreshCw, Trash2, Plus, Loader2, Image, Edit,
   ArrowUpDown, Sparkles, Database as DatabaseIcon, BarChart3
 } from 'lucide-react';
 
@@ -47,11 +56,12 @@ export function MSRPDatabasePanel() {
   const [sortField, setSortField] = useState<SortField>('make');
   const [sortDir, setSortDir] = useState<SortDir>('asc');
   const [currentPage, setCurrentPage] = useState(1);
-  const [editingCell, setEditingCell] = useState<{ id: string; field: string } | null>(null);
-  const [editValue, setEditValue] = useState('');
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [newRecord, setNewRecord] = useState({ make: '', model: '', variant: '', price: '' });
   const [bulkPopulating, setBulkPopulating] = useState(false);
+  const [editRecord, setEditRecord] = useState<MSRPRecord | null>(null);
+  const [editForm, setEditForm] = useState({ make: '', model: '', variant: '', price: '', year_from: '', year_to: '', confidence_score: '', source_details: '' });
+  const [generatingImageForId, setGeneratingImageForId] = useState<string | null>(null);
   const itemsPerPage = 20;
 
   // Fetch MSRP records
@@ -149,18 +159,18 @@ export function MSRPDatabasePanel() {
     else { setSortField(field); setSortDir('asc'); }
   };
 
-  // Inline edit mutation
+  // Update mutation (for edit dialog)
   const updateMutation = useMutation({
-    mutationFn: async ({ id, field, value }: { id: string; field: string; value: any }) => {
+    mutationFn: async ({ id, updates }: { id: string; updates: Record<string, any> }) => {
       const { error } = await supabase
         .from('original_selling_prices')
-        .update({ [field]: value })
+        .update(updates)
         .eq('id', id);
       if (error) throw error;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
-      setEditingCell(null);
+      setEditRecord(null);
       toast({ title: 'Record updated' });
     },
     onError: (err: Error) => toast({ title: 'Update failed', description: err.message, variant: 'destructive' }),
@@ -174,6 +184,7 @@ export function MSRPDatabasePanel() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
+      setEditRecord(null);
       toast({ title: 'Record deleted' });
     },
   });
@@ -232,28 +243,34 @@ export function MSRPDatabasePanel() {
     onError: (err: Error) => toast({ title: 'Refresh failed', description: err.message, variant: 'destructive' }),
   });
 
-  // Generate image for row
-  const generateImageMutation = useMutation({
-    mutationFn: async (row: MSRPRecord) => {
+  // Generate image for a record
+  const handleGenerateImage = async (row: MSRPRecord) => {
+    setGeneratingImageForId(row.id);
+    try {
       const { data, error } = await supabase.functions.invoke('generate-stock-image', {
         body: { make: row.make, model: row.model, year: row.year_from || 2025 },
       });
       if (error) throw error;
       if (data?.imageUrl) {
-        const { error: updateErr } = await supabase
+        await supabase
           .from('original_selling_prices')
           .update({ image_url: data.imageUrl })
           .eq('id', row.id);
-        if (updateErr) throw updateErr;
+        queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
+        // Update editRecord in-place if open
+        if (editRecord?.id === row.id) {
+          setEditRecord(prev => prev ? { ...prev, image_url: data.imageUrl } : null);
+        }
+        toast({ title: 'Image generated successfully' });
+      } else {
+        toast({ title: 'No image returned', description: data?.error || 'Try again later', variant: 'destructive' });
       }
-      return data;
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['msrp-records'] });
-      toast({ title: 'Image generated' });
-    },
-    onError: (err: Error) => toast({ title: 'Image generation failed', description: err.message, variant: 'destructive' }),
-  });
+    } catch (err: any) {
+      toast({ title: 'Image generation failed', description: err.message, variant: 'destructive' });
+    } finally {
+      setGeneratingImageForId(null);
+    }
+  };
 
   // Bulk populate
   const handleBulkPopulate = async () => {
@@ -276,19 +293,37 @@ export function MSRPDatabasePanel() {
     }
   };
 
-  const startEdit = (id: string, field: string, currentValue: any) => {
-    setEditingCell({ id, field });
-    setEditValue(String(currentValue ?? ''));
+  const openEditDialog = (row: MSRPRecord) => {
+    setEditRecord(row);
+    setEditForm({
+      make: row.make,
+      model: row.model,
+      variant: row.variant || '',
+      price: String(row.original_price_eur),
+      year_from: String(row.year_from || ''),
+      year_to: String(row.year_to || ''),
+      confidence_score: String(row.confidence_score),
+      source_details: row.source_details || '',
+    });
   };
 
-  const saveEdit = () => {
-    if (!editingCell) return;
-    let value: any = editValue;
-    if (['original_price_eur', 'confidence_score', 'year_from', 'year_to'].includes(editingCell.field)) {
-      value = parseFloat(editValue);
-      if (isNaN(value)) return;
-    }
-    updateMutation.mutate({ id: editingCell.id, field: editingCell.field, value });
+  const saveEditDialog = () => {
+    if (!editRecord) return;
+    const price = parseFloat(editForm.price);
+    if (isNaN(price)) return;
+    updateMutation.mutate({
+      id: editRecord.id,
+      updates: {
+        make: editForm.make,
+        model: editForm.model,
+        variant: editForm.variant || null,
+        original_price_eur: price,
+        year_from: editForm.year_from ? parseInt(editForm.year_from) : null,
+        year_to: editForm.year_to ? parseInt(editForm.year_to) : null,
+        confidence_score: editForm.confidence_score ? parseFloat(editForm.confidence_score) : 0.5,
+        source_details: editForm.source_details || null,
+      },
+    });
   };
 
   const getConfidenceBadge = (score: number) => {
@@ -305,6 +340,23 @@ export function MSRPDatabasePanel() {
       database: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
     };
     return <Badge className={colors[source] || 'bg-muted text-muted-foreground'}>{source}</Badge>;
+  };
+
+  // Pagination page numbers
+  const getPageNumbers = () => {
+    const pages: (number | 'ellipsis')[] = [];
+    if (totalPages <= 7) {
+      for (let i = 1; i <= totalPages; i++) pages.push(i);
+    } else {
+      pages.push(1);
+      if (currentPage > 3) pages.push('ellipsis');
+      for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) {
+        pages.push(i);
+      }
+      if (currentPage < totalPages - 2) pages.push('ellipsis');
+      pages.push(totalPages);
+    }
+    return pages;
   };
 
   if (isLoading) {
@@ -359,7 +411,7 @@ export function MSRPDatabasePanel() {
                 MSRP Reference Database
               </CardTitle>
               <CardDescription>
-                {filtered.length} records — editable reference prices for valuation engine
+                {filtered.length} records — click any row to edit
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -433,74 +485,29 @@ export function MSRPDatabasePanel() {
                     <div className="flex items-center gap-1">Source <ArrowUpDown className="h-3 w-3" /></div>
                   </TableHead>
                   <TableHead>Years</TableHead>
-                  {isAdmin && <TableHead className="w-[140px]">Actions</TableHead>}
+                  {isAdmin && <TableHead className="w-[80px]">Actions</TableHead>}
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {paginated.map(row => (
-                  <TableRow key={row.id}>
+                  <TableRow
+                    key={row.id}
+                    className="cursor-pointer hover:bg-muted/50"
+                    onClick={() => openEditDialog(row)}
+                  >
                     <TableCell>
                       {row.image_url ? (
                         <img src={row.image_url} alt={`${row.make} ${row.model}`} className="w-10 h-10 object-cover rounded" loading="lazy" />
                       ) : (
-                        isAdmin ? (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-10 w-10"
-                            onClick={() => generateImageMutation.mutate(row)}
-                            disabled={generateImageMutation.isPending}
-                          >
-                            <Image className="h-4 w-4 text-muted-foreground" />
-                          </Button>
-                        ) : (
-                          <div className="w-10 h-10 bg-muted rounded flex items-center justify-center">
-                            <Image className="h-4 w-4 text-muted-foreground" />
-                          </div>
-                        )
+                        <div className="w-10 h-10 bg-muted rounded flex items-center justify-center">
+                          <Image className="h-4 w-4 text-muted-foreground" />
+                        </div>
                       )}
                     </TableCell>
                     <TableCell className="font-medium">{row.make}</TableCell>
                     <TableCell>{row.model}</TableCell>
-                    <TableCell>
-                      {editingCell?.id === row.id && editingCell.field === 'variant' ? (
-                        <Input
-                          value={editValue}
-                          onChange={e => setEditValue(e.target.value)}
-                          onBlur={saveEdit}
-                          onKeyDown={e => e.key === 'Enter' && saveEdit()}
-                          autoFocus
-                          className="h-8 w-28"
-                        />
-                      ) : (
-                        <span
-                          className={isAdmin ? 'cursor-pointer hover:underline' : ''}
-                          onClick={() => isAdmin && startEdit(row.id, 'variant', row.variant)}
-                        >
-                          {row.variant || '—'}
-                        </span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right font-mono">
-                      {editingCell?.id === row.id && editingCell.field === 'original_price_eur' ? (
-                        <Input
-                          type="number"
-                          value={editValue}
-                          onChange={e => setEditValue(e.target.value)}
-                          onBlur={saveEdit}
-                          onKeyDown={e => e.key === 'Enter' && saveEdit()}
-                          autoFocus
-                          className="h-8 w-32 text-right"
-                        />
-                      ) : (
-                        <span
-                          className={isAdmin ? 'cursor-pointer hover:underline' : ''}
-                          onClick={() => isAdmin && startEdit(row.id, 'original_price_eur', row.original_price_eur)}
-                        >
-                          €{row.original_price_eur.toLocaleString()}
-                        </span>
-                      )}
-                    </TableCell>
+                    <TableCell>{row.variant || '—'}</TableCell>
+                    <TableCell className="text-right font-mono">€{row.original_price_eur.toLocaleString()}</TableCell>
                     <TableCell>{getConfidenceBadge(row.confidence_score)}</TableCell>
                     <TableCell>{getSourceBadge(row.source)}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">
@@ -508,7 +515,7 @@ export function MSRPDatabasePanel() {
                     </TableCell>
                     {isAdmin && (
                       <TableCell>
-                        <div className="flex gap-1">
+                        <div className="flex gap-1" onClick={e => e.stopPropagation()}>
                           <Button
                             variant="ghost"
                             size="icon"
@@ -518,15 +525,6 @@ export function MSRPDatabasePanel() {
                             title="Refresh with AI"
                           >
                             <RefreshCw className={`h-3 w-3 ${refreshRowMutation.isPending ? 'animate-spin' : ''}`} />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-destructive"
-                            onClick={() => deleteMutation.mutate(row.id)}
-                            title="Delete"
-                          >
-                            <Trash2 className="h-3 w-3" />
                           </Button>
                         </div>
                       </TableCell>
@@ -546,22 +544,154 @@ export function MSRPDatabasePanel() {
 
           {/* Pagination */}
           {totalPages > 1 && (
-            <div className="flex items-center justify-between">
-              <span className="text-sm text-muted-foreground">
-                Page {currentPage} of {totalPages} ({filtered.length} records)
-              </span>
-              <div className="flex gap-1">
-                <Button variant="outline" size="sm" disabled={currentPage === 1} onClick={() => setCurrentPage(p => p - 1)}>
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <Button variant="outline" size="sm" disabled={currentPage === totalPages} onClick={() => setCurrentPage(p => p + 1)}>
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
+            <Pagination>
+              <PaginationContent>
+                <PaginationItem>
+                  <PaginationPrevious
+                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                    className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                  />
+                </PaginationItem>
+                {getPageNumbers().map((page, i) =>
+                  page === 'ellipsis' ? (
+                    <PaginationItem key={`ellipsis-${i}`}>
+                      <PaginationEllipsis />
+                    </PaginationItem>
+                  ) : (
+                    <PaginationItem key={page}>
+                      <PaginationLink
+                        isActive={currentPage === page}
+                        onClick={() => setCurrentPage(page as number)}
+                        className="cursor-pointer"
+                      >
+                        {page}
+                      </PaginationLink>
+                    </PaginationItem>
+                  )
+                )}
+                <PaginationItem>
+                  <PaginationNext
+                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                    className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
+                  />
+                </PaginationItem>
+              </PaginationContent>
+            </Pagination>
           )}
+
+          <div className="text-sm text-muted-foreground text-center">
+            Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filtered.length)} of {filtered.length} records
+          </div>
         </CardContent>
       </Card>
+
+      {/* Edit Record Dialog */}
+      <Dialog open={!!editRecord} onOpenChange={(open) => { if (!open) setEditRecord(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Edit className="h-5 w-5" />
+              Edit MSRP Record
+            </DialogTitle>
+            <DialogDescription>
+              {editRecord?.make} {editRecord?.model} {editRecord?.variant ? `(${editRecord.variant})` : ''}
+            </DialogDescription>
+          </DialogHeader>
+
+          {/* Image Section */}
+          <div className="flex flex-col items-center gap-3">
+            {editRecord?.image_url ? (
+              <img
+                src={editRecord.image_url}
+                alt={`${editRecord.make} ${editRecord.model}`}
+                className="w-full max-h-48 object-cover rounded-lg border"
+              />
+            ) : (
+              <div className="w-full h-32 bg-muted rounded-lg flex items-center justify-center border">
+                <Image className="h-8 w-8 text-muted-foreground" />
+              </div>
+            )}
+            {isAdmin && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => editRecord && handleGenerateImage(editRecord)}
+                disabled={generatingImageForId === editRecord?.id}
+                className="gap-1"
+              >
+                {generatingImageForId === editRecord?.id ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Image className="h-4 w-4" />
+                )}
+                {editRecord?.image_url ? 'Regenerate Image' : 'Generate Image'}
+              </Button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <Label>Make</Label>
+              <Input value={editForm.make} onChange={e => setEditForm(f => ({ ...f, make: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>Model</Label>
+              <Input value={editForm.model} onChange={e => setEditForm(f => ({ ...f, model: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>Variant</Label>
+              <Input value={editForm.variant} onChange={e => setEditForm(f => ({ ...f, variant: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>MSRP (EUR)</Label>
+              <Input type="number" value={editForm.price} onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>Year From</Label>
+              <Input type="number" value={editForm.year_from} onChange={e => setEditForm(f => ({ ...f, year_from: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>Year To</Label>
+              <Input type="number" value={editForm.year_to} onChange={e => setEditForm(f => ({ ...f, year_to: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>Confidence (0-1)</Label>
+              <Input type="number" step="0.01" value={editForm.confidence_score} onChange={e => setEditForm(f => ({ ...f, confidence_score: e.target.value }))} disabled={!isAdmin} />
+            </div>
+            <div>
+              <Label>Source</Label>
+              <Input value={editRecord?.source || ''} disabled className="bg-muted" />
+            </div>
+          </div>
+          <div>
+            <Label>Source Details</Label>
+            <Input value={editForm.source_details} onChange={e => setEditForm(f => ({ ...f, source_details: e.target.value }))} disabled={!isAdmin} />
+          </div>
+
+          <DialogFooter className="flex justify-between sm:justify-between">
+            {isAdmin && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => editRecord && deleteMutation.mutate(editRecord.id)}
+                disabled={deleteMutation.isPending}
+              >
+                {deleteMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-1" /> : <Trash2 className="h-4 w-4 mr-1" />}
+                Delete
+              </Button>
+            )}
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setEditRecord(null)}>Cancel</Button>
+              {isAdmin && (
+                <Button onClick={saveEditDialog} disabled={updateMutation.isPending || !editForm.make || !editForm.model || !editForm.price}>
+                  {updateMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+                  Save Changes
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* Add Record Dialog */}
       <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>

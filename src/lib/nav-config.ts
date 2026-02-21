@@ -102,6 +102,7 @@ export const navItemsConfig: NavItemConfig[] = [
     icon: Database,
     subItems: [
       { label: "Browse", tabValue: "browse", icon: Database },
+      { label: "MSRP", tabValue: "msrp", icon: Calculator },
       { label: "Scraper", tabValue: "scrape", icon: Globe },
       { label: "History", tabValue: "jobs", icon: Clock },
     ],
