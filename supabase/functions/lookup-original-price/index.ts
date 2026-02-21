@@ -164,36 +164,42 @@ serve(async (req) => {
     // Call AI for price estimation
     console.log("Querying AI for original selling price...");
     
-    const prompt = `You are an expert in European commercial bus and coach ORIGINAL FACTORY pricing.
+    const prompt = `You are an expert in European commercial bus and coach CURRENT NEW pricing (2025/2026 models).
 
-CRITICAL: I need the ORIGINAL BRAND-NEW FACTORY PRICE (MSRP) — the price when this vehicle was FIRST SOLD NEW from the manufacturer/dealer. This is NOT the current used/secondhand market value.
+CRITICAL: I need the CURRENT 2025/2026 brand-new list price (MSRP) for this bus/coach model as sold TODAY by the manufacturer/dealer. This is NOT the historical price when an older model was new, and NOT the current used/secondhand market value.
 
-For reference:
-- A new European touring coach typically costs €250,000–€450,000
-- A new city bus typically costs €200,000–€350,000
-- A new minibus typically costs €80,000–€150,000
-- Even budget coaches cost at least €150,000 new
+PRICING APPROACH:
+- Use ONLY the latest available model (2025 or 2026 model year) pricing data
+- If this exact model name is discontinued, find the closest current-generation successor model and use ITS price
+- Do NOT try to guess what a ${year || '2010'} model cost when it was new in ${year || '2010'} — that data is unreliable
+- Instead, find what the current equivalent model costs NEW today
 
-Vehicle to price AS NEW:
+For reference (2025 European market):
+- New touring coach: €300,000–€500,000+
+- New city bus: €250,000–€400,000
+- New intercity bus: €250,000–€400,000
+- New minibus: €80,000–€200,000
+- New electric bus: €350,000–€600,000+
+
+Vehicle to price:
 Make: ${make}
 Model: ${model}
 ${variant ? `Variant: ${variant}` : ''}
-${year ? `Manufacturing year: ${year}` : 'Year: 2018-2023 (typical)'}
+Original year: ${year || 'unknown'} (but price the CURRENT 2025/2026 equivalent)
 
 IMPORTANT RULES:
-1. Return the price THIS VEHICLE COST WHEN BRAND NEW from the factory/dealer
-2. Do NOT return the current secondhand/used market value
-3. A 15-year-old bus worth €15,000 today may have cost €300,000+ when new — I want the €300,000 figure
-4. European market, prices in EUR
-5. Include standard options for the model class
-6. Consider vehicle category: city bus, intercity, touring coach, minibus
+1. Return the CURRENT 2025/2026 new list price for this model or its successor
+2. European market, prices in EUR
+3. Include standard configuration
+4. Minimum price for any bus/coach is €80,000
 
 Respond with ONLY a JSON object (no markdown):
 {
-  "original_price_eur": <number - MUST be the brand-new factory price>,
+  "original_price_eur": <number - MUST be the 2025/2026 new list price>,
   "confidence": <number between 0.5 and 0.95>,
-  "reasoning": "<brief explanation of how you determined the NEW price>",
-  "price_type": "msrp" | "estimated" | "market_average"
+  "reasoning": "<brief explanation including what current model was used for pricing>",
+  "price_type": "msrp" | "estimated" | "market_average",
+  "current_model_name": "<the 2025/2026 model name used for pricing>"
 }`;
 
     const aiResponse = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {

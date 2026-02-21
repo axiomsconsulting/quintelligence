@@ -43,33 +43,13 @@ export const MINIMUM_BUS_MSRP = 80000;
 export const DEFAULT_BASELINE_PRICE = 280000;
 
 /**
- * Fallback prices by vehicle type/make
- */
-const MAKE_FALLBACK_PRICES: Record<string, number> = {
-  'mercedes-benz': 320000,
-  'mercedes': 320000,
-  'setra': 400000,
-  'man': 290000,
-  'volvo': 320000,
-  'scania': 300000,
-  'iveco': 250000,
-  'irisbus': 240000,
-  'vdl': 300000,
-  'solaris': 280000,
-  'neoplan': 380000,
-  'van hool': 400000,
-  'irizar': 380000,
-  'temsa': 250000,
-  'yutong': 200000,
-  'byd': 380000,
-};
-
-/**
- * Get fallback price based on make
+ * Get fallback price based on make.
+ * Now returns DEFAULT_BASELINE_PRICE since hardcoded maps have been removed.
+ * The system relies on the curated original_selling_prices database table.
  */
 export function getMakeFallbackPrice(make: string): number {
-  const normalizedMake = make.toLowerCase().trim();
-  return MAKE_FALLBACK_PRICES[normalizedMake] || DEFAULT_BASELINE_PRICE;
+  console.warn(`No MSRP database entry for "${make}" — using default baseline €${DEFAULT_BASELINE_PRICE}. Consider populating the MSRP database.`);
+  return DEFAULT_BASELINE_PRICE;
 }
 
 /**

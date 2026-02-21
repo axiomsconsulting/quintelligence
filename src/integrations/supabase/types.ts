@@ -421,6 +421,7 @@ export type Database = {
           created_at: string
           currency_original: string | null
           id: string
+          image_url: string | null
           make: string
           model: string
           original_price_eur: number
@@ -437,6 +438,7 @@ export type Database = {
           created_at?: string
           currency_original?: string | null
           id?: string
+          image_url?: string | null
           make: string
           model: string
           original_price_eur: number
@@ -453,6 +455,7 @@ export type Database = {
           created_at?: string
           currency_original?: string | null
           id?: string
+          image_url?: string | null
           make?: string
           model?: string
           original_price_eur?: number
