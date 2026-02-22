@@ -1,69 +1,86 @@
 
 
-# Update Documentation, Version, and Algorithm References
+# Add "Export to CSV" Buttons Across All Data Tables
 
 ## Overview
 
-Update all documentation to reflect the new MSRP Database-driven valuation algorithm (v4.0), bump version from 3.2.0 to 4.0.0, add development log entries for recent changes, and update the About section.
+Add CSV export functionality to every major data table in the application: Asset Inventory (Dashboard), Scraped Comparables (Comparables Browse tab), MSRP Database (Comparables MSRP tab), and the existing tables in Data Management. Each export will include all visible columns plus supporting data from the database, excluding image URLs/binary data.
 
 ## Changes
 
-### 1. Capstone Report - `sections.ts`
+### 1. Dashboard - Asset Inventory Export
 
-**Section 6.1 (MSRP Baseline Resolution)** - Update the lookup priority chain:
-- Remove "Make-based fallback" and "Default European coach average" steps
-- Replace with: curated 2025/2026 MSRP database as primary source, fuzzy matching (exact make+model, partial model, token-overlap similarity, cross-make fuzzy), AI estimation as secondary, default baseline with explicit warning
-- Update the description to emphasize the database uses current-generation 2025/2026 new list prices rather than historical MSRP
-- Update the sanity check text to reflect the new approach
+Add an "Export CSV" button next to the existing filter controls in `src/pages/Dashboard.tsx`.
 
-**Section 3.2 (Edge Functions)** - Add `populate-msrp-database` to the list of key functions
+- Exports all `buses` records (batch-fetched, bypassing the 1000-row limit)
+- Includes all columns: id, make, model, year, mileage, vin, euro_norm, condition_rating, status, kw, height, seats, standing_places, total_capacity, registration_date, service_history_type, vehicle_condition, brand, window_type, scrap_flg, to_be_scrapped, created_at, updated_at
+- Also joins and flattens the latest valuation data per bus (recommended_price, confidence_score, reasoning) from `valuation_logs`
+- Excludes: image_url, user_id
+- Filename: `asset-inventory-YYYY-MM-DD.csv`
 
-**Section 5.1 (Database Schema)** - Update `original_selling_prices` description to mention image_url and curated 2025/2026 pricing
+### 2. Comparables Browse Tab - Scraped Comparables Export
 
-**Section 7.1 (Strategy A: MSRP Depreciation)** - Update to mention the curated MSRP database replaces hardcoded fallback maps
+Add an "Export CSV" button in the Browse tab header of `src/pages/ComparablesDatabase.tsx`, next to the existing "Export to Training" button.
 
-**Section 14 (Data Quality)** - Update MSRP sanity checking bullet to reflect database-first approach with fuzzy matching
+- Exports all `scraped_comparables` records (already batch-fetched in the component)
+- Includes all columns: id, source_site, source_url, title, make, model, variant, year, mileage, euro_norm, fuel_type, transmission, engine_power_kw, seating_capacity, height_meters, asking_price, currency, price_eur, is_auction, auction_end_date, country, region, condition_description, data_quality_score, ml_processed, vin, scraped_at, created_at, updated_at, raw_data
+- Excludes: image_url
+- Filename: `scraped-comparables-YYYY-MM-DD.csv`
 
-### 2. Capstone Report - `constants.ts`
+### 3. MSRP Database Tab - Export Button
 
-- Update `FEATURES_LIST` to add: "Curated MSRP Reference Database with AI-populated 2025/2026 pricing and fuzzy model matching"
-- Update `TABLE_DESCRIPTIONS` for `original_selling_prices` to: "Curated 2025/2026 MSRP reference with AI-generated images and fuzzy matching"
-- Update `TECH_STACK` AI Services line to include Gemini 2.5 Flash / Pro / Image generation
+Add an "Export CSV" button in the MSRPDatabasePanel toolbar in `src/components/comparables/MSRPDatabasePanel.tsx`.
 
-### 3. Algorithm Documentation - `AlgorithmDocumentation.tsx`
+- Exports all `original_selling_prices` records (already batch-fetched)
+- Includes all columns: id, make, model, variant, original_price_eur, confidence_score, source, source_details, year_from, year_to, currency_original, price_type, created_at, updated_at
+- Excludes: image_url
+- Filename: `msrp-database-YYYY-MM-DD.csv`
 
-- Update `ALGORITHM_DETAILS.version` from "3.0" to "4.0"
-- Update methodology step 4 to describe the curated MSRP database with fuzzy matching (exact, partial, token-overlap, cross-make) replacing hardcoded fallback maps
-- Update `rationale` to mention the curated MSRP database with 2025/2026 data
-- Add a new factor entry for "MSRP Database Match" describing the fuzzy lookup strategy
+### 4. Data Management - Ensure Comprehensive Exports
 
-### 4. Features List (About) - `FeaturesList.tsx`
+The existing export in `src/components/import/DataManagement.tsx` already covers historical (buses), training, and MSRP. Update the historical export to include ALL bus columns (currently it cherry-picks a subset and misses fields like seats, standing_places, kw, height, window_type, etc.). Also add a new "comparables" export option.
 
-- Bump version from `v3.2.0` to `v4.0.0`
-- Update the About description to mention the curated MSRP reference database as the depreciation anchor
-- Add sub-feature under Comparables: "MSRP Reference Database with AI-populated pricing and images"
-- Add sub-feature under Valuation Engine: "Fuzzy MSRP matching (exact, partial, token-overlap similarity)"
-- Add sub-feature under Valuation Engine: "Inspector Override for manual price adjustment"
+## Technical Details
 
-### 5. Development Log - New Version Entries (database insert)
+### Shared Export Utility
 
-Insert new version_history records:
-- **v3.3.0** - "Inspector Override & API Webhooks" - Renamed Expert Override to Inspector Override, fixed popover state bug, added Webhooks documentation to API Reference
-- **v3.4.0** - "MSRP Reference Database" - Curated editable MSRP database with AI population, fuzzy model matching in valuation engine, removed hardcoded baseline price maps, added image_url support
-- **v3.5.0** - "MSRP Bulk Operations" - Bulk AI image generation, Discover New Models button, MSRP export/clear in Data Management, MSRP navigation menu item
-- **v4.0.0** (current) - "MSRP-Anchored Valuation Engine v4" - Valuation algorithm now uses curated 2025/2026 MSRP database as single source of truth, fuzzy matching with string similarity, pagination and edit dialog for MSRP panel
+Create a reusable helper function in `src/lib/csv-export.ts`:
 
-Set `is_current = false` on v3.2.0 and `is_current = true` on v4.0.0.
+```typescript
+import Papa from 'papaparse';
 
-### Technical Details
+export function downloadCSV(data: Record<string, any>[], filename: string, excludeFields: string[] = ['image_url']) {
+  if (data.length === 0) return;
+  const filtered = data.map(row => {
+    const clean = { ...row };
+    excludeFields.forEach(f => delete clean[f]);
+    return clean;
+  });
+  const csv = Papa.unparse(filtered);
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+```
 
-**Files to modify:**
-- `src/components/reports/capstone-report/sections.ts` - Update sections 3.2, 5.1, 6.1, 7.1, 14
-- `src/components/reports/capstone-report/constants.ts` - Update FEATURES_LIST, TABLE_DESCRIPTIONS, TECH_STACK
-- `src/components/training/AlgorithmDocumentation.tsx` - Update version, methodology, factors
-- `src/components/settings/FeaturesList.tsx` - Bump version, update descriptions and sub-features
+### Files to Create
+- `src/lib/csv-export.ts` -- shared CSV download helper
 
-**Database operations:**
-- Update `version_history`: set `is_current = false` on v3.2.0
-- Insert 4 new version entries (v3.3.0 through v4.0.0) with v4.0.0 as current
+### Files to Modify
+- `src/pages/Dashboard.tsx` -- add Export CSV button to Asset Inventory section, import helper
+- `src/pages/ComparablesDatabase.tsx` -- add Export CSV button to Browse tab header
+- `src/components/comparables/MSRPDatabasePanel.tsx` -- add Export CSV button to toolbar
+- `src/components/import/DataManagement.tsx` -- update historical export to include all columns, add comparables export
+
+### Export Button Behavior
+- Each button shows a download icon with "Export CSV" label
+- Shows a loading spinner while fetching (for tables that need fresh data)
+- Displays a toast with record count on success
+- Uses the already-fetched data in state where available (Dashboard buses, Comparables, MSRP) to avoid redundant queries
 
