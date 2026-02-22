@@ -140,34 +140,31 @@ export function DataManagement() {
     }
   });
 
-  const handleExport = async (type: 'historical' | 'training' | 'msrp') => {
+  const handleExport = async (type: 'historical' | 'training' | 'msrp' | 'comparables') => {
     setIsExporting(true);
     try {
       let data: any[] = [];
       let filename = '';
 
       if (type === 'historical') {
-        const { data: buses } = await supabase
-          .from('buses')
-          .select('*, auction_history(*)');
+        const allBuses: any[] = [];
+        let from = 0;
+        const batchSize = 1000;
+        while (true) {
+          const { data: rows } = await supabase
+            .from('buses')
+            .select('*')
+            .range(from, from + batchSize - 1);
+          if (!rows || rows.length === 0) break;
+          allBuses.push(...rows);
+          if (rows.length < batchSize) break;
+          from += batchSize;
+        }
         
-        data = (buses || []).map(bus => ({
-          id: bus.id,
-          make: bus.make,
-          model: bus.model,
-          year: bus.year,
-          mileage: bus.mileage,
-          vin: bus.vin,
-          euro_norm: bus.euro_norm,
-          height: bus.height,
-          kw: bus.kw,
-          scrap_flg: bus.scrap_flg,
-          brand: bus.brand,
-          condition_rating: bus.condition_rating,
-          service_history_type: bus.service_history_type,
-          status: bus.status,
-          created_at: bus.created_at,
-        }));
+        data = allBuses.map(bus => {
+          const { image_url, user_id, ...rest } = bus;
+          return rest;
+        });
         filename = `historical-data-export-${new Date().toISOString().split('T')[0]}.csv`;
       } else if (type === 'msrp') {
         const allRows: any[] = [];
@@ -183,8 +180,30 @@ export function DataManagement() {
           if (rows.length < batchSize) break;
           from += batchSize;
         }
-        data = allRows;
+        data = allRows.map(row => {
+          const { image_url, ...rest } = row;
+          return rest;
+        });
         filename = `msrp-data-export-${new Date().toISOString().split('T')[0]}.csv`;
+      } else if (type === 'comparables') {
+        const allRows: any[] = [];
+        let from = 0;
+        const batchSize = 1000;
+        while (true) {
+          const { data: rows } = await supabase
+            .from('scraped_comparables')
+            .select('*')
+            .range(from, from + batchSize - 1);
+          if (!rows || rows.length === 0) break;
+          allRows.push(...rows);
+          if (rows.length < batchSize) break;
+          from += batchSize;
+        }
+        data = allRows.map(row => {
+          const { image_url, ...rest } = row;
+          return rest;
+        });
+        filename = `scraped-comparables-export-${new Date().toISOString().split('T')[0]}.csv`;
       } else {
         const { data: training } = await supabase
           .from('training_data')
@@ -372,17 +391,28 @@ export function DataManagement() {
                   <p className="text-sm text-muted-foreground">Bus listings scraped from external sources</p>
                 </div>
               </div>
-              {canPerformDestructiveActions && (
+              <div className="flex gap-2">
                 <Button 
-                  variant="destructive" 
-                  size="sm"
-                  onClick={() => openFlushDialog('comparables')}
-                  disabled={!counts?.comparables}
+                  variant="outline" 
+                  size="sm" 
+                  onClick={() => handleExport('comparables' as any)}
+                  disabled={isExporting || !counts?.comparables}
                 >
-                  <Trash2 className="w-4 h-4 mr-1" />
-                  Clear All ({counts?.comparables || 0})
+                  {isExporting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <FileDown className="w-4 h-4 mr-1" />}
+                  Export
                 </Button>
-              )}
+                {canPerformDestructiveActions && (
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    onClick={() => openFlushDialog('comparables')}
+                    disabled={!counts?.comparables}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1" />
+                    Clear All ({counts?.comparables || 0})
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
 
