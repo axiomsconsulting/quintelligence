@@ -56,8 +56,10 @@ import {
   ChevronLeft,
   ChevronRight,
   ArrowUpDown,
-  DollarSign
+  DollarSign,
+  Download
 } from 'lucide-react';
+import { downloadCSV } from '@/lib/csv-export';
 
 // EU-focused bus auction sites
 const EU_BUS_SITES = [
@@ -721,6 +723,21 @@ export default function ComparablesDatabase() {
                   <div className="flex flex-wrap items-center gap-2">
                     {isAdmin && (
                       <>
+                        <Button
+                          onClick={() => {
+                            if (!comparables?.length) return;
+                            const filename = `scraped-comparables-${new Date().toISOString().split('T')[0]}.csv`;
+                            downloadCSV(comparables, filename, ['image_url']);
+                            toast({ title: `Exported ${comparables.length} comparables to CSV` });
+                          }}
+                          variant="outline"
+                          size="sm"
+                          className="gap-2"
+                          disabled={!comparables?.length}
+                        >
+                          <Download className="h-4 w-4" />
+                          Export CSV
+                        </Button>
                         <Button 
                           onClick={() => setShowExportDialog(true)}
                           variant="outline"

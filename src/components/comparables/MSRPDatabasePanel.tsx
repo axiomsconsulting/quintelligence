@@ -25,8 +25,9 @@ import {
 import {
   Search, RefreshCw, Trash2, Plus, Loader2, Image, Edit,
   ArrowUpDown, Sparkles, Database as DatabaseIcon, BarChart3,
-  ImagePlus, Compass
+  ImagePlus, Compass, Download
 } from 'lucide-react';
+import { downloadCSV } from '@/lib/csv-export';
 
 interface MSRPRecord {
   id: string;
@@ -499,6 +500,20 @@ export function MSRPDatabasePanel() {
             <div className="flex flex-wrap gap-2">
               {isAdmin && (
                 <>
+              <Button
+                    onClick={() => {
+                      if (!records?.length) return;
+                      const filename = `msrp-database-${new Date().toISOString().split('T')[0]}.csv`;
+                      downloadCSV(records, filename, ['image_url']);
+                      toast({ title: `Exported ${records.length} MSRP records to CSV` });
+                    }}
+                    variant="outline"
+                    size="sm"
+                    className="gap-1"
+                    disabled={!records?.length}
+                  >
+                    <Download className="h-4 w-4" /> Export CSV
+                  </Button>
                   <Button onClick={() => setShowAddDialog(true)} variant="outline" size="sm" className="gap-1">
                     <Plus className="h-4 w-4" /> Add Record
                   </Button>

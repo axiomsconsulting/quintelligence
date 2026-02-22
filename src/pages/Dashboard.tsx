@@ -15,8 +15,12 @@ import {
   ArrowUpDown,
   ListPlus,
   Upload,
-  ExternalLink
+  ExternalLink,
+  Download,
+  Loader2
 } from "lucide-react";
+import { toast } from "sonner";
+import { downloadCSV } from "@/lib/csv-export";
 import { useAuth } from "@/contexts/AuthContext";
 import { FeatureExplorerCard } from "@/components/dashboard/FeatureExplorerCard";
 import { DashboardStatsGrid } from "@/components/dashboard/DashboardStatsGrid";
@@ -73,6 +77,7 @@ export default function Dashboard() {
   const itemsPerPage = 10;
   const assetInventoryRef = useRef<HTMLDivElement>(null);
   const [selectedBus, setSelectedBus] = useState<any>(null);
+  const [isExportingCSV, setIsExportingCSV] = useState(false);
 
   const { data: buses } = useQuery({
     queryKey: ["buses"],
@@ -299,6 +304,29 @@ export default function Dashboard() {
     setCurrentPage(1);
   };
 
+  const handleExportCSV = async () => {
+    setIsExportingCSV(true);
+    try {
+      const exportData = (buses || []).map(bus => {
+        const valData = busValuationDataMap.get(bus.id);
+        const { image_url, user_id, ...rest } = bus as any;
+        return {
+          ...rest,
+          valuation_recommended_price: valData?.reservePrice || null,
+          valuation_starting_price: valData?.startingPrice || null,
+          valuation_date: valData?.valuatedAt || null,
+        };
+      });
+      const filename = `asset-inventory-${new Date().toISOString().split('T')[0]}.csv`;
+      downloadCSV(exportData, filename, []);
+      toast.success(`Exported ${exportData.length} records`);
+    } catch {
+      toast.error('Failed to export CSV');
+    } finally {
+      setIsExportingCSV(false);
+    }
+  };
+
   const displayName = profile?.display_name || profile?.first_name || user?.email?.split('@')[0] || 'there';
 
   return (
@@ -412,6 +440,17 @@ export default function Dashboard() {
                 </Badge>
               )}
               <ChevronDown className={`w-4 h-4 transition-transform ${showAdvancedFilters ? 'rotate-180' : ''}`} />
+            </Button>
+
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleExportCSV}
+              disabled={isExportingCSV || !buses?.length}
+              className="gap-2"
+            >
+              {isExportingCSV ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+              Export CSV
             </Button>
 
             {(activeFilterCount > 0 || searchQuery) && (
