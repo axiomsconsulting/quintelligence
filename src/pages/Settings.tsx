@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info, Loader2, HardDrive } from "lucide-react";
+import { Settings as SettingsIcon, Database, Shield, Bell, Palette, History, Users, PanelLeft, PanelTop, PanelBottom, Monitor, Smartphone, SlidersHorizontal, Info, Loader2, HardDrive, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BrandingSettings } from "@/components/settings/BrandingSettings";
@@ -9,6 +9,7 @@ import { FeaturesList } from "@/components/settings/FeaturesList";
 import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
 import { StorageUsagePanel } from "@/components/settings/StorageUsagePanel";
 import { DemoSettingsPanel } from "@/components/settings/DemoSettingsPanel";
+import { DemoStepsManager } from "@/components/settings/DemoStepsManager";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
@@ -120,6 +121,12 @@ export default function Settings() {
             <Info className="h-4 w-4" />
             About
           </TabsTrigger>
+          {canViewAdminFeatures && (
+            <TabsTrigger value="demo" className="gap-2">
+              <Sparkles className="h-4 w-4" />
+              Demo
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Branding Tab */}
@@ -295,8 +302,7 @@ export default function Settings() {
               </div>
             </div>
 
-            {/* Demo Settings — admin only */}
-            {canViewAdminFeatures && <DemoSettingsPanel />}
+            {/* Demo Settings removed from General — now in Demo tab */}
 
             {/* Theme */}
             <div className="stat-card">
@@ -386,6 +392,14 @@ export default function Settings() {
         <TabsContent value="about">
           <FeaturesList />
         </TabsContent>
+
+        {/* Demo Tab */}
+        {canViewAdminFeatures && (
+          <TabsContent value="demo" className="max-w-4xl space-y-6">
+            <DemoSettingsPanel />
+            <DemoStepsManager />
+          </TabsContent>
+        )}
       </Tabs>
     </div>
   );

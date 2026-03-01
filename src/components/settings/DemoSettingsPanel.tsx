@@ -1,24 +1,60 @@
 import { useState, useEffect } from 'react';
-import { Sparkles, Monitor, Hand } from 'lucide-react';
+import { Sparkles, Monitor, Hand, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
 import { cn } from '@/lib/utils';
-import { loadDemoSettings, saveDemoSettings, DEFAULT_DEMO_SETTINGS, type DemoSettings, type DemoMode } from '@/components/demo/DemoContext';
+import { supabase } from '@/integrations/supabase/client';
+import { useDemo, type DemoMode } from '@/components/demo/DemoContext';
+
+interface DbSettings {
+  id: string;
+  enabled: boolean;
+  mode: string;
+  default_delay: number;
+  default_scroll_speed: number;
+}
 
 export function DemoSettingsPanel() {
-  const [settings, setSettings] = useState<DemoSettings>(DEFAULT_DEMO_SETTINGS);
+  const { refreshSettings } = useDemo();
+  const [settings, setSettings] = useState<DbSettings | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setSettings(loadDemoSettings());
+    (async () => {
+      const { data } = await supabase.from('demo_settings' as any).select('*').limit(1).maybeSingle();
+      if (data) setSettings(data as any);
+      setLoading(false);
+    })();
   }, []);
 
-  const update = (partial: Partial<DemoSettings>) => {
+  const update = async (partial: Partial<DbSettings>) => {
+    if (!settings) return;
     const updated = { ...settings, ...partial };
     setSettings(updated);
-    saveDemoSettings(updated);
-    toast.success('Demo settings saved');
+
+    const { error } = await supabase
+      .from('demo_settings' as any)
+      .update(partial as any)
+      .eq('id', settings.id);
+
+    if (error) {
+      toast.error('Failed to save demo settings');
+    } else {
+      toast.success('Demo settings saved');
+      refreshSettings();
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="stat-card flex items-center justify-center py-8">
+        <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (!settings) return null;
 
   return (
     <div className="stat-card">
@@ -77,7 +113,7 @@ export function DemoSettingsPanel() {
         </div>
       </div>
 
-      {/* Default Delay — only relevant for automatic */}
+      {/* Default Delay */}
       {settings.mode === 'automatic' && (
         <div className="py-4 border-b border-border/50 space-y-3">
           <div className="flex items-center justify-between">
@@ -85,22 +121,19 @@ export function DemoSettingsPanel() {
               <p className="font-medium">Step Delay</p>
               <p className="text-sm text-muted-foreground">Time on each step before advancing</p>
             </div>
-            <span className="text-sm font-mono text-primary">{settings.defaultDelay}s</span>
+            <span className="text-sm font-mono text-primary">{settings.default_delay}s</span>
           </div>
           <Slider
-            value={[settings.defaultDelay]}
+            value={[settings.default_delay]}
             min={2}
             max={10}
             step={1}
-            onValueChange={([v]) => update({ defaultDelay: v })}
+            onValueChange={([v]) => update({ default_delay: v })}
           />
-          <p className="text-xs text-muted-foreground">
-            Total estimated walkthrough: ~{Math.round(settings.defaultDelay * 25 / 60 + 2)} minutes (25 steps)
-          </p>
         </div>
       )}
 
-      {/* Default Scroll Speed — only for automatic */}
+      {/* Default Scroll Speed */}
       {settings.mode === 'automatic' && (
         <div className="py-4 space-y-3">
           <div className="flex items-center justify-between">
@@ -108,14 +141,14 @@ export function DemoSettingsPanel() {
               <p className="font-medium">Scroll Speed</p>
               <p className="text-sm text-muted-foreground">Pixels per second for auto-scroll</p>
             </div>
-            <span className="text-sm font-mono text-primary">{settings.defaultScrollSpeed}px/s</span>
+            <span className="text-sm font-mono text-primary">{settings.default_scroll_speed}px/s</span>
           </div>
           <Slider
-            value={[settings.defaultScrollSpeed]}
+            value={[settings.default_scroll_speed]}
             min={100}
             max={800}
             step={50}
-            onValueChange={([v]) => update({ defaultScrollSpeed: v })}
+            onValueChange={([v]) => update({ default_scroll_speed: v })}
           />
         </div>
       )}
