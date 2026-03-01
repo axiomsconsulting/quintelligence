@@ -8,6 +8,7 @@ import { DevelopmentLog } from "@/components/settings/DevelopmentLog";
 import { FeaturesList } from "@/components/settings/FeaturesList";
 import { UserManagementPanel } from "@/components/settings/UserManagementPanel";
 import { StorageUsagePanel } from "@/components/settings/StorageUsagePanel";
+import { DemoSettingsPanel } from "@/components/settings/DemoSettingsPanel";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
@@ -293,6 +294,9 @@ export default function Settings() {
                 </button>
               </div>
             </div>
+
+            {/* Demo Settings — admin only */}
+            {canViewAdminFeatures && <DemoSettingsPanel />}
 
             {/* Theme */}
             <div className="stat-card">

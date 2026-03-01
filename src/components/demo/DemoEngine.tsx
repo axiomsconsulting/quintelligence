@@ -27,6 +27,7 @@ export function DemoEngine() {
     currentStep,
     stepDelay,
     scrollSpeed,
+    mode,
     setCountdown,
     advanceStep,
     stopDemo,
@@ -39,23 +40,19 @@ export function DemoEngine() {
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const processingRef = useRef(false);
   const pausedRef = useRef(isPaused);
+  const modeRef = useRef(mode);
 
   useEffect(() => { pausedRef.current = isPaused; }, [isPaused]);
+  useEffect(() => { modeRef.current = mode; }, [mode]);
 
   const waitWhilePaused = useCallback(async () => {
     while (pausedRef.current) await sleep(100);
   }, []);
 
-  const moveCursorTo = useCallback((selector: string) => {
-    const el = document.querySelector(selector);
-    if (el) {
-      const rect = el.getBoundingClientRect();
-      setCursorPos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
-      setCursorVisible(true);
-    }
-  }, []);
-
   const executeAction = useCallback(async (action: DemoAction) => {
+    // In manual mode, skip auto-actions (user controls)
+    if (modeRef.current === 'manual') return;
+
     await waitWhilePaused();
 
     const selectors = action.target.split(',').map(s => s.trim());
@@ -100,6 +97,9 @@ export function DemoEngine() {
   }, [waitWhilePaused]);
 
   const executeScroll = useCallback(async (behavior: 'short' | 'long') => {
+    // In manual mode, skip auto-scroll
+    if (modeRef.current === 'manual') return;
+
     await waitWhilePaused();
     const docHeight = document.documentElement.scrollHeight;
     const viewHeight = window.innerHeight;
@@ -108,7 +108,6 @@ export function DemoEngine() {
       window.scrollTo({ top: (docHeight - viewHeight) / 2, behavior: 'smooth' });
       await sleep(800);
     } else {
-      // Two quick scrolls then rapid to end
       const third = (docHeight - viewHeight) / 3;
       window.scrollTo({ top: third, behavior: 'smooth' });
       await sleep(400);
@@ -120,10 +119,10 @@ export function DemoEngine() {
   }, [waitWhilePaused]);
 
   const waitForProcess = useCallback(async (timeout: number) => {
+    if (modeRef.current === 'manual') return;
     const start = Date.now();
     while (Date.now() - start < timeout) {
       await waitWhilePaused();
-      // Look for result indicators
       const result = document.querySelector('[data-testid="valuation-result"], .valuation-result, [class*="result"]');
       if (result) return;
       await sleep(500);
@@ -137,29 +136,35 @@ export function DemoEngine() {
     processingRef.current = true;
 
     const processStep = async () => {
-      // Wait for page to render
       await sleep(600);
       window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
       await sleep(300);
 
-      // Execute actions
+      // Execute actions (skipped in manual mode)
       for (const action of currentStep.actions) {
         await waitWhilePaused();
         await executeAction(action);
       }
 
-      // Scroll
+      // Scroll (skipped in manual mode)
       await waitWhilePaused();
       await executeScroll(currentStep.scrollBehavior);
 
-      // Wait for process if needed
+      // Wait for process (skipped in manual mode)
       if (currentStep.waitForProcess) {
         await waitForProcess(currentStep.waitTimeout || 10000);
       }
 
       setCursorVisible(false);
 
-      // Start countdown
+      // In manual mode: no countdown, user clicks next
+      if (modeRef.current === 'manual') {
+        setCountdown(0);
+        processingRef.current = false;
+        return;
+      }
+
+      // Automatic mode: start countdown
       let remaining = stepDelay;
       setCountdown(remaining);
 
@@ -182,7 +187,6 @@ export function DemoEngine() {
     };
   }, [isDemoActive, currentStepIndex, currentStep]);
 
-  // Clean up on stop
   useEffect(() => {
     if (!isDemoActive) {
       processingRef.current = false;
@@ -191,7 +195,6 @@ export function DemoEngine() {
     }
   }, [isDemoActive]);
 
-  // Demo complete detection
   useEffect(() => {
     if (isDemoActive && currentStepIndex >= totalSteps) {
       stopDemo();
@@ -202,7 +205,7 @@ export function DemoEngine() {
     <DemoCursor
       targetPosition={cursorPos}
       isClicking={isClicking}
-      visible={cursorVisible && isDemoActive}
+      visible={cursorVisible && isDemoActive && mode === 'automatic'}
     />
   );
 }
