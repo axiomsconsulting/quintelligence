@@ -22,6 +22,7 @@ export function DemoControlBar() {
     stepDelay,
     scrollSpeed,
     showSettings,
+    mode,
     pauseDemo,
     resumeDemo,
     stopDemo,
@@ -58,6 +59,8 @@ export function DemoControlBar() {
 
   if (!isDemoActive) return null;
 
+  const isManual = mode === 'manual';
+
   return (
     <div
       className="fixed z-[150] bottom-20 left-1/2"
@@ -89,11 +92,13 @@ export function DemoControlBar() {
             <SkipBack className="h-3 w-3" />
           </button>
 
-          {/* Play/Pause */}
-          <button onClick={isPaused ? resumeDemo : pauseDemo}
-            className="p-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors">
-            {isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-          </button>
+          {/* Play/Pause — only in automatic mode */}
+          {!isManual && (
+            <button onClick={isPaused ? resumeDemo : pauseDemo}
+              className="p-1.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors">
+              {isPaused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
+            </button>
+          )}
 
           {/* Next */}
           <button onClick={nextStep} disabled={currentStepIndex >= totalSteps - 1}
@@ -110,26 +115,38 @@ export function DemoControlBar() {
           {/* Divider */}
           <div className="w-px h-4 bg-border/50" />
 
+          {/* Mode badge */}
+          <span className={cn(
+            "text-[8px] font-semibold uppercase px-1.5 py-0.5 rounded-full",
+            isManual ? "bg-accent text-accent-foreground" : "bg-primary/10 text-primary"
+          )}>
+            {isManual ? 'Manual' : 'Auto'}
+          </span>
+
           {/* Progress */}
           <span className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">
             {currentStepIndex + 1}/{totalSteps}
           </span>
 
-          {/* Countdown */}
-          <span className="text-[10px] font-mono text-primary whitespace-nowrap">
-            {countdown}s
-          </span>
+          {/* Countdown — only in auto */}
+          {!isManual && (
+            <span className="text-[10px] font-mono text-primary whitespace-nowrap">
+              {countdown}s
+            </span>
+          )}
 
           {/* Elapsed */}
           <span className="text-[10px] font-mono text-muted-foreground whitespace-nowrap">
             {formatTime(elapsedTime)}
           </span>
 
-          {/* Settings */}
-          <button onClick={() => setShowSettings(!showSettings)}
-            className="p-1 rounded hover:bg-muted text-muted-foreground transition-colors">
-            <Settings className="h-3 w-3" />
-          </button>
+          {/* Settings — only in auto */}
+          {!isManual && (
+            <button onClick={() => setShowSettings(!showSettings)}
+              className="p-1 rounded hover:bg-muted text-muted-foreground transition-colors">
+              <Settings className="h-3 w-3" />
+            </button>
+          )}
 
           {/* Expand/collapse explanation */}
           <button onClick={() => setExpanded(!expanded)}
@@ -138,8 +155,8 @@ export function DemoControlBar() {
           </button>
         </div>
 
-        {/* Settings panel */}
-        {showSettings && (
+        {/* Settings panel — auto only */}
+        {showSettings && !isManual && (
           <div className="px-3 pb-2 border-t border-border/30 pt-2 space-y-2">
             <div className="flex items-center gap-2">
               <span className="text-[9px] text-muted-foreground w-10">Delay</span>
