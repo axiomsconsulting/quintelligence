@@ -1,14 +1,15 @@
 import React, { createContext, useContext, useState, useRef, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DEMO_STEPS, type DemoStep } from './demo-steps';
+import { supabase } from '@/integrations/supabase/client';
 
 export type DemoMode = 'automatic' | 'manual';
 
 export interface DemoSettings {
   enabled: boolean;
   mode: DemoMode;
-  defaultDelay: number;      // 2-10s
-  defaultScrollSpeed: number; // 100-800
+  defaultDelay: number;
+  defaultScrollSpeed: number;
 }
 
 export const DEFAULT_DEMO_SETTINGS: DemoSettings = {
@@ -17,20 +18,6 @@ export const DEFAULT_DEMO_SETTINGS: DemoSettings = {
   defaultDelay: 3,
   defaultScrollSpeed: 400,
 };
-
-const STORAGE_KEY = 'demo-admin-settings';
-
-export function loadDemoSettings(): DemoSettings {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULT_DEMO_SETTINGS, ...JSON.parse(raw) };
-  } catch {}
-  return DEFAULT_DEMO_SETTINGS;
-}
-
-export function saveDemoSettings(s: DemoSettings) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s));
-}
 
 interface DemoState {
   isDemoActive: boolean;
@@ -44,6 +31,7 @@ interface DemoState {
   steps: DemoStep[];
   mode: DemoMode;
   adminSettings: DemoSettings;
+  settingsLoaded: boolean;
 }
 
 interface DemoContextValue extends DemoState {
@@ -61,6 +49,7 @@ interface DemoContextValue extends DemoState {
   setCountdown: (c: number) => void;
   advanceStep: () => void;
   updateAdminSettings: (s: Partial<DemoSettings>) => void;
+  refreshSettings: () => Promise<void>;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -71,25 +60,80 @@ export function useDemo() {
   return ctx;
 }
 
+/** Load demo settings + selected steps from database, fallback to hardcoded */
+async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: DemoStep[] }> {
+  try {
+    const [settingsRes, stepsRes] = await Promise.all([
+      supabase.from('demo_settings' as any).select('*').limit(1).maybeSingle(),
+      supabase.from('demo_steps' as any).select('*').eq('is_selected', true).order('sort_order', { ascending: true }),
+    ]);
+
+    const dbSettings = settingsRes.data as any;
+    const dbSteps = (stepsRes.data ?? []) as any[];
+
+    const settings: DemoSettings = dbSettings
+      ? {
+          enabled: dbSettings.enabled ?? true,
+          mode: (dbSettings.mode as DemoMode) ?? 'automatic',
+          defaultDelay: dbSettings.default_delay ?? 3,
+          defaultScrollSpeed: dbSettings.default_scroll_speed ?? 400,
+        }
+      : DEFAULT_DEMO_SETTINGS;
+
+    const steps: DemoStep[] = dbSteps.length > 0
+      ? dbSteps.map((row: any) => ({
+          id: row.step_key,
+          title: row.title,
+          route: row.route,
+          explanation: row.description,
+          scrollBehavior: row.scroll_behavior as 'short' | 'long',
+          actions: Array.isArray(row.actions) ? row.actions : [],
+          waitForProcess: row.wait_for_process ?? false,
+          waitTimeout: row.wait_timeout ?? 10000,
+          adminOnly: row.admin_only ?? false,
+        }))
+      : DEMO_STEPS;
+
+    return { settings, steps };
+  } catch {
+    return { settings: DEFAULT_DEMO_SETTINGS, steps: DEMO_STEPS };
+  }
+}
+
 export function DemoProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
-  const initialSettings = loadDemoSettings();
 
   const [state, setState] = useState<DemoState>({
     isDemoActive: false,
     isPaused: false,
     currentStepIndex: 0,
-    stepDelay: initialSettings.defaultDelay,
-    scrollSpeed: initialSettings.defaultScrollSpeed,
+    stepDelay: DEFAULT_DEMO_SETTINGS.defaultDelay,
+    scrollSpeed: DEFAULT_DEMO_SETTINGS.defaultScrollSpeed,
     countdown: 0,
     elapsedTime: 0,
     showSettings: false,
     steps: DEMO_STEPS,
-    mode: initialSettings.mode,
-    adminSettings: initialSettings,
+    mode: DEFAULT_DEMO_SETTINGS.mode,
+    adminSettings: DEFAULT_DEMO_SETTINGS,
+    settingsLoaded: false,
   });
 
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Load from DB on mount
+  useEffect(() => {
+    loadFromDatabase().then(({ settings, steps }) => {
+      setState(s => ({
+        ...s,
+        adminSettings: settings,
+        steps,
+        stepDelay: settings.defaultDelay,
+        scrollSpeed: settings.defaultScrollSpeed,
+        mode: settings.mode,
+        settingsLoaded: true,
+      }));
+    });
+  }, []);
 
   useEffect(() => {
     if (state.isDemoActive) {
@@ -102,13 +146,23 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return () => { if (elapsedRef.current) clearInterval(elapsedRef.current); };
   }, [state.isDemoActive]);
 
-  const startDemo = useCallback((modeOverride?: DemoMode) => {
-    const settings = loadDemoSettings();
+  const refreshSettings = useCallback(async () => {
+    const { settings, steps } = await loadFromDatabase();
+    setState(s => ({
+      ...s,
+      adminSettings: settings,
+      steps,
+      settingsLoaded: true,
+    }));
+  }, []);
+
+  const startDemo = useCallback(async (modeOverride?: DemoMode) => {
+    const { settings, steps } = await loadFromDatabase();
     const mode = modeOverride || settings.mode;
     setState(s => ({
       ...s,
       isDemoActive: true,
-      isPaused: mode === 'manual', // manual starts paused so user controls
+      isPaused: mode === 'manual',
       currentStepIndex: 0,
       elapsedTime: 0,
       countdown: mode === 'manual' ? 0 : settings.defaultDelay,
@@ -116,8 +170,11 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       scrollSpeed: settings.defaultScrollSpeed,
       mode,
       adminSettings: settings,
+      steps,
     }));
-    navigate(DEMO_STEPS[0].route);
+    if (steps.length > 0) {
+      navigate(steps[0].route);
+    }
   }, [navigate]);
 
   const stopDemo = useCallback(() => {
@@ -188,12 +245,21 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setState(s => ({ ...s, countdown: c }));
   }, []);
 
-  const updateAdminSettings = useCallback((partial: Partial<DemoSettings>) => {
+  const updateAdminSettings = useCallback(async (partial: Partial<DemoSettings>) => {
     setState(s => {
       const updated = { ...s.adminSettings, ...partial };
-      saveDemoSettings(updated);
       return { ...s, adminSettings: updated };
     });
+    // Persist to DB
+    const dbUpdate: Record<string, any> = {};
+    if (partial.enabled !== undefined) dbUpdate.enabled = partial.enabled;
+    if (partial.mode !== undefined) dbUpdate.mode = partial.mode;
+    if (partial.defaultDelay !== undefined) dbUpdate.default_delay = partial.defaultDelay;
+    if (partial.defaultScrollSpeed !== undefined) dbUpdate.default_scroll_speed = partial.defaultScrollSpeed;
+    
+    if (Object.keys(dbUpdate).length > 0) {
+      await supabase.from('demo_settings' as any).update(dbUpdate).neq('id', '00000000-0000-0000-0000-000000000000');
+    }
   }, []);
 
   const currentStep = state.isDemoActive ? state.steps[state.currentStepIndex] ?? null : null;
@@ -215,6 +281,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       setCountdown,
       advanceStep,
       updateAdminSettings,
+      refreshSettings,
     }}>
       {children}
     </DemoContext.Provider>

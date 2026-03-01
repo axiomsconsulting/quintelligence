@@ -1,12 +1,11 @@
 import { Sparkles } from 'lucide-react';
-import { useDemo, loadDemoSettings } from './DemoContext';
+import { useDemo } from './DemoContext';
 
 export function DemoPlayButton() {
-  const { isDemoActive, startDemo } = useDemo();
-  const settings = loadDemoSettings();
+  const { isDemoActive, startDemo, adminSettings, settingsLoaded } = useDemo();
 
-  // Hidden if admin disabled demo
-  if (!settings.enabled || isDemoActive) return null;
+  // Hidden if not loaded yet, admin disabled demo, or demo is active
+  if (!settingsLoaded || !adminSettings.enabled || isDemoActive) return null;
 
   return (
     <button

@@ -257,6 +257,87 @@ export type Database = {
         }
         Relationships: []
       }
+      demo_settings: {
+        Row: {
+          default_delay: number
+          default_scroll_speed: number
+          enabled: boolean
+          id: string
+          mode: string
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          default_delay?: number
+          default_scroll_speed?: number
+          enabled?: boolean
+          id?: string
+          mode?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          default_delay?: number
+          default_scroll_speed?: number
+          enabled?: boolean
+          id?: string
+          mode?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      demo_steps: {
+        Row: {
+          actions: Json
+          admin_only: boolean
+          created_at: string
+          description: string
+          id: string
+          is_selected: boolean
+          route: string
+          scroll_behavior: string
+          sort_order: number
+          step_key: string
+          title: string
+          updated_at: string
+          wait_for_process: boolean
+          wait_timeout: number
+        }
+        Insert: {
+          actions?: Json
+          admin_only?: boolean
+          created_at?: string
+          description?: string
+          id?: string
+          is_selected?: boolean
+          route: string
+          scroll_behavior?: string
+          sort_order?: number
+          step_key: string
+          title: string
+          updated_at?: string
+          wait_for_process?: boolean
+          wait_timeout?: number
+        }
+        Update: {
+          actions?: Json
+          admin_only?: boolean
+          created_at?: string
+          description?: string
+          id?: string
+          is_selected?: boolean
+          route?: string
+          scroll_behavior?: string
+          sort_order?: number
+          step_key?: string
+          title?: string
+          updated_at?: string
+          wait_for_process?: boolean
+          wait_timeout?: number
+        }
+        Relationships: []
+      }
       firecrawl_usage: {
         Row: {
           created_at: string
