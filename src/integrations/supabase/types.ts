@@ -298,7 +298,9 @@ export type Database = {
           route: string
           scroll_behavior: string
           sort_order: number
+          step_delay: number | null
           step_key: string
+          step_scroll_speed: number | null
           title: string
           updated_at: string
           wait_for_process: boolean
@@ -314,7 +316,9 @@ export type Database = {
           route: string
           scroll_behavior?: string
           sort_order?: number
+          step_delay?: number | null
           step_key: string
+          step_scroll_speed?: number | null
           title: string
           updated_at?: string
           wait_for_process?: boolean
@@ -330,7 +334,9 @@ export type Database = {
           route?: string
           scroll_behavior?: string
           sort_order?: number
+          step_delay?: number | null
           step_key?: string
+          step_scroll_speed?: number | null
           title?: string
           updated_at?: string
           wait_for_process?: boolean

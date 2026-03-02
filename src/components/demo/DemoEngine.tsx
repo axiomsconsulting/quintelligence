@@ -1,11 +1,8 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { useDemo } from './DemoContext';
 import { DemoCursor } from './DemoCursor';
+import { DemoTouchRipple } from './DemoTouchRipple';
 import type { DemoAction } from './demo-steps';
-
-function sleep(ms: number) {
-  return new Promise(resolve => setTimeout(resolve, ms));
-}
 
 function setNativeValue(el: HTMLInputElement, value: string) {
   const proto = Object.getPrototypeOf(el);
@@ -19,7 +16,6 @@ function setNativeValue(el: HTMLInputElement, value: string) {
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
-/** Sleep that rejects when abort is signalled */
 function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
@@ -29,37 +25,62 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+/** Smooth eased scroll: slow start, fast middle, slow end */
+function easedScrollTo(targetY: number, durationMs: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
+    const startY = window.scrollY;
+    const diff = targetY - startY;
+    if (Math.abs(diff) < 5) { resolve(); return; }
+    const startTime = performance.now();
+
+    function easeInOutCubic(t: number) {
+      return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    }
+
+    let rafId: number;
+    const onAbort = () => { cancelAnimationFrame(rafId); reject(new DOMException('Aborted', 'AbortError')); };
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    function step(now: number) {
+      const elapsed = now - startTime;
+      const progress = Math.min(elapsed / durationMs, 1);
+      const eased = easeInOutCubic(progress);
+      window.scrollTo(0, startY + diff * eased);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(step);
+      } else {
+        signal.removeEventListener('abort', onAbort);
+        resolve();
+      }
+    }
+    rafId = requestAnimationFrame(step);
+  });
+}
+
 export function DemoEngine() {
   const {
-    isDemoActive,
-    isPaused,
-    currentStepIndex,
-    currentStep,
-    stepDelay,
-    scrollSpeed,
-    mode,
-    setCountdown,
-    advanceStep,
-    stopDemo,
-    totalSteps,
+    isDemoActive, isPaused, currentStepIndex, currentStep,
+    stepDelay, scrollSpeed, mode,
+    setCountdown, advanceStep, stopDemo, totalSteps,
   } = useDemo();
 
   const [cursorPos, setCursorPos] = useState({ x: -50, y: -50 });
   const [isClicking, setIsClicking] = useState(false);
   const [cursorVisible, setCursorVisible] = useState(false);
+  const [rippleTrigger, setRippleTrigger] = useState(0);
+  const [ripplePos, setRipplePos] = useState({ x: -50, y: -50 });
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const processingRef = useRef(false);
   const pausedRef = useRef(isPaused);
   const modeRef = useRef(mode);
   const stepDelayRef = useRef(stepDelay);
   const scrollSpeedRef = useRef(scrollSpeed);
-  const activeRef = useRef(isDemoActive);
 
   useEffect(() => { pausedRef.current = isPaused; }, [isPaused]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { stepDelayRef.current = stepDelay; }, [stepDelay]);
   useEffect(() => { scrollSpeedRef.current = scrollSpeed; }, [scrollSpeed]);
-  useEffect(() => { activeRef.current = isDemoActive; }, [isDemoActive]);
 
   const waitWhilePaused = useCallback(async (signal: AbortSignal) => {
     while (pausedRef.current) {
@@ -67,9 +88,14 @@ export function DemoEngine() {
     }
   }, []);
 
+  const showRipple = useCallback((el: Element) => {
+    const rect = el.getBoundingClientRect();
+    setRipplePos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    setRippleTrigger(t => t + 1);
+  }, []);
+
   const executeAction = useCallback(async (action: DemoAction, signal: AbortSignal) => {
     if (modeRef.current === 'manual') return;
-
     await waitWhilePaused(signal);
 
     const selectors = action.target.split(',').map(s => s.trim());
@@ -78,13 +104,15 @@ export function DemoEngine() {
       el = document.querySelector(sel);
       if (el) break;
     }
-
     if (!el) return;
 
     const rect = el.getBoundingClientRect();
     setCursorPos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
     setCursorVisible(true);
     await abortableSleep(400, signal);
+
+    // Show touch ripple on interactive elements
+    showRipple(el);
 
     switch (action.type) {
       case 'fill':
@@ -109,31 +137,32 @@ export function DemoEngine() {
         (el as HTMLElement).click();
         break;
     }
-
     await abortableSleep(action.delay || 200, signal);
-  }, [waitWhilePaused]);
+  }, [waitWhilePaused, showRipple]);
 
-  const executeScroll = useCallback(async (behavior: 'short' | 'long', signal: AbortSignal) => {
+  const executeScroll = useCallback(async (behavior: 'short' | 'long', signal: AbortSignal, speedOverride?: number | null) => {
     if (modeRef.current === 'manual') return;
-
     await waitWhilePaused(signal);
     const docHeight = document.documentElement.scrollHeight;
     const viewHeight = window.innerHeight;
-    // Derive pause duration from scroll speed — higher speed = shorter waits
-    const speedFactor = Math.max(100, Math.min(800, scrollSpeedRef.current));
-    const scrollPause = Math.round(1200 - speedFactor); // 400–1100ms
+    const scrollable = docHeight - viewHeight;
+    if (scrollable <= 10) return;
+
+    const speed = speedOverride ?? scrollSpeedRef.current;
+    // Duration based on speed: higher speed = shorter duration
+    const baseDuration = Math.round((scrollable / Math.max(100, speed)) * 1000);
+    const duration = Math.max(800, Math.min(baseDuration, 6000));
 
     if (behavior === 'short') {
-      window.scrollTo({ top: (docHeight - viewHeight) / 2, behavior: 'smooth' });
-      await abortableSleep(scrollPause, signal);
+      await easedScrollTo(scrollable / 2, duration * 0.6, signal);
+      await abortableSleep(300, signal);
     } else {
-      const third = (docHeight - viewHeight) / 3;
-      window.scrollTo({ top: third, behavior: 'smooth' });
-      await abortableSleep(Math.round(scrollPause * 0.5), signal);
-      window.scrollTo({ top: third * 2, behavior: 'smooth' });
-      await abortableSleep(Math.round(scrollPause * 0.5), signal);
-      window.scrollTo({ top: docHeight, behavior: 'smooth' });
-      await abortableSleep(Math.round(scrollPause * 0.3), signal);
+      await easedScrollTo(scrollable * 0.33, duration * 0.3, signal);
+      await abortableSleep(200, signal);
+      await easedScrollTo(scrollable * 0.66, duration * 0.3, signal);
+      await abortableSleep(200, signal);
+      await easedScrollTo(scrollable, duration * 0.3, signal);
+      await abortableSleep(200, signal);
     }
   }, [waitWhilePaused]);
 
@@ -148,13 +177,21 @@ export function DemoEngine() {
     }
   }, [waitWhilePaused]);
 
+  // Also show ripple on the page's nav/tab targets when step starts
+  const showStepTargetRipple = useCallback(async (signal: AbortSignal) => {
+    if (modeRef.current === 'manual') return;
+    // Try to find the active nav item or tab for this route
+    await abortableSleep(500, signal);
+    const activeNav = document.querySelector('[data-active="true"], [aria-selected="true"], .active-nav-link, nav a[aria-current="page"]');
+    if (activeNav) showRipple(activeNav);
+  }, [showRipple]);
+
   // Process current step
   useEffect(() => {
     if (!isDemoActive || !currentStep || processingRef.current) return;
-
     processingRef.current = true;
-    const abortController = new AbortController();
-    const signal = abortController.signal;
+    const ac = new AbortController();
+    const signal = ac.signal;
 
     const processStep = async () => {
       try {
@@ -162,13 +199,18 @@ export function DemoEngine() {
         window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
         await abortableSleep(300, signal);
 
+        // Show ripple on active nav element
+        await showStepTargetRipple(signal);
+
         for (const action of currentStep.actions) {
           await waitWhilePaused(signal);
           await executeAction(action, signal);
         }
 
         await waitWhilePaused(signal);
-        await executeScroll(currentStep.scrollBehavior, signal);
+        // Use per-step scroll speed if set
+        const stepSpeed = (currentStep as any).stepScrollSpeed ?? null;
+        await executeScroll(currentStep.scrollBehavior, signal, stepSpeed);
 
         if (currentStep.waitForProcess) {
           await waitForProcess(currentStep.waitTimeout || 10000, signal);
@@ -182,15 +224,13 @@ export function DemoEngine() {
           return;
         }
 
-        // Automatic mode: start countdown using current stepDelay
-        let remaining = stepDelayRef.current;
+        // Use per-step delay if set, otherwise global
+        const delay = (currentStep as any).stepDelay ?? stepDelayRef.current;
+        let remaining = delay;
         setCountdown(remaining);
 
         countdownRef.current = setInterval(() => {
-          if (signal.aborted) {
-            if (countdownRef.current) clearInterval(countdownRef.current);
-            return;
-          }
+          if (signal.aborted) { if (countdownRef.current) clearInterval(countdownRef.current); return; }
           if (pausedRef.current) return;
           remaining -= 1;
           setCountdown(remaining);
@@ -201,23 +241,16 @@ export function DemoEngine() {
           }
         }, 1000);
       } catch (e: any) {
-        if (e?.name === 'AbortError') {
-          // Demo was stopped — clean exit
-          return;
-        }
+        if (e?.name === 'AbortError') return;
         console.error('Demo engine error:', e);
       }
     };
 
     processStep();
-
     return () => {
-      abortController.abort();
+      ac.abort();
       processingRef.current = false;
-      if (countdownRef.current) {
-        clearInterval(countdownRef.current);
-        countdownRef.current = null;
-      }
+      if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
     };
   }, [isDemoActive, currentStepIndex, currentStep]);
 
@@ -225,24 +258,22 @@ export function DemoEngine() {
     if (!isDemoActive) {
       processingRef.current = false;
       setCursorVisible(false);
-      if (countdownRef.current) {
-        clearInterval(countdownRef.current);
-        countdownRef.current = null;
-      }
+      if (countdownRef.current) { clearInterval(countdownRef.current); countdownRef.current = null; }
     }
   }, [isDemoActive]);
 
   useEffect(() => {
-    if (isDemoActive && currentStepIndex >= totalSteps) {
-      stopDemo();
-    }
+    if (isDemoActive && currentStepIndex >= totalSteps) stopDemo();
   }, [isDemoActive, currentStepIndex, totalSteps, stopDemo]);
 
   return (
-    <DemoCursor
-      targetPosition={cursorPos}
-      isClicking={isClicking}
-      visible={cursorVisible && isDemoActive && mode === 'automatic'}
-    />
+    <>
+      <DemoCursor
+        targetPosition={cursorPos}
+        isClicking={isClicking}
+        visible={cursorVisible && isDemoActive && mode === 'automatic'}
+      />
+      <DemoTouchRipple position={ripplePos} trigger={rippleTrigger} />
+    </>
   );
 }

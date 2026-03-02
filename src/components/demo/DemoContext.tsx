@@ -60,7 +60,6 @@ export function useDemo() {
   return ctx;
 }
 
-/** Load demo settings + selected steps from database, fallback to hardcoded */
 async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: DemoStep[] }> {
   try {
     const [settingsRes, stepsRes] = await Promise.all([
@@ -91,6 +90,8 @@ async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: Demo
           waitForProcess: row.wait_for_process ?? false,
           waitTimeout: row.wait_timeout ?? 10000,
           adminOnly: row.admin_only ?? false,
+          stepDelay: row.step_delay ?? null,
+          stepScrollSpeed: row.step_scroll_speed ?? null,
         }))
       : DEMO_STEPS;
 
@@ -120,7 +121,6 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Load from DB on mount
   useEffect(() => {
     loadFromDatabase().then(({ settings, steps }) => {
       setState(s => ({
@@ -148,12 +148,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const refreshSettings = useCallback(async () => {
     const { settings, steps } = await loadFromDatabase();
-    setState(s => ({
-      ...s,
-      adminSettings: settings,
-      steps,
-      settingsLoaded: true,
-    }));
+    setState(s => ({ ...s, adminSettings: settings, steps, settingsLoaded: true }));
   }, []);
 
   const startDemo = useCallback(async (modeOverride?: DemoMode) => {
@@ -172,91 +167,46 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       adminSettings: settings,
       steps,
     }));
-    if (steps.length > 0) {
-      navigate(steps[0].route);
-    }
+    if (steps.length > 0) navigate(steps[0].route);
   }, [navigate]);
 
   const stopDemo = useCallback(() => {
-    setState(s => ({
-      ...s,
-      isDemoActive: false,
-      isPaused: false,
-      currentStepIndex: 0,
-      countdown: 0,
-      elapsedTime: 0,
-    }));
+    setState(s => ({ ...s, isDemoActive: false, isPaused: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0 }));
   }, []);
 
-  const pauseDemo = useCallback(() => {
-    setState(s => ({ ...s, isPaused: true }));
-  }, []);
-
-  const resumeDemo = useCallback(() => {
-    setState(s => ({ ...s, isPaused: false }));
-  }, []);
+  const pauseDemo = useCallback(() => { setState(s => ({ ...s, isPaused: true })); }, []);
+  const resumeDemo = useCallback(() => { setState(s => ({ ...s, isPaused: false })); }, []);
 
   const advanceStep = useCallback(() => {
     setState(s => {
       const next = s.currentStepIndex + 1;
-      if (next >= s.steps.length) {
-        return { ...s, isDemoActive: false, isPaused: false, countdown: 0 };
-      }
+      if (next >= s.steps.length) return { ...s, isDemoActive: false, isPaused: false, countdown: 0 };
       navigate(s.steps[next].route);
-      return {
-        ...s,
-        currentStepIndex: next,
-        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
-        isPaused: s.mode === 'manual',
-      };
+      return { ...s, currentStepIndex: next, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual' };
     });
   }, [navigate]);
 
-  const nextStep = useCallback(() => {
-    advanceStep();
-  }, [advanceStep]);
-
+  const nextStep = useCallback(() => advanceStep(), [advanceStep]);
   const prevStep = useCallback(() => {
     setState(s => {
       const prev = Math.max(0, s.currentStepIndex - 1);
       navigate(s.steps[prev].route);
-      return {
-        ...s,
-        currentStepIndex: prev,
-        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
-        isPaused: s.mode === 'manual',
-      };
+      return { ...s, currentStepIndex: prev, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual' };
     });
   }, [navigate]);
 
-  const setStepDelay = useCallback((delay: number) => {
-    setState(s => ({ ...s, stepDelay: delay }));
-  }, []);
-
-  const setScrollSpeed = useCallback((speed: number) => {
-    setState(s => ({ ...s, scrollSpeed: speed }));
-  }, []);
-
-  const setShowSettings = useCallback((show: boolean) => {
-    setState(s => ({ ...s, showSettings: show }));
-  }, []);
-
-  const setCountdown = useCallback((c: number) => {
-    setState(s => ({ ...s, countdown: c }));
-  }, []);
+  const setStepDelay = useCallback((delay: number) => { setState(s => ({ ...s, stepDelay: delay })); }, []);
+  const setScrollSpeed = useCallback((speed: number) => { setState(s => ({ ...s, scrollSpeed: speed })); }, []);
+  const setShowSettings = useCallback((show: boolean) => { setState(s => ({ ...s, showSettings: show })); }, []);
+  const setCountdown = useCallback((c: number) => { setState(s => ({ ...s, countdown: c })); }, []);
 
   const updateAdminSettings = useCallback(async (partial: Partial<DemoSettings>) => {
-    setState(s => {
-      const updated = { ...s.adminSettings, ...partial };
-      return { ...s, adminSettings: updated };
-    });
-    // Persist to DB
+    setState(s => ({ ...s, adminSettings: { ...s.adminSettings, ...partial } }));
     const dbUpdate: Record<string, any> = {};
     if (partial.enabled !== undefined) dbUpdate.enabled = partial.enabled;
     if (partial.mode !== undefined) dbUpdate.mode = partial.mode;
     if (partial.defaultDelay !== undefined) dbUpdate.default_delay = partial.defaultDelay;
     if (partial.defaultScrollSpeed !== undefined) dbUpdate.default_scroll_speed = partial.defaultScrollSpeed;
-    
     if (Object.keys(dbUpdate).length > 0) {
       await supabase.from('demo_settings' as any).update(dbUpdate).neq('id', '00000000-0000-0000-0000-000000000000');
     }
@@ -266,22 +216,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <DemoContext.Provider value={{
-      ...state,
-      currentStep,
-      totalSteps: state.steps.length,
-      startDemo,
-      pauseDemo,
-      resumeDemo,
-      stopDemo,
-      nextStep,
-      prevStep,
-      setStepDelay,
-      setScrollSpeed,
-      setShowSettings,
-      setCountdown,
-      advanceStep,
-      updateAdminSettings,
-      refreshSettings,
+      ...state, currentStep, totalSteps: state.steps.length,
+      startDemo, pauseDemo, resumeDemo, stopDemo, nextStep, prevStep,
+      setStepDelay, setScrollSpeed, setShowSettings, setCountdown,
+      advanceStep, updateAdminSettings, refreshSettings,
     }}>
       {children}
     </DemoContext.Provider>
