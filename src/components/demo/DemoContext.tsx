@@ -148,6 +148,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   });
 
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const elapsedLastTickRef = useRef<number>(Date.now());
 
   useEffect(() => {
     loadFromDatabase().then(({ settings, steps }) => {
@@ -165,9 +166,15 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (state.isDemoActive) {
+      elapsedLastTickRef.current = Date.now();
       elapsedRef.current = setInterval(() => {
-        setState(s => ({ ...s, elapsedTime: s.elapsedTime + 1 }));
-      }, 1000);
+        const now = Date.now();
+        const delta = Math.round((now - elapsedLastTickRef.current) / 1000);
+        elapsedLastTickRef.current = now;
+        if (delta > 0) {
+          setState(s => ({ ...s, elapsedTime: s.elapsedTime + delta }));
+        }
+      }, 250);
     } else {
       if (elapsedRef.current) clearInterval(elapsedRef.current);
     }
