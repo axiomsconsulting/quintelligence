@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/ui/PaginationControls";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -672,7 +674,11 @@ export function VINAuctionQualityAnalytics() {
 
           {/* VIN List */}
           <div className="space-y-2">
-            {filteredSummaries.slice(0, 50).map((summary) => {
+            {(() => {
+              const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [searchQuery] });
+              return (
+                <>
+                  {vinPagination.paginatedItems.map((summary) => {
               const outcomeConfig = getOutcomeConfig(summary.finalOutcome);
               const OutcomeIcon = outcomeConfig.icon;
               const isExpanded = expandedVINs.has(summary.vin);
@@ -889,12 +895,21 @@ export function VINAuctionQualityAnalytics() {
                 </Collapsible>
               );
             })}
-
-            {filteredSummaries.length > 50 && (
-              <div className="text-center p-4 text-sm text-muted-foreground">
-                Showing first 50 of {filteredSummaries.length} VINs
-              </div>
-            )}
+                  <PaginationControls
+                    currentPage={vinPagination.currentPage}
+                    totalPages={vinPagination.totalPages}
+                    totalItems={vinPagination.totalItems}
+                    startIndex={vinPagination.startIndex}
+                    endIndex={vinPagination.endIndex}
+                    onFirst={vinPagination.goFirst}
+                    onPrev={vinPagination.goPrev}
+                    onNext={vinPagination.goNext}
+                    onLast={vinPagination.goLast}
+                    onGoToPage={vinPagination.setCurrentPage}
+                  />
+                </>
+              );
+            })()}
 
             {filteredSummaries.length === 0 && (
               <div className="text-center py-12 text-muted-foreground">

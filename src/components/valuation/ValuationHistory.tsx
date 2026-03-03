@@ -8,9 +8,10 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/ui/PaginationControls";
 import { 
   History, 
   Search, 
@@ -233,92 +234,7 @@ export function ValuationHistory({ onLoadValuation, compact = false }: Valuation
               <Skeleton key={i} className="h-20 w-full" />
             ))}
           </div>
-        ) : filteredValuations && filteredValuations.length > 0 ? (
-          <ScrollArea className="h-[300px] pr-4">
-            <div className="space-y-2">
-              {filteredValuations.map((valuation) => {
-                const busData = valuation.input_data?.busData;
-                return (
-                  <div
-                    key={valuation.id}
-                    className="group p-3 rounded-lg border bg-card hover:bg-muted/50 transition-colors cursor-pointer"
-                    onClick={() => onLoadValuation?.(valuation)}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium truncate">
-                            {busData?.year} {busData?.brand} {busData?.model}
-                          </p>
-                          {valuation.bus_id && (
-                            <Badge variant="outline" className="text-xs shrink-0">
-                              <Package className="w-3 h-3 mr-1" />
-                              In Inventory
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground mt-1">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="w-3 h-3" />
-                            {format(new Date(valuation.created_at), "MMM d, yyyy HH:mm")}
-                          </span>
-                          {busData?.mileage && (
-                            <span>{busData.mileage.toLocaleString()} km</span>
-                          )}
-                          {busData?.euroNorm && (
-                            <Badge variant="secondary" className="text-xs">
-                              {busData.euroNorm}
-                            </Badge>
-                          )}
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <div className="flex items-center gap-1">
-                          <Sparkles className="w-3 h-3 text-purple-500" />
-                          <p className="font-bold text-primary">
-                            €{valuation.recommended_price.toLocaleString()}
-                          </p>
-                        </div>
-                        {valuation.confidence_score && (
-                          <p className="text-xs text-muted-foreground">
-                            {(valuation.confidence_score * 100).toFixed(0)}% confidence
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2 mt-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button 
-                        variant="outline" 
-                        size="sm" 
-                        className="h-7 text-xs"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onLoadValuation?.(valuation);
-                        }}
-                      >
-                        <TrendingUp className="w-3 h-3 mr-1" />
-                        Load Values
-                      </Button>
-                      {valuation.bus_id && (
-                        <Button 
-                          variant="outline" 
-                          size="sm" 
-                          className="h-7 text-xs"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigate(`/valuation/${valuation.id}`);
-                          }}
-                        >
-                          <Eye className="w-3 h-3 mr-1" />
-                          View Details
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </ScrollArea>
+          <ValuationHistoryList filteredValuations={filteredValuations} onLoadValuation={onLoadValuation} searchQuery={searchQuery} navigate={navigate} />
         ) : (
           <div className="text-center py-8 text-muted-foreground">
             <History className="h-12 w-12 mx-auto mb-4 opacity-30" />

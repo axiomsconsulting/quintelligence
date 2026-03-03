@@ -4,8 +4,10 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { Skeleton } from '@/components/ui/skeleton';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import { Skeleton } from '@/components/ui/skeleton';
 import { 
   History, 
@@ -176,65 +178,85 @@ export function VersionHistory({ onRefresh, isRefreshing }: VersionHistoryProps)
         </div>
       </CardHeader>
       <CardContent>
-        <ScrollArea className="h-[400px] pr-4">
-          <div className="space-y-3">
-            {versions.map((entry) => {
-              const type = getVersionType(entry.version);
-              
-              return (
-                <Collapsible
-                  key={entry.id}
-                  open={expandedVersions.has(entry.version)}
-                  onOpenChange={() => toggleVersion(entry.version)}
-                >
-                  <div className="rounded-lg border bg-card">
-                    <CollapsibleTrigger asChild>
-                      <button className="w-full p-4 flex items-center justify-between hover:bg-muted/50 transition-colors rounded-lg">
-                        <div className="flex items-center gap-3">
-                          <div className="flex items-center gap-2">
-                            {getVersionIcon(type)}
-                            <span className="font-mono font-semibold">v{entry.version}</span>
-                          </div>
-                          <Badge variant={getVersionBadgeVariant(type)}>
-                            {type}
-                          </Badge>
-                          <span className="text-sm font-medium">{entry.title}</span>
-                          {entry.is_current && (
-                            <Badge variant="default" className="ml-2">Current</Badge>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="text-xs text-muted-foreground flex items-center gap-1">
-                            <Calendar className="h-3 w-3" />
-                            {format(new Date(entry.release_date), 'MMM d, yyyy')}
-                          </span>
-                          {expandedVersions.has(entry.version) ? (
-                            <ChevronUp className="h-4 w-4 text-muted-foreground" />
-                          ) : (
-                            <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                          )}
-                        </div>
-                      </button>
-                    </CollapsibleTrigger>
-                    <CollapsibleContent>
-                      <div className="px-4 pb-4 pt-0">
-                        <ul className="space-y-1.5 text-sm text-muted-foreground">
-                          {entry.changes.map((change, idx) => (
-                            <li key={idx} className="flex items-start gap-2">
-                              <Wrench className="h-3 w-3 mt-1 shrink-0 text-primary/60" />
-                              <span>{change}</span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    </CollapsibleContent>
-                  </div>
-                </Collapsible>
-              );
-            })}
-          </div>
-        </ScrollArea>
+        <VersionHistoryList versions={versions} expandedVersions={expandedVersions} toggleVersion={toggleVersion} />
       </CardContent>
     </Card>
   );
+
+  function VersionHistoryList({ versions, expandedVersions, toggleVersion }: { versions: VersionEntry[]; expandedVersions: Set<string>; toggleVersion: (v: string) => void }) {
+    const pagination = usePagination({ items: versions, pageSize: 8 });
+
+    return (
+      <>
+        <div className="space-y-3">
+          {pagination.paginatedItems.map((entry) => {
+            const type = getVersionType(entry.version);
+            
+            return (
+              <Collapsible
+                key={entry.id}
+                open={expandedVersions.has(entry.version)}
+                onOpenChange={() => toggleVersion(entry.version)}
+              >
+                <div className="rounded-lg border bg-card">
+                  <CollapsibleTrigger asChild>
+                    <button className="w-full p-4 flex items-center justify-between hover:bg-muted/50 transition-colors rounded-lg">
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-2">
+                          {getVersionIcon(type)}
+                          <span className="font-mono font-semibold">v{entry.version}</span>
+                        </div>
+                        <Badge variant={getVersionBadgeVariant(type)}>
+                          {type}
+                        </Badge>
+                        <span className="text-sm font-medium">{entry.title}</span>
+                        {entry.is_current && (
+                          <Badge variant="default" className="ml-2">Current</Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          {format(new Date(entry.release_date), 'MMM d, yyyy')}
+                        </span>
+                        {expandedVersions.has(entry.version) ? (
+                          <ChevronUp className="h-4 w-4 text-muted-foreground" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                        )}
+                      </div>
+                    </button>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <div className="px-4 pb-4 pt-0">
+                      <ul className="space-y-1.5 text-sm text-muted-foreground">
+                        {entry.changes.map((change, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <Wrench className="h-3 w-3 mt-1 shrink-0 text-primary/60" />
+                            <span>{change}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </CollapsibleContent>
+                </div>
+              </Collapsible>
+            );
+          })}
+        </div>
+        <PaginationControls
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onFirst={pagination.goFirst}
+          onPrev={pagination.goPrev}
+          onNext={pagination.goNext}
+          onLast={pagination.goLast}
+          onGoToPage={pagination.setCurrentPage}
+        />
+      </>
+    );
+  }
 }

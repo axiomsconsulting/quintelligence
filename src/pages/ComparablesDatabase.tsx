@@ -60,6 +60,8 @@ import {
   Download
 } from 'lucide-react';
 import { downloadCSV } from '@/lib/csv-export';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 
 // EU-focused bus auction sites
 const EU_BUS_SITES = [
@@ -159,8 +161,7 @@ export default function ComparablesDatabase() {
   const [qualityRange, setQualityRange] = useState<[number, number]>([0, 100]);
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false);
   const [sortOption, setSortOption] = useState<ComparableSortOption>('recent');
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 15;
+  const PAGE_SIZE = 8;
 
   // Fetch true total count (no limit)
   const { data: totalRecordCount } = useQuery({
@@ -305,20 +306,19 @@ export default function ComparablesDatabase() {
     setPriceRange({ min: '', max: '' });
     setQualityRange([0, 100]);
     setSortOption('recent');
-    setCurrentPage(1);
   };
 
   const handleMakeFilterChange = (value: string) => {
     setFilterMake(value);
     setFilterModel('all');
-    setCurrentPage(1);
   };
 
-  const totalPages = Math.ceil(sortedComparables.length / itemsPerPage);
-  const paginatedComparables = sortedComparables.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
+  const compPagination = usePagination({
+    items: sortedComparables,
+    pageSize: PAGE_SIZE,
+    resetDeps: [filterMake, filterModel, filterSource, filterEuro, sortOption, searchTerm],
+  });
+  const paginatedComparables = compPagination.paginatedItems;
 
   // Statistics
   const stats = {
@@ -791,16 +791,16 @@ export default function ComparablesDatabase() {
                       placeholder="Search by make, model, title..."
                       className="pl-9 w-64"
                       value={searchTerm}
-                      onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
+                      onChange={(e) => { setSearchTerm(e.target.value); }}
                     />
                     {searchTerm && (
-                      <button onClick={() => { setSearchTerm(''); setCurrentPage(1); }} className="absolute right-3 top-1/2 -translate-y-1/2">
+                      <button onClick={() => { setSearchTerm(''); }} className="absolute right-3 top-1/2 -translate-y-1/2">
                         <X className="w-4 h-4 text-muted-foreground hover:text-foreground" />
                       </button>
                     )}
                   </div>
 
-                  <Select value={filterSource} onValueChange={(v) => { setFilterSource(v); setCurrentPage(1); }}>
+                  <Select value={filterSource} onValueChange={(v) => { setFilterSource(v); }}>
                     <SelectTrigger className="w-40">
                       <Filter className="w-4 h-4 mr-2" />
                       <SelectValue placeholder="Source" />
@@ -813,7 +813,7 @@ export default function ComparablesDatabase() {
                     </SelectContent>
                   </Select>
 
-                  <Select value={sortOption} onValueChange={(v) => { setSortOption(v as typeof sortOption); setCurrentPage(1); }}>
+                  <Select value={sortOption} onValueChange={(v) => { setSortOption(v as typeof sortOption); }}>
                     <SelectTrigger className="w-48">
                       <ArrowUpDown className="w-4 h-4 mr-2" />
                       <SelectValue placeholder="Sort by" />
@@ -878,7 +878,7 @@ export default function ComparablesDatabase() {
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Model</Label>
-                          <Select value={filterModel} onValueChange={(v) => { setFilterModel(v); setCurrentPage(1); }}>
+                          <Select value={filterModel} onValueChange={(v) => { setFilterModel(v); }}>
                             <SelectTrigger className="h-9">
                               <SelectValue placeholder="All Models" />
                             </SelectTrigger>
@@ -892,7 +892,7 @@ export default function ComparablesDatabase() {
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Euro Norm</Label>
-                          <Select value={filterEuro} onValueChange={(v) => { setFilterEuro(v); setCurrentPage(1); }}>
+                          <Select value={filterEuro} onValueChange={(v) => { setFilterEuro(v); }}>
                             <SelectTrigger className="h-9">
                               <SelectValue placeholder="All Norms" />
                             </SelectTrigger>
@@ -910,7 +910,7 @@ export default function ComparablesDatabase() {
                           </Label>
                           <Slider
                             value={qualityRange}
-                            onValueChange={(v) => { setQualityRange(v as [number, number]); setCurrentPage(1); }}
+                            onValueChange={(v) => { setQualityRange(v as [number, number]); }}
                             min={0}
                             max={100}
                             step={5}
@@ -921,27 +921,27 @@ export default function ComparablesDatabase() {
                       <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Year From</Label>
-                          <Input type="number" placeholder="Min" value={yearRange.min} onChange={(e) => { setYearRange(prev => ({ ...prev, min: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                          <Input type="number" placeholder="Min" value={yearRange.min} onChange={(e) => { setYearRange(prev => ({ ...prev, min: e.target.value })); }} className="h-9" />
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Year To</Label>
-                          <Input type="number" placeholder="Max" value={yearRange.max} onChange={(e) => { setYearRange(prev => ({ ...prev, max: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                          <Input type="number" placeholder="Max" value={yearRange.max} onChange={(e) => { setYearRange(prev => ({ ...prev, max: e.target.value })); }} className="h-9" />
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Mileage Min</Label>
-                          <Input type="number" placeholder="0" value={mileageRange.min} onChange={(e) => { setMileageRange(prev => ({ ...prev, min: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                          <Input type="number" placeholder="0" value={mileageRange.min} onChange={(e) => { setMileageRange(prev => ({ ...prev, min: e.target.value })); }} className="h-9" />
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Mileage Max</Label>
-                          <Input type="number" placeholder="∞" value={mileageRange.max} onChange={(e) => { setMileageRange(prev => ({ ...prev, max: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                          <Input type="number" placeholder="∞" value={mileageRange.max} onChange={(e) => { setMileageRange(prev => ({ ...prev, max: e.target.value })); }} className="h-9" />
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Price Min (€)</Label>
-                          <Input type="number" placeholder="0" value={priceRange.min} onChange={(e) => { setPriceRange(prev => ({ ...prev, min: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                          <Input type="number" placeholder="0" value={priceRange.min} onChange={(e) => { setPriceRange(prev => ({ ...prev, min: e.target.value })); }} className="h-9" />
                         </div>
                         <div className="space-y-2">
                           <Label className="text-xs font-medium text-muted-foreground">Price Max (€)</Label>
-                          <Input type="number" placeholder="∞" value={priceRange.max} onChange={(e) => { setPriceRange(prev => ({ ...prev, max: e.target.value })); setCurrentPage(1); }} className="h-9" />
+                          <Input type="number" placeholder="∞" value={priceRange.max} onChange={(e) => { setPriceRange(prev => ({ ...prev, max: e.target.value })); }} className="h-9" />
                         </div>
                       </div>
                       <div className="flex items-center justify-between pt-2 border-t">
@@ -1064,53 +1064,20 @@ export default function ComparablesDatabase() {
                       </TableBody>
                     </Table>
 
-                    {/* Pagination */}
-                    {totalPages > 1 && (
-                      <div className="flex items-center justify-between px-4 py-3 border-t">
-                        <span className="text-sm text-muted-foreground">
-                          Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, sortedComparables.length)} of {sortedComparables.length} records
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                            disabled={currentPage === 1}
-                          >
-                            <ChevronLeft className="h-4 w-4" />
-                            Previous
-                          </Button>
-                          <div className="flex items-center gap-1">
-                            {Array.from({ length: totalPages }, (_, i) => i + 1)
-                              .filter(page => page === 1 || page === totalPages || Math.abs(page - currentPage) <= 1)
-                              .map((page, idx, arr) => (
-                                <div key={page} className="flex items-center">
-                                  {idx > 0 && arr[idx - 1] !== page - 1 && (
-                                    <span className="px-2 text-muted-foreground">...</span>
-                                  )}
-                                  <Button
-                                    variant={currentPage === page ? "default" : "outline"}
-                                    size="sm"
-                                    className="w-8 h-8 p-0"
-                                    onClick={() => setCurrentPage(page)}
-                                  >
-                                    {page}
-                                  </Button>
-                                </div>
-                              ))}
-                          </div>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                            disabled={currentPage >= totalPages}
-                          >
-                            Next
-                            <ChevronRight className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    )}
+                    <div className="px-4 py-2 border-t">
+                      <PaginationControls
+                        currentPage={compPagination.currentPage}
+                        totalPages={compPagination.totalPages}
+                        totalItems={compPagination.totalItems}
+                        startIndex={compPagination.startIndex}
+                        endIndex={compPagination.endIndex}
+                        onFirst={compPagination.goFirst}
+                        onPrev={compPagination.goPrev}
+                        onNext={compPagination.goNext}
+                        onLast={compPagination.goLast}
+                        onGoToPage={compPagination.setCurrentPage}
+                      />
+                    </div>
                   </div>
                 ) : (
                   <div className="text-center py-12 text-muted-foreground">

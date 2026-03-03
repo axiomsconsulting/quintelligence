@@ -5,48 +5,25 @@ import { useAuth } from '@/contexts/AuthContext';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { ScrollArea } from '@/components/ui/scroll-area';
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import {
-  History,
-  RotateCcw,
-  FileSpreadsheet,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Loader2,
-  Eye,
-  Database,
-  Brain,
-  Clock,
+  History, RotateCcw, FileSpreadsheet, CheckCircle2, XCircle, AlertTriangle,
+  Loader2, Eye, Database, Brain, Clock,
 } from 'lucide-react';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 
 interface ImportHistoryRecord {
   id: string;
@@ -84,7 +61,6 @@ export function ImportHistory() {
       
       if (error) throw error;
       
-      // Parse JSONB fields
       return (data || []).map((record: any) => ({
         ...record,
         imported_record_ids: typeof record.imported_record_ids === 'string' 
@@ -97,6 +73,8 @@ export function ImportHistory() {
     },
     enabled: !!user,
   });
+
+  const pagination = usePagination({ items: history || [], pageSize: 8 });
 
   const handleRevert = async (importRecord: ImportHistoryRecord) => {
     setImportToRevert(importRecord);
@@ -112,30 +90,24 @@ export function ImportHistory() {
     try {
       const records = importToRevert.imported_record_ids || [];
       
-      // Group records by type
       const busIds = records.filter(r => r.type === 'bus').map(r => r.id);
       const trainingIds = records.filter(r => r.type === 'training').map(r => r.id);
       const valuationIds = records.filter(r => r.type === 'valuation').map(r => r.id);
       const auctionIds = records.filter(r => r.type === 'auction').map(r => r.id);
 
-      // Delete in reverse order of dependencies
       if (valuationIds.length > 0) {
         await supabase.from('valuation_logs').delete().in('id', valuationIds);
       }
-      
       if (auctionIds.length > 0) {
         await supabase.from('auction_history').delete().in('id', auctionIds);
       }
-
       if (trainingIds.length > 0) {
         await supabase.from('training_data').delete().in('id', trainingIds);
       }
-
       if (busIds.length > 0) {
         await supabase.from('buses').delete().in('id', busIds);
       }
 
-      // Update import history status
       await supabase
         .from('import_history' as any)
         .update({ status: 'reverted', reverted_at: new Date().toISOString() } as any)
@@ -209,7 +181,7 @@ export function ImportHistory() {
               <p className="text-sm">Import data to see history here</p>
             </div>
           ) : (
-            <ScrollArea className="h-[400px]">
+            <>
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -223,7 +195,7 @@ export function ImportHistory() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {history.map((record) => (
+                  {pagination.paginatedItems.map((record) => (
                     <TableRow key={record.id}>
                       <TableCell className="font-mono text-sm">
                         {format(new Date(record.created_at), 'MMM d, HH:mm')}
@@ -258,20 +230,11 @@ export function ImportHistory() {
                       <TableCell>{getStatusBadge(record.status)}</TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => setSelectedImport(record)}
-                          >
+                          <Button variant="ghost" size="icon" onClick={() => setSelectedImport(record)}>
                             <Eye className="w-4 h-4" />
                           </Button>
                           {record.status !== 'reverted' && (
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleRevert(record)}
-                              disabled={revertingId === record.id}
-                            >
+                            <Button variant="ghost" size="icon" onClick={() => handleRevert(record)} disabled={revertingId === record.id}>
                               {revertingId === record.id ? (
                                 <Loader2 className="w-4 h-4 animate-spin" />
                               ) : (
@@ -285,7 +248,19 @@ export function ImportHistory() {
                   ))}
                 </TableBody>
               </Table>
-            </ScrollArea>
+              <PaginationControls
+                currentPage={pagination.currentPage}
+                totalPages={pagination.totalPages}
+                totalItems={history.length || 0}
+                startIndex={pagination.startIndex}
+                endIndex={pagination.endIndex}
+                onFirst={pagination.goFirst}
+                onPrev={pagination.goPrev}
+                onNext={pagination.goNext}
+                onLast={pagination.goLast}
+                onGoToPage={pagination.setCurrentPage}
+              />
+            </>
           )}
         </CardContent>
       </Card>

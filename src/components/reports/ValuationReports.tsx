@@ -9,7 +9,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { toast } from 'sonner';
-import { Download, FileText, Search, Calendar, Loader2, ArrowUpDown, ChevronDown, ChevronUp, Info, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Download, FileText, Search, Calendar, Loader2, ArrowUpDown, ChevronDown, ChevronUp, Info } from 'lucide-react';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import jsPDF from 'jspdf';
 import { format } from 'date-fns';
 
@@ -79,8 +81,7 @@ export function ValuationReports() {
   const [sortField, setSortField] = useState<SortField>('created_at');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
-  const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 25;
+  const PAGE_SIZE = 8;
 
   const { data: valuations, isLoading } = useQuery({
     queryKey: ['valuation-reports'],
@@ -376,16 +377,14 @@ export function ValuationReports() {
     );
   }
 
-  // Pagination
-  const totalPages = Math.ceil((filteredAndSortedValuations?.length || 0) / itemsPerPage);
-  const paginatedValuations = filteredAndSortedValuations?.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  ) || [];
+  const pagination = usePagination({
+    items: filteredAndSortedValuations || [],
+    pageSize: PAGE_SIZE,
+    resetDeps: [searchTerm, dateFilter],
+  });
 
-  // Reset page when filters change
-  const handleSearch = (v: string) => { setSearchTerm(v); setCurrentPage(1); };
-  const handleDateFilter = (v: string) => { setDateFilter(v); setCurrentPage(1); };
+  const handleSearch = (v: string) => { setSearchTerm(v); };
+  const handleDateFilter = (v: string) => { setDateFilter(v); };
 
   return (
     <div className="space-y-6">
@@ -452,7 +451,7 @@ export function ValuationReports() {
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Valuation History</CardTitle>
             <CardDescription>
-              {filteredAndSortedValuations.length} valuations • Page {currentPage} of {totalPages || 1} • Click a row to expand details
+              {filteredAndSortedValuations.length} valuations • Click a row to expand details
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
@@ -472,7 +471,7 @@ export function ValuationReports() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {paginatedValuations.map((valuation) => {
+                  {pagination.paginatedItems.map((valuation) => {
                     const busData = extractBusData(valuation.input_data);
                     const isExpanded = expandedRows.has(valuation.id);
                     const make = busData.make || busData.brand || 'Unknown';
@@ -564,32 +563,20 @@ export function ValuationReports() {
                 </TableBody>
               </Table>
             </div>
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-between px-6 py-4 border-t">
-                <p className="text-sm text-muted-foreground">
-                  Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filteredAndSortedValuations.length)} of {filteredAndSortedValuations.length}
-                </p>
-                <div className="flex items-center gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1}>
-                    <ChevronLeft className="w-4 h-4" />
-                  </Button>
-                  {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                    const startPage = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
-                    const page = startPage + i;
-                    if (page > totalPages) return null;
-                    return (
-                      <Button key={page} variant={currentPage === page ? 'default' : 'outline'} size="sm" onClick={() => setCurrentPage(page)} className="w-9">
-                        {page}
-                      </Button>
-                    );
-                  })}
-                  <Button variant="outline" size="sm" onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages}>
-                    <ChevronRight className="w-4 h-4" />
-                  </Button>
-                </div>
-              </div>
-            )}
+            <div className="px-6 py-2 border-t">
+              <PaginationControls
+                currentPage={pagination.currentPage}
+                totalPages={pagination.totalPages}
+                totalItems={pagination.totalItems}
+                startIndex={pagination.startIndex}
+                endIndex={pagination.endIndex}
+                onFirst={pagination.goFirst}
+                onPrev={pagination.goPrev}
+                onNext={pagination.goNext}
+                onLast={pagination.goLast}
+                onGoToPage={pagination.setCurrentPage}
+              />
+            </div>
           </CardContent>
         </Card>
       )}
