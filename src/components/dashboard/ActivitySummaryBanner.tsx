@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { Bell, TrendingUp, Database, FileText, Globe, GraduationCap, BarChart3, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -14,10 +15,10 @@ interface ActivityItem {
 
 export function ActivitySummaryBanner() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [dismissed, setDismissed] = useState(false);
 
-  // Get last login from audit_logs
   const { data: lastLogin } = useQuery({
     queryKey: ['last-login-time', user?.id],
     queryFn: async () => {
@@ -29,7 +30,6 @@ export function ActivitySummaryBanner() {
         .order('created_at', { ascending: false })
         .limit(2);
       if (error) throw error;
-      // Second most recent login = previous session
       return data?.[1]?.created_at || new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     },
     enabled: !!user?.id,
@@ -61,11 +61,11 @@ export function ActivitySummaryBanner() {
   if (dismissed || isLoading) return null;
 
   const items: ActivityItem[] = [
-    { label: 'Valuations', count: activities?.valuations || 0, icon: TrendingUp, route: '/reports?tab=valuations' },
-    { label: 'Comparables', count: activities?.comparables || 0, icon: Database, route: '/comparables' },
-    { label: 'Scrape Jobs', count: activities?.scrapes || 0, icon: Globe, route: '/comparables' },
-    { label: 'Training Data', count: activities?.training || 0, icon: GraduationCap, route: '/model-hub?tab=training' },
-    { label: 'Auction Records', count: activities?.auctions || 0, icon: BarChart3, route: '/model-hub?tab=analytics&subtab=vin-analytics' },
+    { label: t('stats.valuations', 'Valuations'), count: activities?.valuations || 0, icon: TrendingUp, route: '/reports?tab=valuations' },
+    { label: t('stats.comparables', 'Comparables'), count: activities?.comparables || 0, icon: Database, route: '/comparables' },
+    { label: t('stats.scrapeJobs', 'Scrape Jobs'), count: activities?.scrapes || 0, icon: Globe, route: '/comparables' },
+    { label: t('stats.trainingData', 'Training Data'), count: activities?.training || 0, icon: GraduationCap, route: '/model-hub?tab=training' },
+    { label: t('stats.auctionRecords', 'Auction Records'), count: activities?.auctions || 0, icon: BarChart3, route: '/model-hub?tab=analytics&subtab=vin-analytics' },
   ].filter(item => item.count > 0);
 
   if (items.length === 0) return null;
@@ -83,7 +83,7 @@ export function ActivitySummaryBanner() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2 text-sm font-medium text-primary shrink-0">
           <Bell className="w-4 h-4" />
-          <span>{total} updates since last login</span>
+          <span>{total} {t('dashboard.updatesSinceLogin', 'updates since last login')}</span>
         </div>
         <div className="h-4 w-px bg-border hidden sm:block" />
         <div className="flex items-center gap-3 flex-wrap">

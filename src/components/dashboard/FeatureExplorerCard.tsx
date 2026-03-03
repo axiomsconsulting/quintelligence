@@ -1,5 +1,6 @@
 import { useFeatureExploration, getBadgeForPercent } from '@/hooks/useFeatureExploration';
 import { useDemo } from '@/components/demo/DemoContext';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { Progress } from '@/components/ui/progress';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -32,7 +33,6 @@ function StepPreviewStrip({
 }) {
   if (demoSteps.length === 0) return null;
 
-  // The "current" feature to explore is the one AFTER the last explored
   const currentIdx = lastExploredStepIndex >= 0 ? lastExploredStepIndex + 1 : 0;
   const safeIdx = Math.min(currentIdx, demoSteps.length - 1);
 
@@ -42,12 +42,9 @@ function StepPreviewStrip({
 
   return (
     <div className="flex flex-col gap-0 overflow-hidden flex-1 min-h-0 relative">
-      {/* Top fade-out mask */}
       <div className="absolute top-0 left-0 right-0 h-6 bg-gradient-to-b from-card to-transparent z-10 pointer-events-none" />
-      {/* Bottom fade-out mask */}
       <div className="absolute bottom-0 left-0 right-0 h-6 bg-gradient-to-t from-card to-transparent z-10 pointer-events-none" />
 
-      {/* Previous step — top half visible, fading out */}
       {prevStep ? (
         <div className="px-2 py-1.5 opacity-30" style={{ maskImage: 'linear-gradient(to bottom, transparent 0%, black 100%)' }}>
           <div className="flex items-center gap-1.5">
@@ -62,7 +59,6 @@ function StepPreviewStrip({
         <div className="h-6" />
       )}
 
-      {/* Current step — full focus */}
       <div className="px-2 py-2 rounded-md bg-primary/8 border border-primary/20 mx-1">
         <div className="flex items-center gap-1.5">
           <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 animate-pulse" />
@@ -71,7 +67,6 @@ function StepPreviewStrip({
         <p className="text-[9px] text-muted-foreground mt-0.5 line-clamp-2 pl-3">{currentStep.description}</p>
       </div>
 
-      {/* Next step — bottom half visible, fading out */}
       {nextStep ? (
         <div className="px-2 py-1.5 opacity-30" style={{ maskImage: 'linear-gradient(to top, transparent 0%, black 100%)' }}>
           <div className="flex items-center gap-1.5">
@@ -98,6 +93,7 @@ export function FeatureExplorerCard() {
   } = useFeatureExploration();
 
   const { startDemo, isDemoActive, adminSettings, settingsLoaded } = useDemo();
+  const { t } = useTranslation();
 
   if (settingsLoaded && !adminSettings.enabled) return null;
 
@@ -126,9 +122,9 @@ export function FeatureExplorerCard() {
             <Compass className="w-4 h-4 text-primary" />
           </div>
           <div>
-            <h3 className="font-semibold text-sm">Feature Explorer</h3>
+            <h3 className="font-semibold text-sm">{t('feature.explorer', 'Feature Explorer')}</h3>
             <p className="text-[11px] text-muted-foreground">
-              {exploredCount}/{totalFeatures} discovered
+              {exploredCount}/{totalFeatures} {t('feature.explored', 'discovered')}
             </p>
           </div>
         </div>
@@ -163,8 +159,8 @@ export function FeatureExplorerCard() {
           >
             <Play className="w-3.5 h-3.5" />
             {lastExploredStepIndex >= 0 && lastExploredStepIndex < totalFeatures - 1
-              ? 'Resume'
-              : 'Explore'}
+              ? t('dashboard.resume', 'Resume')
+              : t('dashboard.explore', 'Explore')}
           </button>
           {exploredCount > 0 && (
             <button
@@ -172,7 +168,7 @@ export function FeatureExplorerCard() {
               disabled={isDemoActive}
               className="p-2 rounded-lg border border-border text-muted-foreground
                 hover:text-foreground hover:bg-muted/50 disabled:opacity-50 transition-all"
-              title="Restart from beginning"
+              title={t('dashboard.restartFromBeginning', 'Restart from beginning')}
             >
               <RotateCcw className="w-3.5 h-3.5" />
             </button>
