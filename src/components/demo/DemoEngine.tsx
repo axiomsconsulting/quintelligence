@@ -4,6 +4,9 @@ import { DemoCursor } from './DemoCursor';
 import { DemoTouchRipple } from './DemoTouchRipple';
 import type { DemoAction } from './demo-steps';
 
+/** Header height to offset scrolling so sticky nav doesn't overlap */
+const HEADER_OFFSET = 80;
+
 function setNativeValue(el: HTMLInputElement, value: string) {
   const proto = Object.getPrototypeOf(el);
   const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
@@ -25,7 +28,6 @@ function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-/** Smooth eased scroll: slow start, fast middle, slow end */
 function easedScrollTo(targetY: number, durationMs: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new DOMException('Aborted', 'AbortError')); return; }
@@ -58,11 +60,48 @@ function easedScrollTo(targetY: number, durationMs: number, signal: AbortSignal)
   });
 }
 
+/** Dismiss any open dialogs, sheets, modals, popovers */
+function dismissAllModals() {
+  // Click all visible close buttons in dialogs/sheets/modals
+  const closeSelectors = [
+    '[data-radix-dialog-overlay]',
+    '[data-radix-alert-dialog-overlay]',
+    'div[role="dialog"] button[aria-label*="close" i]',
+    'div[role="dialog"] button[aria-label*="Close" i]',
+    '[data-state="open"] > button[data-radix-collection-item]',
+  ];
+
+  // Press Escape to close any open modals
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+  // Click overlay to dismiss
+  for (const sel of closeSelectors) {
+    const el = document.querySelector(sel);
+    if (el instanceof HTMLElement) {
+      el.click();
+    }
+  }
+
+  // Also try to close sheets/drawers by clicking overlay
+  const overlays = document.querySelectorAll('[data-radix-dialog-overlay], [data-radix-alert-dialog-overlay], [vaul-overlay]');
+  overlays.forEach(o => { if (o instanceof HTMLElement) o.click(); });
+}
+
+/** Scroll to a specific element with header offset */
+function scrollToElement(selector: string, signal: AbortSignal): Promise<void> {
+  const el = document.querySelector(selector);
+  if (!el) return Promise.resolve();
+  const rect = el.getBoundingClientRect();
+  const targetY = window.scrollY + rect.top - HEADER_OFFSET;
+  return easedScrollTo(Math.max(0, targetY), 600, signal);
+}
+
 export function DemoEngine() {
   const {
     isDemoActive, isPaused, currentStepIndex, currentStep,
     stepDelay, scrollSpeed, mode,
     setCountdown, advanceStep, stopDemo, totalSteps,
+    pauseByUserInteraction,
   } = useDemo();
 
   const [cursorPos, setCursorPos] = useState({ x: -50, y: -50 });
@@ -76,11 +115,54 @@ export function DemoEngine() {
   const modeRef = useRef(mode);
   const stepDelayRef = useRef(stepDelay);
   const scrollSpeedRef = useRef(scrollSpeed);
+  const isDemoActiveRef = useRef(isDemoActive);
 
   useEffect(() => { pausedRef.current = isPaused; }, [isPaused]);
   useEffect(() => { modeRef.current = mode; }, [mode]);
   useEffect(() => { stepDelayRef.current = stepDelay; }, [stepDelay]);
   useEffect(() => { scrollSpeedRef.current = scrollSpeed; }, [scrollSpeed]);
+  useEffect(() => { isDemoActiveRef.current = isDemoActive; }, [isDemoActive]);
+
+  // Pause on user interaction (click or scroll)
+  useEffect(() => {
+    if (!isDemoActive) return;
+
+    let userScrollTimeout: ReturnType<typeof setTimeout> | null = null;
+    let ignoreScroll = true;
+    // Ignore scroll events briefly after step changes (engine scrolls)
+    const ignoreTimer = setTimeout(() => { ignoreScroll = false; }, 2000);
+
+    const handleUserClick = (e: MouseEvent) => {
+      // Ignore clicks on the demo control bar itself
+      const target = e.target as HTMLElement;
+      if (target.closest('[data-demo-controls]') || target.closest('[data-demo-play]')) return;
+      if (processingRef.current && isDemoActiveRef.current && !pausedRef.current) {
+        pauseByUserInteraction();
+      }
+    };
+
+    const handleUserScroll = () => {
+      if (ignoreScroll) return;
+      if (userScrollTimeout) clearTimeout(userScrollTimeout);
+      userScrollTimeout = setTimeout(() => {
+        if (processingRef.current && isDemoActiveRef.current && !pausedRef.current) {
+          pauseByUserInteraction();
+        }
+      }, 150);
+    };
+
+    window.addEventListener('click', handleUserClick, true);
+    window.addEventListener('wheel', handleUserScroll, { passive: true });
+    window.addEventListener('touchstart', handleUserClick, { passive: true });
+
+    return () => {
+      clearTimeout(ignoreTimer);
+      if (userScrollTimeout) clearTimeout(userScrollTimeout);
+      window.removeEventListener('click', handleUserClick, true);
+      window.removeEventListener('wheel', handleUserScroll);
+      window.removeEventListener('touchstart', handleUserClick);
+    };
+  }, [isDemoActive, currentStepIndex, pauseByUserInteraction]);
 
   const waitWhilePaused = useCallback(async (signal: AbortSignal) => {
     while (pausedRef.current) {
@@ -98,6 +180,19 @@ export function DemoEngine() {
     if (modeRef.current === 'manual') return;
     await waitWhilePaused(signal);
 
+    // Handle special action types
+    if (action.type === 'dismiss-modals') {
+      dismissAllModals();
+      await abortableSleep(action.delay || 300, signal);
+      return;
+    }
+
+    if (action.type === 'scroll-to') {
+      await scrollToElement(action.target, signal);
+      await abortableSleep(action.delay || 300, signal);
+      return;
+    }
+
     const selectors = action.target.split(',').map(s => s.trim());
     let el: Element | null = null;
     for (const sel of selectors) {
@@ -106,12 +201,19 @@ export function DemoEngine() {
     }
     if (!el) return;
 
+    // Scroll element into view with header offset if it's not visible
     const rect = el.getBoundingClientRect();
-    setCursorPos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    if (rect.top < HEADER_OFFSET || rect.bottom > window.innerHeight - 100) {
+      const targetY = window.scrollY + rect.top - HEADER_OFFSET - 20;
+      await easedScrollTo(Math.max(0, targetY), 400, signal);
+      await abortableSleep(200, signal);
+    }
+
+    const updatedRect = el.getBoundingClientRect();
+    setCursorPos({ x: updatedRect.left + updatedRect.width / 2, y: updatedRect.top + updatedRect.height / 2 });
     setCursorVisible(true);
     await abortableSleep(400, signal);
 
-    // Show touch ripple on interactive elements
     showRipple(el);
 
     switch (action.type) {
@@ -125,6 +227,7 @@ export function DemoEngine() {
         }
         break;
       case 'click':
+      case 'click-list-item':
         setIsClicking(true);
         await abortableSleep(150, signal);
         setIsClicking(false);
@@ -136,12 +239,24 @@ export function DemoEngine() {
       case 'navigate-tab':
         (el as HTMLElement).click();
         break;
+      case 'open-dropdown':
+        setIsClicking(true);
+        await abortableSleep(150, signal);
+        setIsClicking(false);
+        (el as HTMLElement).click();
+        // Brief pause to show dropdown content
+        await abortableSleep(action.delay || 1500, signal);
+        // Close it
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await abortableSleep(300, signal);
+        break;
     }
     await abortableSleep(action.delay || 200, signal);
   }, [waitWhilePaused, showRipple]);
 
-  const executeScroll = useCallback(async (behavior: 'short' | 'long', signal: AbortSignal, speedOverride?: number | null) => {
+  const executeScroll = useCallback(async (behavior: 'short' | 'long' | 'none' | 'slow', signal: AbortSignal, speedOverride?: number | null) => {
     if (modeRef.current === 'manual') return;
+    if (behavior === 'none') return;
     await waitWhilePaused(signal);
     const docHeight = document.documentElement.scrollHeight;
     const viewHeight = window.innerHeight;
@@ -149,7 +264,13 @@ export function DemoEngine() {
     if (scrollable <= 10) return;
 
     const speed = speedOverride ?? scrollSpeedRef.current;
-    // Duration based on speed: higher speed = shorter duration
+
+    if (behavior === 'slow') {
+      // Slow showcase scroll — entire page over ~10 seconds
+      await easedScrollTo(scrollable, 10000, signal);
+      return;
+    }
+
     const baseDuration = Math.round((scrollable / Math.max(100, speed)) * 1000);
     const duration = Math.max(800, Math.min(baseDuration, 6000));
 
@@ -177,10 +298,8 @@ export function DemoEngine() {
     }
   }, [waitWhilePaused]);
 
-  // Also show ripple on the page's nav/tab targets when step starts
   const showStepTargetRipple = useCallback(async (signal: AbortSignal) => {
     if (modeRef.current === 'manual') return;
-    // Try to find the active nav item or tab for this route
     await abortableSleep(500, signal);
     const activeNav = document.querySelector('[data-active="true"], [aria-selected="true"], .active-nav-link, nav a[aria-current="page"]');
     if (activeNav) showRipple(activeNav);
@@ -195,12 +314,29 @@ export function DemoEngine() {
 
     const processStep = async () => {
       try {
-        await abortableSleep(600, signal);
-        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-        await abortableSleep(300, signal);
+        // Always dismiss any leftover modals from previous step
+        dismissAllModals();
+        await abortableSleep(400, signal);
+
+        // Check if this step and previous step share the same base route
+        // If so, don't scroll to top — just continue from current position
+        const prevStep = currentStepIndex > 0 ? (isDemoActiveRef.current ? undefined : undefined) : undefined;
+        const skipTop = (currentStep as any).skipScrollToTop === true;
+
+        if (!skipTop) {
+          window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+          await abortableSleep(300, signal);
+        }
 
         // Show ripple on active nav element
         await showStepTargetRipple(signal);
+
+        // If step has a scrollTarget, scroll to it immediately
+        if ((currentStep as any).scrollTarget) {
+          await abortableSleep(400, signal);
+          await scrollToElement((currentStep as any).scrollTarget, signal);
+          await abortableSleep(300, signal);
+        }
 
         for (const action of currentStep.actions) {
           await waitWhilePaused(signal);
@@ -208,7 +344,6 @@ export function DemoEngine() {
         }
 
         await waitWhilePaused(signal);
-        // Use per-step scroll speed if set
         const stepSpeed = (currentStep as any).stepScrollSpeed ?? null;
         await executeScroll(currentStep.scrollBehavior, signal, stepSpeed);
 
@@ -224,7 +359,6 @@ export function DemoEngine() {
           return;
         }
 
-        // Use per-step delay if set, otherwise global
         const delay = (currentStep as any).stepDelay ?? stepDelayRef.current;
         let remaining = delay;
         setCountdown(remaining);
