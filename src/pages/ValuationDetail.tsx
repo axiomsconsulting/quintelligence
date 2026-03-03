@@ -10,6 +10,7 @@ import { ArrowLeft, Loader2, RefreshCw, Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTranslation } from '@/contexts/TranslationContext';
 import type { Json } from "@/integrations/supabase/types";
 
 export default function ValuationDetail() {
@@ -17,6 +18,7 @@ export default function ValuationDetail() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [isRefreshing, setIsRefreshing] = useState(false);
 
   // First query: fetch valuation data
@@ -219,11 +221,11 @@ export default function ValuationDetail() {
         <header className="page-header">
           <Button variant="ghost" onClick={() => navigate(-1)} className="mb-4">
             <ArrowLeft className="w-4 h-4 mr-2" />
-            Back
+            {t('common.back', 'Back')}
           </Button>
-          <h1 className="page-title">Valuation Not Found</h1>
+          <h1 className="page-title">{t('valuation.notFound', 'Valuation Not Found')}</h1>
           <p className="page-description">
-            The requested valuation could not be found.
+            {t('valuation.notFoundDesc', 'The requested valuation could not be found.')}
           </p>
         </header>
       </div>
@@ -406,7 +408,7 @@ export default function ValuationDetail() {
         <div className="flex items-center justify-between mb-4">
           <Button variant="ghost" onClick={() => navigate('/')}>
             <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Dashboard
+            {t('valuation.backToDashboard', 'Back to Dashboard')}
           </Button>
           <div className="flex items-center gap-2">
             <Button 
@@ -417,7 +419,7 @@ export default function ValuationDetail() {
               className="gap-2"
             >
               <Calculator className={`w-4 h-4 ${recalculateFactorsMutation.isPending ? 'animate-pulse' : ''}`} />
-              Recalculate Factors
+              {t('valuation.recalculateFactors', 'Recalculate Factors')}
             </Button>
             <Button 
               variant="outline" 
@@ -426,7 +428,7 @@ export default function ValuationDetail() {
               className="gap-2"
             >
               <RefreshCw className={`w-4 h-4 ${isRefreshing ? 'animate-spin' : ''}`} />
-              Refresh Valuation
+              {t('valuation.refreshValuation', 'Refresh Valuation')}
             </Button>
           </div>
         </div>

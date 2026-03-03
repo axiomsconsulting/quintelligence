@@ -62,6 +62,7 @@ import {
 import { downloadCSV } from '@/lib/csv-export';
 import { usePagination } from '@/hooks/usePagination';
 import { PaginationControls } from '@/components/ui/PaginationControls';
+import { useTranslation } from '@/contexts/TranslationContext';
 
 // Paginated scrape history list (8 per page)
 function ScrapeHistoryList({ jobs }: { jobs: any[] }) {
@@ -172,6 +173,7 @@ export default function ComparablesDatabase() {
   const { isAdmin } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const [activeTab, setActiveTab] = useState(tabParam || 'browse');
@@ -666,10 +668,10 @@ export default function ComparablesDatabase() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
               <Database className="h-8 w-8 text-primary" />
-              Comparables Database
+              {t('comparables.title', 'Comparables Database')}
             </h1>
             <p className="text-muted-foreground mt-1">
-              Scraped bus listings from EU auction sites for ML training
+              {t('comparables.description', 'Scraped bus listings from EU auction sites for ML training')}
             </p>
           </div>
           <Badge variant="outline" className="text-sm">
@@ -684,7 +686,7 @@ export default function ComparablesDatabase() {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Total Records</p>
+                  <p className="text-sm text-muted-foreground">{t('dashboard.totalRecords', 'Total Records')}</p>
                   <p className="text-2xl font-bold">{formatNumber(stats.totalRecords)}</p>
                 </div>
                 <Database className="h-8 w-8 text-primary opacity-50" />
@@ -695,7 +697,7 @@ export default function ComparablesDatabase() {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Avg. Price</p>
+                  <p className="text-sm text-muted-foreground">{t('dashboard.avgPrice', 'Avg. Price')}</p>
                   <p className="text-2xl font-bold">{formatPrice(stats.avgPrice, 'EUR')}</p>
                 </div>
                 <TrendingUp className="h-8 w-8 text-green-500 opacity-50" />
@@ -706,7 +708,7 @@ export default function ComparablesDatabase() {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Data Sources</p>
+                  <p className="text-sm text-muted-foreground">{t('dashboard.dataSources', 'Data Sources')}</p>
                   <p className="text-2xl font-bold">{Object.keys(stats.bySource).length}</p>
                 </div>
                 <Globe className="h-8 w-8 text-blue-500 opacity-50" />
@@ -717,7 +719,7 @@ export default function ComparablesDatabase() {
             <CardContent className="pt-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm text-muted-foreground">Avg. Quality Score</p>
+                  <p className="text-sm text-muted-foreground">{t('dashboard.qualityScore', 'Avg. Quality Score')}</p>
                   <p className="text-2xl font-bold">{stats.avgQualityScore.toFixed(0)}%</p>
                 </div>
                 <BarChart3 className="h-8 w-8 text-purple-500 opacity-50" />
@@ -736,19 +738,19 @@ export default function ComparablesDatabase() {
           <TabsList>
             <TabsTrigger value="browse" className="gap-2">
               <Database className="h-4 w-4" />
-              Browse
+              {t('nav.sub.browse', 'Browse')}
             </TabsTrigger>
             <TabsTrigger value="scrape" className="gap-2">
               <Globe className="h-4 w-4" />
-              Scraper
+              {t('nav.sub.scraper', 'Scraper')}
             </TabsTrigger>
             <TabsTrigger value="jobs" className="gap-2">
               <Clock className="h-4 w-4" />
-              History
+              {t('nav.sub.history', 'History')}
             </TabsTrigger>
             <TabsTrigger value="msrp" className="gap-2">
               <DollarSign className="h-4 w-4" />
-              MSRP Database
+              {t('nav.sub.msrp', 'MSRP Database')}
             </TabsTrigger>
           </TabsList>
 

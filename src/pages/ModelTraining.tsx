@@ -66,9 +66,11 @@ import { DataQualityFilter } from "@/components/training/DataQualityFilter";
 import { BulkApplyCorrectionsDialog } from "@/components/training/BulkApplyCorrectionsDialog";
 import { ResearchInsightsPanel } from "@/components/training/ResearchInsightsPanel";
 import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } from "@/lib/data-quality/validator";
+import { useTranslation } from '@/contexts/TranslationContext';
 
 export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
   const [isTraining, setIsTraining] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState(defaultTab || 'data');
   
@@ -312,9 +314,9 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
   return (
     <div className="animate-fade-in">
       <header className="page-header">
-        <h1 className="page-title">Model Training</h1>
+        <h1 className="page-title">{t('models.training', 'Model Training')}</h1>
         <p className="page-description">
-          Train and manage your valuation model with new data
+          {t('models.trainDescription', 'Train and manage your valuation model with new data')}
         </p>
       </header>
 
@@ -325,9 +327,9 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-primary/10">
               <Brain className="w-5 h-5 text-primary" />
             </div>
-            <span className="text-sm text-muted-foreground">Active Model</span>
+            <span className="text-sm text-muted-foreground">{t('models.isActive', 'Active Model')}</span>
           </div>
-          <p className="text-2xl font-bold">{activeModel?.name || 'None'}</p>
+          <p className="text-2xl font-bold">{activeModel?.name || t('common.none', 'None')}</p>
           <p className="text-sm text-muted-foreground mt-1">
             {activeModel?.trained_at 
               ? `Trained ${format(new Date(activeModel.trained_at), "MMM d, yyyy")}`
@@ -340,7 +342,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-emerald-500/10">
               <Target className="w-5 h-5 text-emerald-500" />
             </div>
-            <span className="text-sm text-muted-foreground">Accuracy Score</span>
+            <span className="text-sm text-muted-foreground">{t('models.accuracy', 'Accuracy Score')}</span>
           </div>
           <p className="text-2xl font-bold font-mono">
             {activeModel?.accuracy_score 
@@ -357,7 +359,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-amber-500/10">
               <BarChart3 className="w-5 h-5 text-amber-500" />
             </div>
-            <span className="text-sm text-muted-foreground">Error Metrics</span>
+            <span className="text-sm text-muted-foreground">{t('models.errorMetrics', 'Error Metrics')}</span>
           </div>
           <p className="text-2xl font-bold font-mono">
             €{activeModel?.mae ? Number(activeModel.mae).toLocaleString() : '-'}
@@ -372,7 +374,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-blue-500/10">
               <Database className="w-5 h-5 text-blue-500" />
             </div>
-            <span className="text-sm text-muted-foreground">Training Data</span>
+            <span className="text-sm text-muted-foreground">{t('models.trainingData', 'Training Data')}</span>
           </div>
           <p className="text-2xl font-bold font-mono">
             {dataQualityStats.mlReady}
@@ -398,19 +400,19 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
               <Zap className="w-8 h-8 text-primary" />
             </div>
             <div>
-              <h2 className="text-xl font-semibold">Train New Model</h2>
+              <h2 className="text-xl font-semibold">{t('models.trainNewModel', 'Train New Model')}</h2>
               <p className="text-muted-foreground mt-1">
-                Use all available training data to create an improved model version
+                {t('models.trainNewModelDesc', 'Use all available training data to create an improved model version')}
               </p>
               <div className="flex gap-4 mt-3">
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline">{dataTypeCounts.sale_outcome} Sale Outcomes</Badge>
+                  <Badge variant="outline">{dataTypeCounts.sale_outcome} {t('models.saleOutcomes', 'Sale Outcomes')}</Badge>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline">{dataTypeCounts.comparable} Comparables</Badge>
+                  <Badge variant="outline">{dataTypeCounts.comparable} {t('valuation.comparables', 'Comparables')}</Badge>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline">{dataTypeCounts.manual_adjustment} Adjustments</Badge>
+                  <Badge variant="outline">{dataTypeCounts.manual_adjustment} {t('valuation.adjustments', 'Adjustments')}</Badge>
                 </div>
               </div>
             </div>
@@ -423,7 +425,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
               className="gap-2"
             >
               <Plus className="w-4 h-4" />
-              Add Training Data
+              {t('models.addTrainingData', 'Add Training Data')}
             </Button>
             <Button 
               onClick={() => startTrainingMutation.mutate()}
@@ -433,12 +435,12 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
               {isTraining ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Training...
+                  {t('models.trainingInProgress', 'Training...')}
                 </>
               ) : (
                 <>
                   <Play className="w-4 h-4" />
-                  Start Training
+                  {t('models.startTraining', 'Start Training')}
                 </>
               )}
             </Button>
@@ -476,12 +478,12 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
       {/* Tabs for Data and History */}
       <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
         <TabsList>
-          <TabsTrigger value="data">Training Data</TabsTrigger>
+          <TabsTrigger value="data">{t('models.trainingData', 'Training Data')}</TabsTrigger>
           <TabsTrigger value="quality" className="gap-2">
             <Filter className="w-4 h-4" />
-            Data Quality
+            {t('models.dataQuality', 'Data Quality')}
           </TabsTrigger>
-          <TabsTrigger value="history">Training History</TabsTrigger>
+          <TabsTrigger value="history">{t('models.trainingHistory', 'Training History')}</TabsTrigger>
         </TabsList>
 
 

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { supabase } from '@/integrations/supabase/client';
 import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -167,6 +168,7 @@ function CategoriesTable({ categories, reasonCodes, renderCategoryIcon }: { cate
 }
 
 export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string }) {
+  const { t } = useTranslation();
   const [reasonCodes, setReasonCodes] = useState<ReasonCode[]>(DEFAULT_REASON_CODES);
   const [activeSubTab, setActiveSubTab] = useState(defaultTab || 'codes');
 
@@ -329,19 +331,18 @@ export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string })
       <header className="page-header">
         <h1 className="page-title flex items-center gap-2">
           <BookOpen className="w-8 h-8" />
-          API Reason Codes Wiki
+          {t('reasonCodes.title', 'API Reason Codes Wiki')}
         </h1>
         <p className="page-description">
-          Documentation for valuation reason codes, transparency data, and API response structure.
-          These codes explain pricing decisions for audit and explainability purposes.
+          {t('reasonCodes.wikiDesc', 'Documentation for valuation reason codes, transparency data, and API response structure. These codes explain pricing decisions for audit and explainability purposes.')}
         </p>
       </header>
 
       <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
         <TabsList>
-          <TabsTrigger value="codes">Reason Codes</TabsTrigger>
-          <TabsTrigger value="api">API Response Structure</TabsTrigger>
-          <TabsTrigger value="categories">Categories</TabsTrigger>
+          <TabsTrigger value="codes">{t('reasonCodes.title', 'Reason Codes')}</TabsTrigger>
+          <TabsTrigger value="api">{t('reasonCodes.apiResponse', 'API Response Structure')}</TabsTrigger>
+          <TabsTrigger value="categories">{t('reasonCodes.categories', 'Categories')}</TabsTrigger>
         </TabsList>
 
         {/* Reason Codes Tab */}

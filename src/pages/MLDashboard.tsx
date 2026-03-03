@@ -54,6 +54,7 @@ import { DataQualityChart } from "@/components/dashboard/DataQualityChart";
 import { DashboardExport } from "@/components/dashboard/DashboardExport";
 import { VINAuctionQualityAnalytics } from "@/components/analytics/VINAuctionQualityAnalytics";
 import { ModelAccuracyTracker } from "@/components/dashboard/ModelAccuracyTracker";
+import { useTranslation } from '@/contexts/TranslationContext';
 
 // Types
 interface TrainingDataRow {
@@ -101,6 +102,7 @@ const STATUS_COLORS = {
 export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
   const [selectedTimeRange, setSelectedTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
   const dashboardRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
   const [activeSubTab, setActiveSubTab] = useState(defaultTab || 'quality');
 
   useEffect(() => {
@@ -402,7 +404,7 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
                 : 'bg-muted hover:bg-muted/80 text-muted-foreground'
             }`}
           >
-            {range === '7d' ? 'Last 7 Days' : range === '30d' ? 'Last 30 Days' : range === '90d' ? 'Last 90 Days' : 'All Time'}
+            {range === '7d' ? t('ml.last7Days', 'Last 7 Days') : range === '30d' ? t('ml.last30Days', 'Last 30 Days') : range === '90d' ? t('ml.last90Days', 'Last 90 Days') : t('ml.allTime', 'All Time')}
           </button>
         ))}
       </div>
@@ -414,11 +416,11 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-primary/10">
               <Database className="w-5 h-5 text-primary" />
             </div>
-            <span className="text-sm text-muted-foreground">Training Data</span>
+            <span className="text-sm text-muted-foreground">{t('models.trainingData', 'Training Data')}</span>
           </div>
           <p className="text-2xl font-bold font-mono">{filteredData.length.toLocaleString()}</p>
           <p className="text-sm text-muted-foreground mt-1">
-            records in selection
+            {t('ml.recordsInSelection', 'records in selection')}
           </p>
         </div>
 
@@ -427,7 +429,7 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-emerald-500/10">
               <Target className="w-5 h-5 text-emerald-500" />
             </div>
-            <span className="text-sm text-muted-foreground">Data Quality Score</span>
+            <span className="text-sm text-muted-foreground">{t('dashboard.qualityScore', 'Data Quality Score')}</span>
           </div>
           <p className="text-2xl font-bold font-mono">{overallScore}%</p>
           <Progress value={overallScore} className="h-2 mt-2" />
@@ -438,13 +440,13 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-amber-500/10">
               <BarChart3 className="w-5 h-5 text-amber-500" />
             </div>
-            <span className="text-sm text-muted-foreground">Active Model</span>
+            <span className="text-sm text-muted-foreground">{t('models.isActive', 'Active Model')}</span>
           </div>
-          <p className="text-2xl font-bold">{activeModel?.name || 'None'}</p>
+          <p className="text-2xl font-bold">{activeModel?.name || t('common.none', 'None')}</p>
           <p className="text-sm text-muted-foreground mt-1">
             {activeModel?.accuracy_score 
-              ? `${(Number(activeModel.accuracy_score) * 100).toFixed(1)}% accuracy`
-              : 'No model trained'}
+              ? `${(Number(activeModel.accuracy_score) * 100).toFixed(1)}% ${t('models.accuracy', 'accuracy')}`
+              : t('ml.noModelTrained', 'No model trained')}
           </p>
         </div>
 
@@ -453,11 +455,11 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
             <div className="p-2 rounded-lg bg-blue-500/10">
               <TrendingUp className="w-5 h-5 text-blue-500" />
             </div>
-            <span className="text-sm text-muted-foreground">Model Versions</span>
+            <span className="text-sm text-muted-foreground">{t('ml.modelVersions', 'Model Versions')}</span>
           </div>
           <p className="text-2xl font-bold font-mono">{modelVersions?.length || 0}</p>
           <p className="text-sm text-muted-foreground mt-1">
-            trained models
+            {t('ml.trainedModels', 'trained models')}
           </p>
         </div>
       </div>
@@ -466,31 +468,31 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
         <TabsList className="flex-wrap">
           <TabsTrigger value="quality" className="gap-2">
             <Shield className="w-4 h-4" />
-            Data Quality
+            {t('models.dataQuality', 'Data Quality')}
           </TabsTrigger>
           <TabsTrigger value="import-quality" className="gap-2">
             <LineChartIcon className="w-4 h-4" />
-            Import Quality
+            {t('models.importQuality', 'Import Quality')}
           </TabsTrigger>
           <TabsTrigger value="auction-quality" className="gap-2">
             <Award className="w-4 h-4" />
-            VIN Quality
+            {t('models.vinQuality', 'VIN Quality')}
           </TabsTrigger>
           <TabsTrigger value="distribution" className="gap-2">
             <PieChart className="w-4 h-4" />
-            Distribution
+            {t('models.distribution', 'Distribution')}
           </TabsTrigger>
           <TabsTrigger value="temporal" className="gap-2">
             <Clock className="w-4 h-4" />
-            Temporal Bias
+            {t('models.temporalBias', 'Temporal Bias')}
           </TabsTrigger>
           <TabsTrigger value="performance" className="gap-2">
             <Brain className="w-4 h-4" />
-            Model Performance
+            {t('models.modelPerformance', 'Model Performance')}
           </TabsTrigger>
           <TabsTrigger value="accuracy-tracker" className="gap-2">
             <Target className="w-4 h-4" />
-            Accuracy Tracker
+            {t('models.accuracyTracker', 'Accuracy Tracker')}
           </TabsTrigger>
         </TabsList>
 

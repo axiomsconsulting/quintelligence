@@ -690,6 +690,57 @@ const defaultTranslations: Record<string, string> = {
 
   // ── Reports extras ──
   'reports.description': 'Central hub for analytics, ML performance tracking, and scheduled reports.',
+
+  // ── ML Dashboard ──
+  'ml.dashboardTitle': 'ML Training Dashboard',
+  'ml.dashboardDesc': 'Visualize training data quality, bias analysis, and model performance metrics',
+  'ml.last7Days': 'Last 7 Days',
+  'ml.last30Days': 'Last 30 Days',
+  'ml.last90Days': 'Last 90 Days',
+  'ml.allTime': 'All Time',
+  'ml.recordsInSelection': 'records in selection',
+  'ml.modelVersions': 'Model Versions',
+  'ml.trainedModels': 'trained models',
+  'ml.noModelTrained': 'No model trained',
+
+  // ── Model Training extras ──
+  'models.trainDescription': 'Train and manage your valuation model with new data',
+  'models.trainNewModel': 'Train New Model',
+  'models.trainNewModelDesc': 'Use all available training data to create an improved model version',
+  'models.saleOutcomes': 'Sale Outcomes',
+  'models.addTrainingData': 'Add Training Data',
+  'models.errorMetrics': 'Error Metrics',
+
+  // ── Import ──
+  'import.title': 'Unified Data Import',
+  'import.description': 'Import historical auction data or ML training feedback in one unified workflow.',
+  'import.cancelImport': 'Cancel Import',
+
+  // ── Reason Codes extras ──
+  'reasonCodes.wikiDesc': 'Documentation for valuation reason codes, transparency data, and API response structure. These codes explain pricing decisions for audit and explainability purposes.',
+
+  // ── Valuation Detail extras ──
+  'valuation.notFound': 'Valuation Not Found',
+  'valuation.notFoundDesc': 'The requested valuation could not be found.',
+  'valuation.backToDashboard': 'Back to Dashboard',
+  'valuation.recalculateFactors': 'Recalculate Factors',
+  'valuation.refreshValuation': 'Refresh Valuation',
+
+  // ── Bulk Valuation ──
+  'bulk.title': 'Bulk Valuation',
+  'bulk.description': 'Upload a CSV, paste multiple URLs, or enter listing data to valuate multiple buses at once.',
+  'bulk.backToValuation': 'Back to Valuation',
+
+  // ── User Management extras ──
+  'users.description': 'Manage users, roles, and view audit logs',
+  'users.totalUsers': 'Total Users',
+  'users.administrators': 'Administrators',
+  'users.auditEvents': 'Audit Events',
+  'users.auditLogs': 'Audit Logs',
+
+  // ── 404 ──
+  'notFound.message': 'Oops! Page not found',
+  'notFound.returnHome': 'Return to Home',
 };
 
 export function TranslationProvider({ children }: { children: ReactNode }) {
