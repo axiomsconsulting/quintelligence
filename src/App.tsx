@@ -7,7 +7,7 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import { TranslationProvider } from "@/contexts/TranslationContext";
 import { LayoutProvider } from "@/contexts/LayoutContext";
-import { GuidedTourProvider } from "@/contexts/GuidedTourContext";
+
 import { DemoProvider } from "@/components/demo/DemoContext";
 import { DemoEngine } from "@/components/demo/DemoEngine";
 import { DemoControlBar } from "@/components/demo/DemoControlBar";
@@ -41,7 +41,7 @@ function App() {
               <Toaster />
               <Sonner />
               <BrowserRouter>
-                <GuidedTourProvider>
+                
                 <DemoProvider>
                 <DemoEngine />
                 <DemoControlBar />
@@ -90,7 +90,7 @@ function App() {
                 <Route path="*" element={<NotFound />} />
                 </Routes>
                 </DemoProvider>
-                </GuidedTourProvider>
+                
               </BrowserRouter>
             </TooltipProvider>
           </LayoutProvider>

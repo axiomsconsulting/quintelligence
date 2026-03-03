@@ -1,11 +1,11 @@
-import { LogOut, User, Shield, UserCircle, Settings, ShieldCheck, Compass } from "lucide-react";
+import { LogOut, User, Shield, UserCircle, Settings, ShieldCheck } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/contexts/TranslationContext";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
-import { useGuidedTour } from "@/contexts/GuidedTourContext";
+
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -21,7 +21,7 @@ export function UserProfileDropdown() {
   const { signOut, isAdmin, userRole, user } = useAuth();
   const { t } = useTranslation();
   const { toast } = useToast();
-  const { startTour } = useGuidedTour();
+  
 
   // Fetch user profile for avatar and display name
   const { data: profile } = useQuery({
@@ -146,10 +146,6 @@ export function UserProfileDropdown() {
         <DropdownMenuItem className="cursor-pointer" onClick={() => navigate('/settings')}>
           <Settings className="mr-2 h-4 w-4" />
           <span>{t('nav.settings', 'Settings')}</span>
-        </DropdownMenuItem>
-        <DropdownMenuItem className="cursor-pointer" onClick={startTour}>
-          <Compass className="mr-2 h-4 w-4" />
-          <span>Guided Tour</span>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem 

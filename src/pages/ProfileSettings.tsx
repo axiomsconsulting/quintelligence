@@ -10,8 +10,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
-import { User, Camera, MapPin, Mail, Loader2, Save, KeyRound, Eye, EyeOff, Compass } from 'lucide-react';
-import { useGuidedTour } from '@/contexts/GuidedTourContext';
+import { User, Camera, MapPin, Mail, Loader2, Save, KeyRound, Eye, EyeOff } from 'lucide-react';
 
 interface ProfileData {
   id: string;
@@ -506,31 +505,6 @@ export default function ProfileSettings() {
         </CardContent>
       </Card>
 
-      {/* Guided Tour */}
-      <Card className="mt-6">
-        <CardHeader>
-          <CardTitle className="text-lg flex items-center gap-2">
-            <Compass className="h-5 w-5" />
-            Guided Tour
-          </CardTitle>
-          <CardDescription>
-            Take a guided walkthrough of all features and sections
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <StartTourButton />
-        </CardContent>
-      </Card>
     </div>
-  );
-}
-
-function StartTourButton() {
-  const { startTour } = useGuidedTour();
-  return (
-    <Button onClick={startTour} variant="outline" className="gap-2">
-      <Compass className="h-4 w-4" />
-      Start Guided Tour
-    </Button>
   );
 }
