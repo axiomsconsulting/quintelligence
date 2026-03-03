@@ -69,6 +69,8 @@ export function MLPerformanceReports() {
   const activeModel = modelVersions?.find(m => m.is_active);
   const isLoading = versionsLoading || statsLoading;
 
+  const versionPagination = usePagination<ModelVersion>({ items: modelVersions || [], pageSize: 8 });
+
   const exportReport = async (type: 'pdf' | 'png') => {
     if (!reportRef.current) return;
     
@@ -335,11 +337,7 @@ export function MLPerformanceReports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {(() => {
-                    const pg = usePagination({ items: modelVersions || [], pageSize: 8 });
-                    return (
-                      <>
-                        {pg.paginatedItems.map((version) => (
+                  {versionPagination.paginatedItems.map((version) => (
                           <tr key={version.id} className="border-b last:border-0">
                             <td className="py-2">v{version.version_number}</td>
                             <td className="py-2">{version.name}</td>
@@ -362,12 +360,14 @@ export function MLPerformanceReports() {
                             </td>
                           </tr>
                         ))}
-                      </>
-                    );
-                  })()}
                 </tbody>
               </table>
             </div>
+            <PaginationControls
+              currentPage={versionPagination.currentPage} totalPages={versionPagination.totalPages} totalItems={versionPagination.totalItems}
+              startIndex={versionPagination.startIndex} endIndex={versionPagination.endIndex}
+              onFirst={versionPagination.goFirst} onPrev={versionPagination.goPrev} onNext={versionPagination.goNext} onLast={versionPagination.goLast} onGoToPage={versionPagination.goToPage}
+            />
           </CardContent>
         </Card>
       </div>
