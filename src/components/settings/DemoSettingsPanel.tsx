@@ -39,9 +39,9 @@ export function DemoSettingsPanel() {
       .eq('id', settings.id);
 
     if (error) {
-      toast.error('Failed to save demo settings');
+      toast.error('Failed to save feature settings');
     } else {
-      toast.success('Demo settings saved');
+      toast.success('Feature settings saved');
       refreshSettings();
     }
   };
@@ -63,7 +63,7 @@ export function DemoSettingsPanel() {
           <Sparkles className="w-5 h-5 text-primary" />
         </div>
         <div>
-          <h2 className="text-lg font-semibold">Demo Mode</h2>
+          <h2 className="text-lg font-semibold">Features Mode</h2>
           <p className="text-sm text-muted-foreground">Control the automated walkthrough for presentations</p>
         </div>
       </div>
