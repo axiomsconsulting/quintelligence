@@ -250,7 +250,7 @@ export function FeaturesList() {
             <div>
               <CardTitle className="text-lg">About {appName}</CardTitle>
               <CardDescription>
-                v4.0.0 • Built with Lovable
+                v4.1.0 • Built with Lovable
               </CardDescription>
             </div>
           </div>
@@ -268,11 +268,22 @@ export function FeaturesList() {
             valuations with all strategy prices shown side-by-side, confidence scores, and reason codes 
             explaining every price adjustment.
           </p>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            The application is fully white-labelled with dynamic theming, multi-language support, and 
-            role-based access control — making it suitable for deployment as a branded tool for any 
-            organisation in the vehicle remarketing space.
+          <p className="text-sm text-muted-foreground leading-relaxed mb-4">
+            The application is fully white-labelled with dynamic theming, role-based access control, and 
+            pre-populated AI translations across 18 international languages — making it suitable for 
+            deployment as a branded tool for any organisation in the vehicle remarketing space.
           </p>
+          <p className="text-sm text-muted-foreground leading-relaxed mb-4">
+            A 54-step Feature Discovery system provides an automated guided journey through every capability, 
+            organised into five proficiency tiers from Newcomer to Master, with smart navigation, 
+            modal auto-dismiss, and user-interaction-aware pause/resume.
+          </p>
+          <div className="mt-4 pt-4 border-t border-border">
+            <p className="text-xs font-medium text-foreground mb-1">Contributors</p>
+            <p className="text-xs text-muted-foreground">
+              Swapnil Kashyap · Louis Volschenk · Anneke Heckroodt · Tusar Patel · Georgio Celestre
+            </p>
+          </div>
         </CardContent>
       </Card>
 
