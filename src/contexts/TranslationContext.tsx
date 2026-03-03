@@ -734,7 +734,15 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
 export function useTranslation() {
   const context = useContext(TranslationContext);
   if (context === undefined) {
-    throw new Error('useTranslation must be used within a TranslationProvider');
+    // Graceful fallback so components don't crash during HMR or if rendered outside provider
+    return {
+      t: (key: string, fallback?: string) => defaultTranslations[key] || fallback || key,
+      language: 'en',
+      setLanguage: () => {},
+      isLoading: false,
+      availableLanguages: [{ code: 'en', name: 'English', nativeName: 'English' }],
+      refetchTranslations: () => {},
+    } as TranslationContextType;
   }
   return context;
 }
