@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -22,6 +23,7 @@ interface ScenarioComparisonProps {
 }
 
 export function ScenarioComparison({ baseScenario, currentScenario }: ScenarioComparisonProps) {
+  const { t } = useTranslation();
   const priceDelta = currentScenario.result.recommendedReservePrice - baseScenario.result.recommendedReservePrice;
   const percentChange = ((priceDelta / baseScenario.result.recommendedReservePrice) * 100);
   const isPositive = priceDelta > 0;
@@ -51,14 +53,14 @@ export function ScenarioComparison({ baseScenario, currentScenario }: ScenarioCo
     <Card className="border-2 border-primary/20">
       <CardHeader className="pb-4">
         <CardTitle className="flex items-center gap-2 text-lg">
-          Scenario Comparison
+          {t('scenario.title', 'Scenario Comparison')}
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger>
                 <Info className="h-4 w-4 text-muted-foreground" />
               </TooltipTrigger>
               <TooltipContent className="max-w-xs">
-                <p>Compare how different seller urgency and buyer markets affect the recommended price.</p>
+                <p>{t('scenario.tooltip', 'Compare how different seller urgency and buyer markets affect the recommended price.')}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -108,7 +110,7 @@ export function ScenarioComparison({ baseScenario, currentScenario }: ScenarioCo
             ) : (
               <TrendingDown className="h-4 w-4 text-red-600" />
             )}
-            Why the {isPositive ? "increase" : "decrease"}?
+            {isPositive ? t('scenario.whyIncrease', 'Why the increase?') : t('scenario.whyDecrease', 'Why the decrease?')}
           </h4>
           
           {deltaExplanations.length > 0 ? (
@@ -122,7 +124,7 @@ export function ScenarioComparison({ baseScenario, currentScenario }: ScenarioCo
             </ul>
           ) : (
             <p className="text-sm text-muted-foreground">
-              Minimal change detected between scenarios.
+              {t('scenario.minimalChange', 'Minimal change detected between scenarios.')}
             </p>
           )}
         </div>

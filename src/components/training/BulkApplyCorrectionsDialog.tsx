@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslation } from "@/contexts/TranslationContext";
 import {
   Dialog,
   DialogContent,
@@ -33,6 +34,7 @@ export function BulkApplyCorrectionsDialog({
   recordsWithImputations,
   onApply,
 }: BulkApplyCorrectionsDialogProps) {
+  const { t } = useTranslation();
   const [selectedRecords, setSelectedRecords] = useState<Set<string>>(
     new Set(recordsWithImputations.map((r) => r.record.id))
   );
@@ -97,10 +99,10 @@ export function BulkApplyCorrectionsDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-primary" />
-            Bulk Apply Corrections
+            {t('bulkCorrections.title', 'Bulk Apply Corrections')}
           </DialogTitle>
           <DialogDescription>
-            Review and apply system-suggested corrections to multiple records at once.
+            {t('bulkCorrections.description', 'Review and apply system-suggested corrections to multiple records at once.')}
           </DialogDescription>
         </DialogHeader>
 
@@ -109,15 +111,15 @@ export function BulkApplyCorrectionsDialog({
           <div className="grid grid-cols-3 gap-4 p-4 bg-muted/30 rounded-lg">
             <div className="text-center">
               <p className="text-2xl font-bold font-mono">{recordsWithImputations.length}</p>
-              <p className="text-xs text-muted-foreground">Records with issues</p>
+              <p className="text-xs text-muted-foreground">{t('bulkCorrections.recordsWithIssues', 'Records with issues')}</p>
             </div>
             <div className="text-center">
               <p className="text-2xl font-bold font-mono">{totalImputations}</p>
-              <p className="text-xs text-muted-foreground">Total corrections</p>
+              <p className="text-xs text-muted-foreground">{t('bulkCorrections.totalCorrections', 'Total corrections')}</p>
             </div>
             <div className="text-center">
               <p className="text-2xl font-bold font-mono text-primary">{selectedRecords.size}</p>
-              <p className="text-xs text-muted-foreground">Selected to apply</p>
+              <p className="text-xs text-muted-foreground">{t('bulkCorrections.selectedToApply', 'Selected to apply')}</p>
             </div>
           </div>
 
@@ -126,12 +128,10 @@ export function BulkApplyCorrectionsDialog({
             <AlertTriangle className="w-5 h-5 text-amber-500 flex-shrink-0 mt-0.5" />
             <div className="text-sm">
               <p className="font-medium text-amber-700 dark:text-amber-300">
-                Review before applying
+                {t('bulkCorrections.reviewWarning', 'Review before applying')}
               </p>
               <p className="text-amber-600 dark:text-amber-400">
-                These are system-estimated values. While based on historical data and market
-                patterns, they may not be perfectly accurate. Consider reviewing critical
-                records individually.
+                {t('bulkCorrections.warningText', 'These are system-estimated values. While based on historical data and market patterns, they may not be perfectly accurate. Consider reviewing critical records individually.')}
               </p>
             </div>
           </div>
@@ -144,7 +144,7 @@ export function BulkApplyCorrectionsDialog({
               onCheckedChange={toggleAll}
             />
             <label htmlFor="select-all" className="text-sm cursor-pointer">
-              Select all ({recordsWithImputations.length} records)
+              {t('bulkCorrections.selectAll', 'Select all')} ({recordsWithImputations.length} {t('dataQuality.records', 'records')})
             </label>
           </div>
 
