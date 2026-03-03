@@ -526,6 +526,8 @@ export function VINAuctionQualityAnalytics() {
     );
   }, [vinSummaries, searchQuery]);
 
+  const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [searchQuery] });
+
   const toggleVIN = (vin: string) => {
     const newExpanded = new Set(expandedVINs);
     if (newExpanded.has(vin)) {
@@ -674,11 +676,7 @@ export function VINAuctionQualityAnalytics() {
 
           {/* VIN List */}
           <div className="space-y-2">
-            {(() => {
-              const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [searchQuery] });
-              return (
-                <>
-                  {vinPagination.paginatedItems.map((summary) => {
+            {vinPagination.paginatedItems.map((summary) => {
               const outcomeConfig = getOutcomeConfig(summary.finalOutcome);
               const OutcomeIcon = outcomeConfig.icon;
               const isExpanded = expandedVINs.has(summary.vin);
@@ -907,9 +905,7 @@ export function VINAuctionQualityAnalytics() {
                     onLast={vinPagination.goLast}
                     onGoToPage={vinPagination.setCurrentPage}
                   />
-                </>
-              );
-            })()}
+            
 
             {filteredSummaries.length === 0 && (
               <div className="text-center py-12 text-muted-foreground">
