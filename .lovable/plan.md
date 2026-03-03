@@ -1,98 +1,85 @@
 
 
-# Speaker View for Demo Control Bar
+# Fix: Complete i18n Coverage Across All UI Components
 
-## Overview
-Pop out the demo control bar into a separate browser window that acts as a "Speaker View" — similar to PowerPoint presenter mode. The speaker controls the demo from a second display while the audience sees the app without the overlay. The speaker window features enlarged text, detailed speaker notes, step-jump buttons, and can be collapsed back into the inline overlay on demand.
+## Root Cause Analysis
 
-## Architecture
+The translation system architecture is correct — 600 keys exist per language (en, it, es, de, nl, fr) and the `TranslationContext` properly fetches and applies them. The problem is **most component code never calls `t()`**. Strings are hardcoded in English directly in JSX. When Italian is selected, only the ~30% of strings that were wrapped in `t()` translate; the rest stay English.
 
-Communication between the main app window and the speaker window uses `BroadcastChannel` API, which works across same-origin windows without needing refs or postMessage plumbing.
+### Evidence from Screenshots
 
-```text
-┌──────────────────────┐    BroadcastChannel     ┌──────────────────────────┐
-│   Main App Window    │◄──── "demo-speaker" ────►│   Speaker Window         │
-│                      │                          │                          │
-│  DemoContext (state)  │  ── state sync ──►      │  SpeakerView.tsx         │
-│  DemoEngine (actions) │  ◄── commands ───       │  (enlarged controls,     │
-│  DemoControlBar       │                          │   step grid, notes,      │
-│   (hidden when        │                          │   detailed descriptions) │
-│    speaker is open)   │                          │                          │
-└──────────────────────┘                          └──────────────────────────┘
-```
+| Page | What's Italian | What's still English |
+|------|---------------|---------------------|
+| Dashboard | "Nuova valutazione", "Inventario" (nav) | "Welcome back", "Feature Explorer", "Platform Overview", table headers "Vehicle/Year/Mileage/Condition/Status/Reserve Price", filter dropdowns "All Status/Recently Added", "Filters", "Export CSV", pagination "Previous/Next/Showing" |
+| Settings | Tab labels translated | "Branding Settings", "Customize your application's…", "Application Name", "Client Name", "Language Settings", "Save Branding Settings", "Preview", "How your branding will appear", layout labels "Sidebar/Top Nav/Bottom", notification labels "Email Alerts/Weekly Digest" |
+| Reports | Title translated | "Dashboard Analytics", "ML Performance", "Scheduled Reports" tab labels, "Analytics Overview", all stat card titles "Total Fleet/Pending Valuation/Valued Assets/Average Price", descriptions, "Export PNG/PDF", "Daily Valuation Activity" |
+| Profile | Some labels translated | "Profile Picture", "Upload a photo to…", "Personal Information", "Change Password", helper text |
+| Comparables | Title/subtitle translated | "Schedule Settings", "Deduplication", tab labels "Browse/Scraper/History/MSRP", "Export CSV", "Export to Training", "Search by make, model…", sort labels |
+| Models | Some translated | "Trained Feb 12, 2026", table column headers "Type/Vehicle/Predicted/Actual/Difference/Source" |
+| Documentation | Tab labels translated | Table content headers "Code/Impact/Description/Examples", "All Categories", "Add Code", "Search codes…" |
 
-## Key Components
+## Plan
 
-### 1. New: `SpeakerWindow.tsx` — Pop-out launcher
-- Adds a "Pop Out" button (Monitor icon) to the existing `DemoControlBar`
-- Uses `window.open()` to launch `/speaker-view` route in a new window (sized ~800×600)
-- Sets `isSpeakerMode: true` in DemoContext, which hides the inline control bar
-- Listens for the speaker window closing (`beforeunload`) to restore inline mode
+### Phase 1: Wrap all remaining hardcoded strings with `t()` calls
 
-### 2. New: `SpeakerView.tsx` — Full speaker page
-- Standalone page at route `/speaker-view`, rendered outside MainLayout (no sidebar/nav)
-- Divided into three sections:
+**Files to modify** (~25 components, grouped by page):
 
-**Top — Transport controls (large)**
-- Prev / Play-Pause / Next / Stop buttons at ~2× size
-- Progress indicator: `Step 4 / 38`
-- Elapsed timer, countdown (auto mode)
-- "Dock Back" button to close speaker window and return to inline mode
+**Dashboard ecosystem:**
+- `src/pages/Dashboard.tsx` — Status filter options (lines 415-419), sort dropdown options (428-441), "Filters" button (450), "Export CSV" (467), "Clear all" (477), advanced filter labels "Make/Model/Euro Norm/Condition/Year From/Year To/Mileage Min/Max" (490-598), "Showing X of Y assets" (604, 719), table headers "Vehicle/Year/Mileage/Condition/Status/Reserve Price/Starting Price" (622-628), pagination "Previous/Next" (729, 759), empty state text (769-778), detail dialog labels (820-861)
+- `src/components/dashboard/DashboardStatsGrid.tsx` — All stat labels: "Model Version", "Accuracy", "MAE", "R² Score", "Training Data", "Data Quality", "Comparables", "Valuations", "Auction Records", "Scrape Jobs", "Platform Overview"
+- `src/components/dashboard/FeatureExplorerCard.tsx` — "Feature Explorer", badge level names, "Explore"/"Resume" buttons, "discovered" text
+- `src/components/dashboard/ActivitySummaryBanner.tsx` — Check for hardcoded strings
 
-**Middle — Step grid**
-- Scrollable grid of mini step buttons (numbered 1–N)
-- Each button shows step number + short title on hover
-- Steps already shown: dimmed/muted colour
-- Current step: highlighted with primary ring
-- Future steps: dark background
-- Click any step to jump directly to it
+**Reports ecosystem:**
+- `src/components/reports/AnalyticsReports.tsx` — "Analytics Overview", description paragraph, "Export PNG/PDF", "Fleet Analytics Overview", "Last 30 days performance summary", "Uptrend/Downtrend/Stable", card titles "Total Fleet/Pending Valuation/Valued Assets/Average Price", card descriptions, "Daily Valuation Activity", "30 days ago/Today"
+- `src/components/reports/MLPerformanceReports.tsx` — Check all labels
+- `src/components/reports/ScheduledReports.tsx` — Check all labels
+- `src/pages/Reports.tsx` — Tab labels "Dashboard Analytics/ML Performance/Scheduled Reports"
 
-**Bottom — Speaker notes panel**
-- Step title in large font (~20px)
-- `explanation` text in ~16px
-- New `speakerNotes` field (stored in `demo_steps` DB table) displayed below — this is the detailed presenter script text, larger and more verbose than the audience-facing explanation
-- Auto-scrolls to current step's notes
+**Settings ecosystem:**
+- `src/components/settings/BrandingSettings.tsx` — "Branding Settings", "Customize your application's…", all field labels, "Language Settings", "Save Branding Settings", "Preview", "How your branding will appear"
+- `src/pages/Settings.tsx` — Layout option labels "Sidebar/Top Nav/Bottom", descriptions, notification labels "Email Alerts/Weekly Digest/Price Change Alerts" and their descriptions, theme labels "Light/Dark", "Enable Sub-Menus" text, mobile notice text, region options
+- `src/components/settings/ThemeManager.tsx` — Check labels
+- `src/components/settings/StorageUsagePanel.tsx` — Check labels
+- `src/components/settings/DemoSettingsPanel.tsx` — Check labels
+- `src/components/settings/DemoStepsManager.tsx` — Check labels
+- `src/components/settings/UserManagementPanel.tsx` — Check labels
 
-### 3. Modified: `DemoContext.tsx`
-- Add `isSpeakerMode: boolean` and `setSpeakerMode` to state/context
-- Add `jumpToStep(index: number)` action that navigates directly to any step
-- Add `visitedSteps: Set<number>` to track which steps have been shown (for dimming in grid)
+**Valuation ecosystem:**
+- `src/components/valuation/ValuationResult.tsx` — Check remaining hardcoded strings
+- `src/components/valuation/ValuationExport.tsx` — Check labels
+- `src/components/valuation/ValuationHistory.tsx` — Check labels
+- `src/components/valuation/BusDetailsSummaryCard.tsx` — Field labels
+- `src/components/valuation/AIValuationEnhancer.tsx` — Check labels
+- `src/components/valuation/MultiScenarioComparison.tsx` — Check labels
+- `src/components/valuation/ReserveStrategyMatrix.tsx` — Check labels
 
-### 4. Modified: `DemoControlBar.tsx`
-- Add "Pop Out" icon button next to the Settings gear
-- When `isSpeakerMode` is true, return `null` (hide inline bar entirely)
+**Other:**
+- `src/components/layout/UserProfileDropdown.tsx` — Menu items
+- `src/components/comparables/IntegratedSiteList.tsx` — Tab labels, buttons
+- `src/components/comparables/ScheduleSettingsPanel.tsx` — Labels
+- `src/components/comparables/DeduplicationPanel.tsx` — Labels
+- `src/components/comparables/MSRPDatabasePanel.tsx` — Labels
 
-### 5. BroadcastChannel sync layer — `useDemoChannel.ts`
-- Main window broadcasts state on every change: `{ type: 'state', payload: { currentStepIndex, isPaused, totalSteps, steps, ... } }`
-- Speaker window sends commands back: `{ type: 'command', action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo', index?: number }`
-- Main window's DemoContext listens for commands and dispatches accordingly
-- Handles channel cleanup on unmount
+### Phase 2: Add ~200 new translation keys to `defaultTranslations`
 
-### 6. Database change
-- Add `speaker_notes TEXT` column to `demo_steps` table — longer, presenter-oriented descriptions
-- Populate with richer content for each step (can be done via migration with default text derived from existing `description`)
+Add all newly identified keys to the `defaultTranslations` object in `TranslationContext.tsx`. These cover:
+- Dashboard filter/sort/table/pagination labels (~40 keys)
+- DashboardStatsGrid stat labels (~12 keys)
+- Reports/Analytics card titles and descriptions (~25 keys)
+- Settings/Branding form labels (~30 keys)
+- Settings notification and layout labels (~20 keys)
+- Remaining child component labels (~70 keys)
 
-### 7. Route addition
-- Add `/speaker-view` to `App.tsx` — renders `SpeakerView` without `MainLayout` wrapper
-- Page includes its own `DemoProvider` wrapper that syncs state via BroadcastChannel rather than owning it
+### Phase 3: Populate translations in database for all 5 non-English languages
 
-## Speaker View UI Details
+After adding all new keys to `defaultTranslations`:
+1. Upsert all English keys into the `translations` table
+2. Call the `bulk-translate` edge function for each of it, es, de, nl, fr with `mode=top-up` to translate only the newly added keys
 
-- Dark background (`bg-zinc-950`) for stage readability
-- Step grid uses ~48px square buttons with step numbers
-- Colour coding: shown steps → `bg-zinc-700/50 text-zinc-400`, current → `bg-primary text-primary-foreground ring-2`, future → `bg-zinc-800 text-zinc-300`
-- Font sizes: title 24px, notes 18px, controls 20px
-- Responsive: works at 800×600 minimum but expands to fill larger monitors
-- "Dock Back" button closes the window and sends a `dock` command via BroadcastChannel
-
-## Files to create/modify
-
-| File | Action |
-|------|--------|
-| `src/hooks/useDemoChannel.ts` | Create — BroadcastChannel sync hook |
-| `src/pages/SpeakerView.tsx` | Create — Full speaker view page |
-| `src/components/demo/DemoContext.tsx` | Modify — Add speakerMode, jumpToStep, visitedSteps |
-| `src/components/demo/DemoControlBar.tsx` | Modify — Add pop-out button, hide when speaker mode |
-| `src/App.tsx` | Modify — Add `/speaker-view` route |
-| DB migration | Add `speaker_notes` column to `demo_steps` |
+### Estimated scope
+- ~25 component files modified
+- ~200 new translation keys added
+- All 6 active languages (en + 5) will have complete coverage
+- No database schema changes needed
 
