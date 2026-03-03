@@ -1,12 +1,39 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDemoChannelReceiver, type DemoChannelMessage, type DemoStatePayload } from '@/hooks/useDemoChannel';
-import { SkipBack, SkipForward, Play, Pause, Square, Monitor, ChevronDown, ChevronUp } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Square, Monitor, ChevronDown, ChevronUp, Timer, RotateCcw, FastForward } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { Progress } from '@/components/ui/progress';
+
+const DEFAULT_TARGET_MINUTES = 7;
+
+function formatTime(seconds: number) {
+  const m = Math.floor(Math.abs(seconds) / 60);
+  const s = Math.abs(seconds) % 60;
+  const sign = seconds < 0 ? '-' : '';
+  return `${sign}${m}:${s.toString().padStart(2, '0')}`;
+}
+
+/** Toastmasters color: green = plenty, yellow = 2min left, red = 1min left, flashing red = over */
+function getTimingColor(elapsedSeconds: number, targetSeconds: number) {
+  const remaining = targetSeconds - elapsedSeconds;
+  if (remaining <= 0) return 'red-flash';
+  if (remaining <= 60) return 'red';
+  if (remaining <= 120) return 'yellow';
+  return 'green';
+}
+
+const timingStyles: Record<string, string> = {
+  green: 'bg-emerald-900/40 text-emerald-300 border-emerald-700/50',
+  yellow: 'bg-amber-900/40 text-amber-300 border-amber-700/50',
+  red: 'bg-red-900/40 text-red-300 border-red-700/50',
+  'red-flash': 'bg-red-900/60 text-red-200 border-red-500/70 animate-pulse',
+};
 
 export default function SpeakerView() {
   const [state, setState] = useState<DemoStatePayload | null>(null);
   const [notesExpanded, setNotesExpanded] = useState(true);
+  const [targetMinutes, setTargetMinutes] = useState(DEFAULT_TARGET_MINUTES);
   const activeStepRef = useRef<HTMLButtonElement>(null);
 
   const handleMessage = useCallback((msg: DemoChannelMessage) => {
@@ -15,16 +42,14 @@ export default function SpeakerView() {
 
   const { send } = useDemoChannelReceiver(handleMessage);
 
-  const cmd = useCallback((action: string, index?: number) => {
-    send({ type: 'command', action: action as any, index });
+  const cmd = useCallback((action: string, index?: number, seconds?: number) => {
+    send({ type: 'command', action: action as any, index, seconds });
   }, [send]);
 
-  // Auto-scroll active step into view
   useEffect(() => {
     activeStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [state?.currentStepIndex]);
 
-  // Notify main window when this closes
   useEffect(() => {
     const handleBeforeUnload = () => {
       send({ type: 'command', action: 'dock' });
@@ -43,7 +68,12 @@ export default function SpeakerView() {
 
   const currentStep = state.steps[state.currentStepIndex];
   const isManual = state.mode === 'manual';
+  const isAuto = !isManual;
   const visited = new Set(state.visitedSteps);
+  const targetSeconds = targetMinutes * 60;
+  const remaining = targetSeconds - state.elapsedTime;
+  const timingColor = getTimingColor(state.elapsedTime, targetSeconds);
+  const progressPct = Math.min(100, (state.elapsedTime / targetSeconds) * 100);
 
   return (
     <div className="h-screen bg-zinc-950 text-zinc-100 flex flex-col select-none overflow-hidden">
@@ -56,7 +86,7 @@ export default function SpeakerView() {
               <SkipBack className="h-5 w-5" />
             </button>
 
-            {!isManual && (
+            {isAuto && (
               <button onClick={() => cmd(state.isPaused ? 'resume' : 'pause')}
                 className="p-3 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-colors">
                 {state.isPaused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
@@ -74,6 +104,7 @@ export default function SpeakerView() {
             </button>
           </div>
 
+          {/* Presentation target & elapsed */}
           <div className="flex items-center gap-3">
             <span className={cn(
               "text-xs font-bold uppercase px-2.5 py-1 rounded-full",
@@ -84,12 +115,28 @@ export default function SpeakerView() {
             <span className="text-lg font-mono font-bold">
               {state.currentStepIndex + 1}/{state.totalSteps}
             </span>
-            {!isManual && (
-              <span className="text-base font-mono text-primary">{state.countdown}s</span>
-            )}
-            <span className="text-sm font-mono text-zinc-500">
-              {Math.floor(state.elapsedTime / 60)}:{(state.elapsedTime % 60).toString().padStart(2, '0')}
-            </span>
+
+            {/* Elapsed / Target */}
+            <div className={cn("flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-sm font-mono", timingStyles[timingColor])}>
+              <Timer className="h-3.5 w-3.5" />
+              <span>{formatTime(state.elapsedTime)}</span>
+              <span className="opacity-50">/</span>
+              <input
+                type="number"
+                min={1}
+                max={120}
+                value={targetMinutes}
+                onChange={(e) => setTargetMinutes(Math.max(1, parseInt(e.target.value) || 1))}
+                className="w-8 bg-transparent text-center outline-none font-mono"
+                title="Target minutes"
+              />
+              <span className="text-xs opacity-60">min</span>
+            </div>
+
+            <button onClick={() => cmd('resetElapsed')} title="Reset elapsed timer"
+              className="p-1.5 rounded-md bg-zinc-800 hover:bg-zinc-700 transition-colors">
+              <RotateCcw className="h-3.5 w-3.5" />
+            </button>
           </div>
 
           <button onClick={() => { cmd('dock'); window.close(); }}
@@ -98,11 +145,16 @@ export default function SpeakerView() {
             Dock
           </button>
         </div>
+
+        {/* Presentation progress bar */}
+        <div className="max-w-5xl mx-auto mt-2">
+          <Progress value={progressPct} className="h-1.5 bg-zinc-800" />
+        </div>
       </div>
 
-      {/* Main content — two columns: step list + speaker notes */}
+      {/* Main content — two columns */}
       <div className="flex-1 flex overflow-hidden min-h-0">
-        {/* Left — Scrollable step list */}
+        {/* Left — step list */}
         <div className="w-[340px] flex-shrink-0 border-r border-zinc-800 overflow-hidden flex flex-col">
           <div className="px-4 py-2 border-b border-zinc-800">
             <span className="text-xs font-semibold uppercase text-zinc-500">Steps</span>
@@ -152,8 +204,61 @@ export default function SpeakerView() {
           </ScrollArea>
         </div>
 
-        {/* Right — Speaker notes */}
+        {/* Right — Speaker notes + step countdown */}
         <div className="flex-1 overflow-hidden flex flex-col min-w-0">
+          {/* Step countdown bar (auto mode only) */}
+          {isAuto && (
+            <div className={cn(
+              "flex-shrink-0 px-6 py-3 border-b border-zinc-800 flex items-center gap-3 flex-wrap",
+              state.countdown <= 3 && state.countdown > 0 ? "bg-amber-950/30" : "",
+              state.countdown === 0 && !state.isPaused ? "bg-red-950/30" : ""
+            )}>
+              <div className={cn(
+                "flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono text-lg font-bold min-w-[80px] justify-center",
+                state.countdown <= 0 ? "border-red-600/50 bg-red-900/30 text-red-300 animate-pulse"
+                  : state.countdown <= 3 ? "border-amber-600/50 bg-amber-900/30 text-amber-300"
+                  : "border-zinc-700 bg-zinc-800 text-zinc-200"
+              )}>
+                {state.countdown}s
+              </div>
+
+              <span className="text-xs text-zinc-500 uppercase font-semibold">Step timer</span>
+
+              <div className="flex items-center gap-1.5 ml-auto">
+                {[3, 5, 7, 10].map(s => (
+                  <button key={s} onClick={() => cmd('addTime', undefined, s)}
+                    className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-zinc-700 text-xs font-mono font-bold text-zinc-300 transition-colors">
+                    +{s}
+                  </button>
+                ))}
+
+                <button onClick={() => cmd('pause')} title="Wait on this step indefinitely"
+                  className={cn(
+                    "px-2.5 py-1 rounded-md text-xs font-bold transition-colors flex items-center gap-1",
+                    state.isPaused ? "bg-amber-800/60 text-amber-200" : "bg-zinc-800 hover:bg-amber-900/60 text-amber-400"
+                  )}>
+                  <Pause className="h-3 w-3" />
+                  Wait
+                </button>
+
+                <button onClick={() => cmd('next')} title="Advance to next step now"
+                  className="px-2.5 py-1 rounded-md bg-zinc-800 hover:bg-emerald-900/60 text-emerald-400 text-xs font-bold transition-colors flex items-center gap-1">
+                  <FastForward className="h-3 w-3" />
+                  Go
+                </button>
+
+                {state.isPaused && (
+                  <button onClick={() => cmd('resume')} title="Resume auto-advance"
+                    className="px-2.5 py-1 rounded-md bg-primary/20 hover:bg-primary/30 text-primary text-xs font-bold transition-colors flex items-center gap-1">
+                    <Play className="h-3 w-3" />
+                    Resume
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Notes toggle */}
           <button
             onClick={() => setNotesExpanded(!notesExpanded)}
             className="flex items-center gap-2 px-6 py-2.5 text-zinc-400 hover:text-zinc-200 transition-colors border-b border-zinc-800 flex-shrink-0"
@@ -179,6 +284,18 @@ export default function SpeakerView() {
             </ScrollArea>
           )}
         </div>
+      </div>
+
+      {/* Bottom — Toastmasters timing bar */}
+      <div className={cn(
+        "flex-shrink-0 px-5 py-2 border-t border-zinc-800 flex items-center justify-center gap-3 text-xs font-mono",
+        timingStyles[timingColor]
+      )}>
+        <span className="font-bold">{remaining > 0 ? `${formatTime(remaining)} remaining` : `${formatTime(Math.abs(remaining))} over target`}</span>
+        <span className="opacity-50">•</span>
+        <span>Target: {targetMinutes}m</span>
+        <span className="opacity-50">•</span>
+        <span>Elapsed: {formatTime(state.elapsedTime)}</span>
       </div>
     </div>
   );
