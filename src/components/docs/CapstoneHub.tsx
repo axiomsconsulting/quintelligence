@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Network, Route, Beaker, FlaskConical, FileText } from 'lucide-react';
 import { lazy, Suspense } from 'react';
@@ -20,6 +20,10 @@ function LoadingFallback() {
 
 export default function CapstoneHub({ defaultTab }: { defaultTab?: string }) {
   const [activeTab, setActiveTab] = useState(defaultTab || 'architecture');
+
+  useEffect(() => {
+    if (defaultTab) setActiveTab(defaultTab);
+  }, [defaultTab]);
 
   return (
     <div className="space-y-6">

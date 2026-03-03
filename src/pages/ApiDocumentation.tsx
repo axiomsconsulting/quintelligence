@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -38,9 +38,30 @@ import {
 
 const API_BASE_URL = import.meta.env.VITE_SUPABASE_URL;
 
-export default function ApiDocumentation() {
+export default function ApiDocumentation({ defaultTab }: { defaultTab?: string }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const [expandedSection, setExpandedSection] = useState<string | null>('endpoints');
+  const [expandedSection, setExpandedSection] = useState<string | null>(defaultTab || 'endpoints');
+  const sectionRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // Map subtab values from nav-config to section IDs
+  const subtabToSection: Record<string, string> = {
+    'tester': 'tester',
+    'snippets': 'endpoints',
+    'endpoints': 'endpoints',
+    'limits': 'best-practices',
+    'webhooks': 'webhooks',
+  };
+
+  useEffect(() => {
+    if (defaultTab) {
+      const sectionId = subtabToSection[defaultTab] || defaultTab;
+      setExpandedSection(sectionId);
+      // Scroll to the section after a short delay for render
+      setTimeout(() => {
+        sectionRefs.current[sectionId]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+    }
+  }, [defaultTab]);
 
   const handleCopy = (text: string, id: string) => {
     navigator.clipboard.writeText(text);
@@ -138,7 +159,7 @@ export default function ApiDocumentation() {
       </div>
 
       {/* API Tester Section */}
-      <div className="space-y-4">
+      <div className="space-y-4" ref={el => { sectionRefs.current['tester'] = el; }}>
         <div className="flex items-center gap-2">
           <PlayCircle className="h-6 w-6 text-primary" />
           <h2 className="text-2xl font-bold">Interactive API Tester</h2>
@@ -152,7 +173,7 @@ export default function ApiDocumentation() {
       <Separator />
 
       {/* Authentication Section */}
-      <div className="space-y-4">
+      <div className="space-y-4" ref={el => { sectionRefs.current['authentication'] = el; }}>
         <Collapsible open={expandedSection === 'authentication'} onOpenChange={() => toggleSection('authentication')}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="w-full justify-between p-4 h-auto">
@@ -233,7 +254,7 @@ export default function ApiDocumentation() {
       <Separator />
 
       {/* Endpoint Reference */}
-      <div className="space-y-4">
+      <div className="space-y-4" ref={el => { sectionRefs.current['endpoints'] = el; }}>
         <Collapsible open={expandedSection === 'endpoints'} onOpenChange={() => toggleSection('endpoints')}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="w-full justify-between p-4 h-auto">
@@ -563,7 +584,7 @@ export default function ApiDocumentation() {
       <Separator />
 
       {/* Rate Limits & Best Practices */}
-      <div className="space-y-4">
+      <div className="space-y-4" ref={el => { sectionRefs.current['best-practices'] = el; }}>
         <Collapsible open={expandedSection === 'best-practices'} onOpenChange={() => toggleSection('best-practices')}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="w-full justify-between p-4 h-auto">
@@ -621,7 +642,7 @@ export default function ApiDocumentation() {
       <Separator />
 
       {/* Webhooks Section */}
-      <div className="space-y-4">
+      <div className="space-y-4" ref={el => { sectionRefs.current['webhooks'] = el; }}>
         <Collapsible open={expandedSection === 'webhooks'} onOpenChange={() => toggleSection('webhooks')}>
           <CollapsibleTrigger asChild>
             <Button variant="ghost" className="w-full justify-between p-4 h-auto">

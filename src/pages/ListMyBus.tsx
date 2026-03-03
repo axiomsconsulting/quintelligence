@@ -302,6 +302,14 @@ export default function ListMyBus() {
 
   const watchedValues = form.watch();
 
+  // Auto-trigger UI based on tab param
+  useEffect(() => {
+    if (tabParam === 'fetch') setFetchDialogOpen(true);
+    else if (tabParam === 'fleet') setIsFleetMode(true);
+    else if (tabParam === 'manual') setIsManualFormOpen(true);
+    else if (tabParam === 'bulk') navigate('/bulk-valuation');
+  }, [tabParam]);
+
   useEffect(() => {
     const timer = setTimeout(() => {
       if (watchedValues.brand && watchedValues.model && watchedValues.year && watchedValues.conditionRating) {

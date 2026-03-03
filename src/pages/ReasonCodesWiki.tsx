@@ -168,6 +168,11 @@ function CategoriesTable({ categories, reasonCodes, renderCategoryIcon }: { cate
 
 export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string }) {
   const [reasonCodes, setReasonCodes] = useState<ReasonCode[]>(DEFAULT_REASON_CODES);
+  const [activeSubTab, setActiveSubTab] = useState(defaultTab || 'codes');
+
+  useEffect(() => {
+    if (defaultTab) setActiveSubTab(defaultTab);
+  }, [defaultTab]);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedCode, setSelectedCode] = useState<ReasonCode | null>(null);
@@ -332,7 +337,7 @@ export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string })
         </p>
       </header>
 
-      <Tabs defaultValue={defaultTab || "codes"} className="space-y-6">
+      <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
         <TabsList>
           <TabsTrigger value="codes">Reason Codes</TabsTrigger>
           <TabsTrigger value="api">API Response Structure</TabsTrigger>

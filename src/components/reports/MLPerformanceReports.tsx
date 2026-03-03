@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,9 +26,18 @@ interface ModelVersion {
   training_data_count: number;
 }
 
-export function MLPerformanceReports() {
+export function MLPerformanceReports({ defaultSubTab }: { defaultSubTab?: string }) {
   const [isExporting, setIsExporting] = useState<'pdf' | 'png' | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
+  const historyRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (defaultSubTab === 'history') {
+      setTimeout(() => {
+        historyRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
+    }
+  }, [defaultSubTab]);
 
   const { data: modelVersions, isLoading: versionsLoading } = useQuery({
     queryKey: ['ml-performance-versions'],
@@ -317,7 +326,7 @@ export function MLPerformanceReports() {
         </div>
 
         {/* Model version history */}
-        <Card>
+        <Card ref={historyRef}>
           <CardHeader>
             <CardTitle className="text-base">Model Version History</CardTitle>
             <CardDescription>Performance across model iterations</CardDescription>
