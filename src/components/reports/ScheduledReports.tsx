@@ -18,14 +18,10 @@ import {
 } from 'lucide-react';
 import { format, addDays } from 'date-fns';
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 
 interface ScheduledReport {
   id: string;
@@ -331,8 +327,33 @@ export function ScheduledReports() {
           </Button>
         </Card>
       ) : (
+        <ScheduledReportsGridInner />
+      )}
+
+      {/* Info card */}
+      <Card className="bg-muted/50">
+        <CardContent className="flex items-start gap-3 pt-6">
+          <AlertCircle className="w-5 h-5 text-muted-foreground flex-shrink-0 mt-0.5" />
+          <div className="text-sm text-muted-foreground">
+            <p className="font-medium text-foreground">Email Delivery Information</p>
+            <p className="mt-1">
+              You can send a test report on demand using the "Send Test" button. 
+              Automatic scheduled delivery (daily/weekly/monthly) is on the roadmap and not yet active — 
+              schedules are saved but reports won't be sent automatically at the configured times.
+            </p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+
+  function ScheduledReportsGridInner() {
+    const pagination = usePagination({ items: schedules, pageSize: 8 });
+
+    return (
+      <>
         <div className="grid gap-4 md:grid-cols-2">
-          {schedules.map((schedule) => {
+          {pagination.paginatedItems.map((schedule) => {
             const ReportIcon = getReportIcon(schedule.report_type);
             const reportType = REPORT_TYPES.find(r => r.value === schedule.report_type);
             
@@ -375,34 +396,13 @@ export function ScheduledReports() {
                       </div>
                     )}
                   </div>
-
                   <div className="flex gap-2">
-                    <Button 
-                      variant="outline" 
-                      size="sm" 
-                      className="flex-1 gap-2"
-                      onClick={() => handleSendTest(schedule)}
-                      disabled={sendingTestId === schedule.id}
-                    >
-                      {sendingTestId === schedule.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Send className="w-4 h-4" />
-                      )}
+                    <Button variant="outline" size="sm" className="flex-1 gap-2" onClick={() => handleSendTest(schedule)} disabled={sendingTestId === schedule.id}>
+                      {sendingTestId === schedule.id ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                       Send Test
                     </Button>
-                    <Button 
-                      variant="outline" 
-                      size="sm"
-                      onClick={() => handleDelete(schedule.id)}
-                      disabled={deleteMutation.isPending}
-                      className="text-destructive hover:text-destructive"
-                    >
-                      {deleteMutation.isPending ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Trash2 className="w-4 h-4" />
-                      )}
+                    <Button variant="outline" size="sm" onClick={() => handleDelete(schedule.id)} disabled={deleteMutation.isPending} className="text-destructive hover:text-destructive">
+                      {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Trash2 className="w-4 h-4" />}
                     </Button>
                   </div>
                 </CardContent>
@@ -410,22 +410,19 @@ export function ScheduledReports() {
             );
           })}
         </div>
-      )}
-
-      {/* Info card */}
-      <Card className="bg-muted/50">
-        <CardContent className="flex items-start gap-3 pt-6">
-          <AlertCircle className="w-5 h-5 text-muted-foreground flex-shrink-0 mt-0.5" />
-          <div className="text-sm text-muted-foreground">
-            <p className="font-medium text-foreground">Email Delivery Information</p>
-            <p className="mt-1">
-              You can send a test report on demand using the "Send Test" button. 
-              Automatic scheduled delivery (daily/weekly/monthly) is on the roadmap and not yet active — 
-              schedules are saved but reports won't be sent automatically at the configured times.
-            </p>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
-  );
+        <PaginationControls
+          currentPage={pagination.currentPage}
+          totalPages={pagination.totalPages}
+          totalItems={pagination.totalItems}
+          startIndex={pagination.startIndex}
+          endIndex={pagination.endIndex}
+          onFirst={pagination.goFirst}
+          onPrev={pagination.goPrev}
+          onNext={pagination.goNext}
+          onLast={pagination.goLast}
+          onGoToPage={pagination.setCurrentPage}
+        />
+      </>
+    );
+  }
 }

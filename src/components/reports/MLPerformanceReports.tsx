@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { usePagination } from '@/hooks/usePagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import { Download, Brain, TrendingUp, Database, Loader2, FileText, FileImage, Activity, Target, Percent, Info } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -333,29 +335,36 @@ export function MLPerformanceReports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {modelVersions?.slice(0, 10).map((version) => (
-                    <tr key={version.id} className="border-b last:border-0">
-                      <td className="py-2">v{version.version_number}</td>
-                      <td className="py-2">{version.name}</td>
-                      <td className="py-2 text-right">
-                        {version.accuracy_score ? `${(version.accuracy_score * 100).toFixed(1)}%` : 'N/A'}
-                      </td>
-                      <td className="py-2 text-right">
-                        {version.mae ? `€${version.mae.toLocaleString()}` : 'N/A'}
-                      </td>
-                      <td className="py-2 text-right">
-                        {version.r_squared?.toFixed(3) || 'N/A'}
-                      </td>
-                      <td className="py-2 text-right">{version.training_data_count.toLocaleString()}</td>
-                      <td className="py-2">
-                        {version.is_active ? (
-                          <Badge variant="default" className="text-xs">Active</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-xs">Archived</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {(() => {
+                    const pg = usePagination({ items: modelVersions || [], pageSize: 8 });
+                    return (
+                      <>
+                        {pg.paginatedItems.map((version) => (
+                          <tr key={version.id} className="border-b last:border-0">
+                            <td className="py-2">v{version.version_number}</td>
+                            <td className="py-2">{version.name}</td>
+                            <td className="py-2 text-right">
+                              {version.accuracy_score ? `${(version.accuracy_score * 100).toFixed(1)}%` : 'N/A'}
+                            </td>
+                            <td className="py-2 text-right">
+                              {version.mae ? `€${version.mae.toLocaleString()}` : 'N/A'}
+                            </td>
+                            <td className="py-2 text-right">
+                              {version.r_squared?.toFixed(3) || 'N/A'}
+                            </td>
+                            <td className="py-2 text-right">{version.training_data_count.toLocaleString()}</td>
+                            <td className="py-2">
+                              {version.is_active ? (
+                                <Badge variant="default" className="text-xs">Active</Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-xs">Archived</Badge>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </>
+                    );
+                  })()}
                 </tbody>
               </table>
             </div>
