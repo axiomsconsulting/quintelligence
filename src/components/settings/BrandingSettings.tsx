@@ -37,7 +37,7 @@ export function BrandingSettings() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { branding, refetch } = useBranding();
-  const { availableLanguages } = useTranslation();
+  const { availableLanguages, setLanguage } = useTranslation();
   const { canManageBranding, isSuperuser } = useRolePermissions();
   
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -67,8 +67,12 @@ export function BrandingSettings() {
       
       if (error) throw error;
     },
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
       toast({ title: 'Branding updated successfully' });
+      // Immediately apply the language change across the entire UI
+      if (variables.default_language) {
+        setLanguage(variables.default_language);
+      }
       refetch();
       queryClient.invalidateQueries({ queryKey: ['branding-settings'] });
     },

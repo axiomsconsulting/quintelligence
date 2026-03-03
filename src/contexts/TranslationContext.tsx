@@ -651,11 +651,11 @@ export function TranslationProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<string>('en');
   const queryClient = useQueryClient();
 
-  // Sync language with branding default
+  // Sync language with branding default — always follow branding when it changes
   useEffect(() => {
     if (branding?.default_language) {
-      const savedLang = localStorage.getItem('preferred_language');
-      setLanguageState(savedLang || branding.default_language);
+      setLanguageState(branding.default_language);
+      localStorage.setItem('preferred_language', branding.default_language);
     }
   }, [branding?.default_language]);
 
