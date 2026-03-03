@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { BrandingProvider } from "@/contexts/BrandingContext";
 import { TranslationProvider } from "@/contexts/TranslationContext";
@@ -31,75 +31,84 @@ import SpeakerView from "./pages/SpeakerView";
 
 const queryClient = new QueryClient();
 
+function AppRoutes() {
+  const location = useLocation();
+
+  // Speaker view runs standalone — no DemoProvider to avoid BroadcastChannel conflicts
+  if (location.pathname === '/speaker-view') {
+    return <SpeakerView />;
+  }
+
+  return (
+    <DemoProvider>
+      <DemoEngine />
+      <DemoControlBar />
+      <Routes>
+        {/* Public route */}
+        <Route path="/auth" element={<Auth />} />
+
+        {/* Protected routes */}
+        <Route element={<ProtectedRoute />}>
+          <Route element={<MainLayout />}>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/valuation" element={<ListMyBus />} />
+            <Route path="/list-my-bus" element={<Navigate to="/valuation" replace />} />
+            <Route path="/comparables" element={<ComparablesDatabase />} />
+            <Route path="/valuation/:id" element={<ValuationDetail />} />
+            <Route path="/bulk-upload" element={<BulkUpload />} />
+            <Route path="/bulk-valuation" element={<BulkValuation />} />
+
+            {/* Documentation - consolidated */}
+            <Route path="/documentation" element={<Documentation />} />
+            <Route path="/reason-codes" element={<Documentation />} />
+            <Route path="/api-docs" element={<Documentation />} />
+
+            {/* Reports */}
+            <Route path="/reports" element={<Reports />} />
+
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/profile" element={<ProfileSettings />} />
+
+            {/* Legacy redirect - User Management is now in Settings */}
+            <Route path="/user-management" element={<Navigate to="/settings" replace />} />
+          </Route>
+        </Route>
+
+        {/* Admin-only routes - Model Hub consolidated */}
+        <Route element={<ProtectedRoute requireAdmin />}>
+          <Route element={<MainLayout />}>
+            <Route path="/model-hub" element={<ModelHub />} />
+            <Route path="/model-training" element={<ModelHub />} />
+            <Route path="/ml-dashboard" element={<ModelHub />} />
+            <Route path="/import" element={<ModelHub />} />
+          </Route>
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </DemoProvider>
+  );
+}
+
 function App() {
   return (
-  <QueryClientProvider client={queryClient}>
-    <AuthProvider>
-      <BrandingProvider>
-        <TranslationProvider>
-          <LayoutProvider>
-            <TooltipProvider>
-              <Toaster />
-              <Sonner />
-              <BrowserRouter>
-                
-                <DemoProvider>
-                <DemoEngine />
-                <DemoControlBar />
-                
-                <Routes>
-                {/* Public route */}
-                <Route path="/auth" element={<Auth />} />
-                
-                {/* Protected routes */}
-                <Route element={<ProtectedRoute />}>
-                  <Route element={<MainLayout />}>
-                    <Route path="/" element={<Dashboard />} />
-                    <Route path="/valuation" element={<ListMyBus />} />
-                    <Route path="/list-my-bus" element={<Navigate to="/valuation" replace />} />
-                    <Route path="/comparables" element={<ComparablesDatabase />} />
-                    <Route path="/valuation/:id" element={<ValuationDetail />} />
-                    <Route path="/bulk-upload" element={<BulkUpload />} />
-                    <Route path="/bulk-valuation" element={<BulkValuation />} />
-                    
-                    {/* Documentation - consolidated */}
-                    <Route path="/documentation" element={<Documentation />} />
-                    <Route path="/reason-codes" element={<Documentation />} />
-                    <Route path="/api-docs" element={<Documentation />} />
-                    
-                    {/* Reports */}
-                    <Route path="/reports" element={<Reports />} />
-                    
-                    <Route path="/settings" element={<Settings />} />
-                    <Route path="/profile" element={<ProfileSettings />} />
-                    
-                    {/* Legacy redirect - User Management is now in Settings */}
-                    <Route path="/user-management" element={<Navigate to="/settings" replace />} />
-                  </Route>
-                </Route>
-                
-                {/* Admin-only routes - Model Hub consolidated */}
-                <Route element={<ProtectedRoute requireAdmin />}>
-                  <Route element={<MainLayout />}>
-                    <Route path="/model-hub" element={<ModelHub />} />
-                    <Route path="/model-training" element={<ModelHub />} />
-                    <Route path="/ml-dashboard" element={<ModelHub />} />
-                    <Route path="/import" element={<ModelHub />} />
-                  </Route>
-                </Route>
-                
-                <Route path="/speaker-view" element={<SpeakerView />} />
-                <Route path="*" element={<NotFound />} />
-                </Routes>
-                </DemoProvider>
-                
-              </BrowserRouter>
-            </TooltipProvider>
-          </LayoutProvider>
-        </TranslationProvider>
-      </BrandingProvider>
-    </AuthProvider>
-  </QueryClientProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <BrandingProvider>
+          <TranslationProvider>
+            <LayoutProvider>
+              <TooltipProvider>
+                <Toaster />
+                <Sonner />
+                <BrowserRouter>
+                  <AppRoutes />
+                </BrowserRouter>
+              </TooltipProvider>
+            </LayoutProvider>
+          </TranslationProvider>
+        </BrandingProvider>
+      </AuthProvider>
+    </QueryClientProvider>
   );
 }
 
