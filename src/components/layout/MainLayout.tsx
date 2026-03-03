@@ -20,7 +20,7 @@ export function MainLayout() {
   const isMobile = useIsMobile();
   const location = useLocation();
   const { branding } = useBranding();
-  useFeatureExploration(); // Track feature exploration on every route change
+  useFeatureExploration(); // Track feature exploration on each route change
 
   // Close mobile menu on route change
   useEffect(() => {
