@@ -1,0 +1,1 @@
+ALTER TABLE public.demo_steps ADD COLUMN speaker_notes TEXT DEFAULT '';

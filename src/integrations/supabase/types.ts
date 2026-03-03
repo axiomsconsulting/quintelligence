@@ -299,6 +299,7 @@ export type Database = {
           route: string
           scroll_behavior: string
           sort_order: number
+          speaker_notes: string | null
           step_delay: number | null
           step_key: string
           step_scroll_speed: number | null
@@ -318,6 +319,7 @@ export type Database = {
           route: string
           scroll_behavior?: string
           sort_order?: number
+          speaker_notes?: string | null
           step_delay?: number | null
           step_key: string
           step_scroll_speed?: number | null
@@ -337,6 +339,7 @@ export type Database = {
           route?: string
           scroll_behavior?: string
           sort_order?: number
+          speaker_notes?: string | null
           step_delay?: number | null
           step_key?: string
           step_scroll_speed?: number | null

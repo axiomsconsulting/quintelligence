@@ -27,6 +27,7 @@ import ComparablesDatabase from "./pages/ComparablesDatabase";
 import Reports from "./pages/Reports";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
+import SpeakerView from "./pages/SpeakerView";
 
 const queryClient = new QueryClient();
 
@@ -86,6 +87,9 @@ function App() {
                     <Route path="/import" element={<ModelHub />} />
                   </Route>
                 </Route>
+                
+                {/* Speaker View — standalone, no layout */}
+                <Route path="/speaker-view" element={<SpeakerView />} />
                 
                 <Route path="*" element={<NotFound />} />
                 </Routes>
