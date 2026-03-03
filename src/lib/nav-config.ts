@@ -30,6 +30,7 @@ import {
   Beaker,
   FolderOpen,
   FileSpreadsheet,
+  Sparkles,
 } from "lucide-react";
 
 export interface SubMenuItem {
@@ -172,6 +173,7 @@ export const navItemsConfig: NavItemConfig[] = [
       { label: "General", tabValue: "general", icon: SlidersHorizontal },
       { label: "Alerts", tabValue: "notifications", icon: Bell },
       { label: "Users", tabValue: "users", icon: Users, adminOnly: true },
+      { label: "Features", tabValue: "features", icon: Sparkles, adminOnly: true },
       { label: "Versions", tabValue: "versions", icon: History },
       { label: "About", tabValue: "about", icon: Info },
     ],

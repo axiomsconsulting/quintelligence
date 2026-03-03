@@ -113,6 +113,12 @@ export default function Settings() {
               Users
             </TabsTrigger>
           )}
+          {canViewAdminFeatures && (
+            <TabsTrigger value="features" className="gap-2">
+              <Sparkles className="h-4 w-4" />
+              Features
+            </TabsTrigger>
+          )}
           <TabsTrigger value="versions" className="gap-2">
             <History className="h-4 w-4" />
             Versions
@@ -121,12 +127,6 @@ export default function Settings() {
             <Info className="h-4 w-4" />
             About
           </TabsTrigger>
-          {canViewAdminFeatures && (
-            <TabsTrigger value="demo" className="gap-2">
-              <Sparkles className="h-4 w-4" />
-              Demo
-            </TabsTrigger>
-          )}
         </TabsList>
 
         {/* Branding Tab */}
@@ -302,7 +302,7 @@ export default function Settings() {
               </div>
             </div>
 
-            {/* Demo Settings removed from General — now in Demo tab */}
+            {/* Features settings removed from General — now in Features tab */}
 
             {/* Theme */}
             <div className="stat-card">
@@ -383,6 +383,14 @@ export default function Settings() {
           </TabsContent>
         )}
 
+        {/* Features Tab */}
+        {canViewAdminFeatures && (
+          <TabsContent value="features" className="max-w-4xl space-y-6">
+            <DemoSettingsPanel />
+            <DemoStepsManager />
+          </TabsContent>
+        )}
+
         {/* Versions Tab */}
         <TabsContent value="versions">
           <DevelopmentLog />
@@ -392,14 +400,6 @@ export default function Settings() {
         <TabsContent value="about">
           <FeaturesList />
         </TabsContent>
-
-        {/* Demo Tab */}
-        {canViewAdminFeatures && (
-          <TabsContent value="demo" className="max-w-4xl space-y-6">
-            <DemoSettingsPanel />
-            <DemoStepsManager />
-          </TabsContent>
-        )}
       </Tabs>
     </div>
   );
