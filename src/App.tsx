@@ -88,14 +88,10 @@ function App() {
                   </Route>
                 </Route>
                 
+                <Route path="/speaker-view" element={<SpeakerView />} />
                 <Route path="*" element={<NotFound />} />
                 </Routes>
                 </DemoProvider>
-
-                {/* Speaker View — standalone, outside DemoProvider so navigation commands only affect main window */}
-                <Routes>
-                  <Route path="/speaker-view" element={<SpeakerView />} />
-                </Routes>
                 
               </BrowserRouter>
             </TooltipProvider>
