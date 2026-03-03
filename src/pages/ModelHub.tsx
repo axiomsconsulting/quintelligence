@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Brain, BarChart3, Upload, Calculator } from 'lucide-react';
+import { Brain, BarChart3, Upload } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
-import { BulkRecalculationPanel } from '@/components/admin/BulkRecalculationPanel';
 
 
 const ModelTraining = lazy(() => import('./ModelTraining'));
@@ -45,8 +44,6 @@ export default function ModelHub() {
       navigate('/ml-dashboard', { replace: true });
     } else if (value === 'import') {
       navigate('/import', { replace: true });
-    } else if (value === 'recalc') {
-      navigate('/model-hub', { replace: true });
     } else {
       navigate('/model-training', { replace: true });
     }
@@ -73,11 +70,7 @@ export default function ModelHub() {
           </TabsTrigger>
           <TabsTrigger value="import" className="gap-2">
             <Upload className="h-4 w-4" />
-            Import Data
-          </TabsTrigger>
-          <TabsTrigger value="recalc" className="gap-2">
-            <Calculator className="h-4 w-4" />
-            Recalculate
+            Import
           </TabsTrigger>
         </TabsList>
 
@@ -97,10 +90,6 @@ export default function ModelHub() {
           <Suspense fallback={<LoadingFallback />}>
             <UnifiedImport defaultTab={activeTab === 'import' ? subTabParam || undefined : undefined} />
           </Suspense>
-        </TabsContent>
-
-        <TabsContent value="recalc">
-          <BulkRecalculationPanel />
         </TabsContent>
 
       </Tabs>

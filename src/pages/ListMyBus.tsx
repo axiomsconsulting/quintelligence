@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { useQueryClient } from "@tanstack/react-query";
+import { Suspense, lazy } from "react";
 import * as z from "zod";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -26,7 +27,8 @@ import {
   DialogFooter 
 } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers, RotateCcw, PenLine, Trash2 } from "lucide-react";
+import { Bus, Calculator, Info, TrendingUp, TrendingDown, Minus, Loader2, ArrowRight, HelpCircle, Package, Link as LinkIcon, Sparkles, Code, Save, Users, ChevronDown, Layers, RotateCcw, PenLine, Trash2, RefreshCw } from "lucide-react";
+import { History } from "lucide-react";
 import { ValuationImageUpload } from "@/components/valuation/ValuationImageUpload";
 import {
   Collapsible,
@@ -54,6 +56,8 @@ import {
 import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
 import { FetchProgressTracker, FetchStage } from "@/components/import/FetchProgressTracker";
 import { BusDetailsSummaryCard } from "@/components/valuation/BusDetailsSummaryCard";
+import { BulkRecalculationPanel } from "@/components/admin/BulkRecalculationPanel";
+const ValuationReports = lazy(() => import('@/components/reports/ValuationReports').then(m => ({ default: m.ValuationReports })));
 
 const formSchema = z.object({
   vin: z.string().min(1, "VIN is required"),
@@ -228,6 +232,8 @@ function ExtractionSourceBadge({ source, fieldName }: { source?: ExtractionSourc
 
 export default function ListMyBus() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const tabParam = searchParams.get('tab');
   const { user } = useAuth();
   const queryClient = useQueryClient();
   const [valuation, setValuation] = useState<ValuationResult | null>(null);
@@ -828,6 +834,45 @@ export default function ListMyBus() {
       </Button>
     </div>
   );
+
+  // If tab param requests a special view, render that instead
+  if (tabParam === 'revalue') {
+    return (
+      <div className="container mx-auto py-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <RefreshCw className="h-8 w-8 text-primary" />
+            Revalue
+          </h1>
+          <p className="text-muted-foreground mt-2">
+            Batch recalculate valuations with updated model logic
+          </p>
+        </div>
+        <Suspense fallback={<div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <BulkRecalculationPanel />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (tabParam === 'history') {
+    return (
+      <div className="container mx-auto py-8">
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold flex items-center gap-3">
+            <History className="h-8 w-8 text-primary" />
+            Valuation History
+          </h1>
+          <p className="text-muted-foreground mt-2">
+            View and export all past valuations
+          </p>
+        </div>
+        <Suspense fallback={<div className="flex items-center justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>}>
+          <ValuationReports />
+        </Suspense>
+      </div>
+    );
+  }
 
   return (
     <div className="container mx-auto py-8">
