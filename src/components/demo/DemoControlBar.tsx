@@ -151,7 +151,7 @@ export function DemoControlBar() {
           {/* Expand/collapse explanation */}
           <button onClick={() => setExpanded(!expanded)}
             className="p-1 rounded hover:bg-muted text-muted-foreground transition-colors">
-            {expanded ? <ChevronDown className="h-3 w-3" /> : <ChevronUp className="h-3 w-3" />}
+            {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
           </button>
         </div>
 
@@ -188,8 +188,8 @@ export function DemoControlBar() {
         {/* Step explanation */}
         {expanded && currentStep && (
           <div className="px-3 pb-2.5 border-t border-border/30 pt-2">
-            <p className="text-[10px] font-semibold text-foreground mb-0.5">{currentStep.title}</p>
-            <p className="text-[9px] text-muted-foreground leading-relaxed line-clamp-3">
+            <p className="text-xs font-semibold text-foreground mb-0.5">{currentStep.title}</p>
+            <p className="text-[11px] text-muted-foreground leading-relaxed line-clamp-3">
               {currentStep.explanation}
             </p>
           </div>
