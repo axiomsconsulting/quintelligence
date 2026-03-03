@@ -1,98 +1,98 @@
 
 
-# Plan: Universal Pagination (8 items per page) Across All Lists
+# Speaker View for Demo Control Bar
 
 ## Overview
-Create a reusable pagination component and apply it to every list/table in the app that can exceed 8 items. Each paginated list will show max 8 entries with controls for: First, Previous, Next, Last, and "Go to page" input.
+Pop out the demo control bar into a separate browser window that acts as a "Speaker View" — similar to PowerPoint presenter mode. The speaker controls the demo from a second display while the audience sees the app without the overlay. The speaker window features enlarged text, detailed speaker notes, step-jump buttons, and can be collapsed back into the inline overlay on demand.
 
-## 1. Create Reusable Pagination Hook + Component
+## Architecture
 
-### `src/hooks/usePagination.ts`
-A generic hook accepting `items[]` and `pageSize=8`, returning:
-- `paginatedItems` — the current page slice
-- `currentPage`, `totalPages`, `setCurrentPage`
-- `goFirst`, `goPrev`, `goNext`, `goLast`
-- Auto-reset to page 1 when items change (via dependency tracking)
+Communication between the main app window and the speaker window uses `BroadcastChannel` API, which works across same-origin windows without needing refs or postMessage plumbing.
 
-### `src/components/ui/PaginationControls.tsx`
-A reusable UI component consuming the hook output:
-- **First** (`«`) and **Last** (`»`) buttons
-- **Previous** (`‹`) and **Next** (`›`) buttons  
-- Page number display: "Page X of Y"
-- **Go to page** input: small number input + Go button
-- "Showing 1–8 of N" summary text
-- All buttons disabled appropriately at boundaries
-- Compact design using existing Button/Input primitives
+```text
+┌──────────────────────┐    BroadcastChannel     ┌──────────────────────────┐
+│   Main App Window    │◄──── "demo-speaker" ────►│   Speaker Window         │
+│                      │                          │                          │
+│  DemoContext (state)  │  ── state sync ──►      │  SpeakerView.tsx         │
+│  DemoEngine (actions) │  ◄── commands ───       │  (enlarged controls,     │
+│  DemoControlBar       │                          │   step grid, notes,      │
+│   (hidden when        │                          │   detailed descriptions) │
+│    speaker is open)   │                          │                          │
+└──────────────────────┘                          └──────────────────────────┘
+```
 
-## 2. Lists to Paginate (13 locations)
+## Key Components
 
-| # | File | List | Current behavior |
-|---|------|------|-----------------|
-| 1 | `ValuationReports.tsx` | Valuation history table | 25/page → change to 8 |
-| 2 | `ComparablesDatabase.tsx` | Comparables table | Has pagination but 25/page → 8, replace controls with new component |
-| 3 | `ImportHistory.tsx` | Import history table | ScrollArea, no pagination → add |
-| 4 | `ScheduledReports.tsx` | Scheduled reports cards | No pagination → add |
-| 5 | `ValuationHistory.tsx` | Valuation history cards | ScrollArea, 50 items → add |
-| 6 | `VersionHistory.tsx` | Version entries | ScrollArea → add |
-| 7 | `UserManagementPanel.tsx` (active users) | Active users table | No pagination → add |
-| 8 | `UserManagementPanel.tsx` (pending users) | Pending users table | No pagination → add |
-| 9 | `UserManagementPanel.tsx` (audit log) | Audit log table | 50 items, no pagination → add |
-| 10 | `MLPerformanceReports.tsx` | Model version history table | `.slice(0, 10)` → paginate |
-| 11 | `EnhancedBusSelector.tsx` | Bus list in selector | ScrollArea → add |
-| 12 | `DemoStepsManager.tsx` | Demo steps list | No pagination → add |
-| 13 | `VINAuctionQualityAnalytics.tsx` | VIN summaries list | `.slice(0, 50)` → paginate |
+### 1. New: `SpeakerWindow.tsx` — Pop-out launcher
+- Adds a "Pop Out" button (Monitor icon) to the existing `DemoControlBar`
+- Uses `window.open()` to launch `/speaker-view` route in a new window (sized ~800×600)
+- Sets `isSpeakerMode: true` in DemoContext, which hides the inline control bar
+- Listens for the speaker window closing (`beforeunload`) to restore inline mode
 
-## 3. Per-file Changes
+### 2. New: `SpeakerView.tsx` — Full speaker page
+- Standalone page at route `/speaker-view`, rendered outside MainLayout (no sidebar/nav)
+- Divided into three sections:
 
-### `ValuationReports.tsx`
-- Change `itemsPerPage` from 25 to 8
-- Replace custom pagination controls with `PaginationControls`
+**Top — Transport controls (large)**
+- Prev / Play-Pause / Next / Stop buttons at ~2× size
+- Progress indicator: `Step 4 / 38`
+- Elapsed timer, countdown (auto mode)
+- "Dock Back" button to close speaker window and return to inline mode
 
-### `ComparablesDatabase.tsx`
-- Change `itemsPerPage` from existing value to 8
-- Replace custom pagination block with `PaginationControls`
+**Middle — Step grid**
+- Scrollable grid of mini step buttons (numbered 1–N)
+- Each button shows step number + short title on hover
+- Steps already shown: dimmed/muted colour
+- Current step: highlighted with primary ring
+- Future steps: dark background
+- Click any step to jump directly to it
 
-### `ImportHistory.tsx`
-- Remove `ScrollArea` wrapper around table
-- Add `usePagination` hook on `history` array
-- Render `PaginationControls` below table
+**Bottom — Speaker notes panel**
+- Step title in large font (~20px)
+- `explanation` text in ~16px
+- New `speakerNotes` field (stored in `demo_steps` DB table) displayed below — this is the detailed presenter script text, larger and more verbose than the audience-facing explanation
+- Auto-scrolls to current step's notes
 
-### `ScheduledReports.tsx`
-- Add `usePagination` on `schedules` array
-- Paginate the grid of schedule cards
+### 3. Modified: `DemoContext.tsx`
+- Add `isSpeakerMode: boolean` and `setSpeakerMode` to state/context
+- Add `jumpToStep(index: number)` action that navigates directly to any step
+- Add `visitedSteps: Set<number>` to track which steps have been shown (for dimming in grid)
 
-### `ValuationHistory.tsx`
-- Replace `ScrollArea` with paginated list
-- Add `usePagination` on `filteredValuations`
-- Render `PaginationControls` below items
-- Reset page on filter change
+### 4. Modified: `DemoControlBar.tsx`
+- Add "Pop Out" icon button next to the Settings gear
+- When `isSpeakerMode` is true, return `null` (hide inline bar entirely)
 
-### `VersionHistory.tsx`
-- Replace `ScrollArea` with paginated list
-- Add `usePagination` on `versions`
+### 5. BroadcastChannel sync layer — `useDemoChannel.ts`
+- Main window broadcasts state on every change: `{ type: 'state', payload: { currentStepIndex, isPaused, totalSteps, steps, ... } }`
+- Speaker window sends commands back: `{ type: 'command', action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo', index?: number }`
+- Main window's DemoContext listens for commands and dispatches accordingly
+- Handles channel cleanup on unmount
 
-### `UserManagementPanel.tsx`
-- Add pagination to active users table, pending users table, and audit log table (3 separate `usePagination` calls)
+### 6. Database change
+- Add `speaker_notes TEXT` column to `demo_steps` table — longer, presenter-oriented descriptions
+- Populate with richer content for each step (can be done via migration with default text derived from existing `description`)
 
-### `MLPerformanceReports.tsx`
-- Remove `.slice(0, 10)` on model versions
-- Add `usePagination` on full `modelVersions` array
+### 7. Route addition
+- Add `/speaker-view` to `App.tsx` — renders `SpeakerView` without `MainLayout` wrapper
+- Page includes its own `DemoProvider` wrapper that syncs state via BroadcastChannel rather than owning it
 
-### `EnhancedBusSelector.tsx`
-- Add `usePagination` on `filteredBuses`
-- Show pagination controls below the bus list inside ScrollArea
+## Speaker View UI Details
 
-### `DemoStepsManager.tsx`
-- Add `usePagination` on steps array
-- Note: drag-and-drop reordering applies to full array, pagination is display-only
+- Dark background (`bg-zinc-950`) for stage readability
+- Step grid uses ~48px square buttons with step numbers
+- Colour coding: shown steps → `bg-zinc-700/50 text-zinc-400`, current → `bg-primary text-primary-foreground ring-2`, future → `bg-zinc-800 text-zinc-300`
+- Font sizes: title 24px, notes 18px, controls 20px
+- Responsive: works at 800×600 minimum but expands to fill larger monitors
+- "Dock Back" button closes the window and sends a `dock` command via BroadcastChannel
 
-### `VINAuctionQualityAnalytics.tsx`
-- Remove `.slice(0, 50)`
-- Add `usePagination` on `filteredSummaries`
+## Files to create/modify
 
-## Technical Notes
-- The `usePagination` hook will accept a dependency array for auto-reset (e.g., when search/filter changes, page resets to 1)
-- `PaginationControls` will be a pure presentational component — no data fetching, purely client-side slicing
-- Existing server-side `.limit()` calls remain unchanged (they fetch enough data); pagination is purely client-side display
-- The "Go to page" input validates: must be 1–totalPages, pressing Enter navigates
+| File | Action |
+|------|--------|
+| `src/hooks/useDemoChannel.ts` | Create — BroadcastChannel sync hook |
+| `src/pages/SpeakerView.tsx` | Create — Full speaker view page |
+| `src/components/demo/DemoContext.tsx` | Modify — Add speakerMode, jumpToStep, visitedSteps |
+| `src/components/demo/DemoControlBar.tsx` | Modify — Add pop-out button, hide when speaker mode |
+| `src/App.tsx` | Modify — Add `/speaker-view` route |
+| DB migration | Add `speaker_notes` column to `demo_steps` |
 
