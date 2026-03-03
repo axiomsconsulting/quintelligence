@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BarChart3, Brain, Clock, History } from 'lucide-react';
+import { useTranslation } from '@/contexts/TranslationContext';
 
 const AnalyticsReports = lazy(() => import('@/components/reports/AnalyticsReports').then(m => ({ default: m.AnalyticsReports })));
 const MLPerformanceReports = lazy(() => import('@/components/reports/MLPerformanceReports').then(m => ({ default: m.MLPerformanceReports })));
@@ -23,6 +24,7 @@ function TabSkeleton() {
 
 export default function Reports() {
   const [searchParams] = useSearchParams();
+  const { t } = useTranslation();
   const tabParam = searchParams.get('tab');
   const subTabParam = searchParams.get('subtab');
   const [activeTab, setActiveTab] = useState(tabParam || 'analytics');
@@ -34,9 +36,9 @@ export default function Reports() {
   return (
     <div className="space-y-6">
       <header>
-        <h1 className="page-title">Reports Center</h1>
+        <h1 className="page-title">{t('reports.title', 'Reports Center')}</h1>
         <p className="page-description">
-          Central hub for analytics, ML performance tracking, and scheduled reports.
+          {t('reports.description', 'Central hub for analytics, ML performance tracking, and scheduled reports.')}
         </p>
       </header>
 

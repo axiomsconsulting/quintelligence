@@ -173,7 +173,7 @@ export function AppSidebar({ collapsed, pinned, onToggle, onPinToggle }: AppSide
                             )}
                           >
                             <group.parent.icon className="w-3.5 h-3.5 flex-shrink-0" />
-                            <span>{group.parent.label}</span>
+                            <span>{t(group.parent.labelKey || '', group.parent.label)}</span>
                           </button>
                           {hasChildren && (
                             <div className="pl-4 space-y-0.5">
@@ -188,7 +188,7 @@ export function AppSidebar({ collapsed, pinned, onToggle, onPinToggle }: AppSide
                                   )}
                                 >
                                   <child.icon className="w-3 h-3 flex-shrink-0" />
-                                  <span>{child.label}</span>
+                                  <span>{t(child.labelKey || '', child.label)}</span>
                                 </button>
                               ))}
                             </div>

@@ -22,6 +22,7 @@ import {
 import { toast } from "sonner";
 import { downloadCSV } from "@/lib/csv-export";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { FeatureExplorerCard } from "@/components/dashboard/FeatureExplorerCard";
 import { DashboardStatsGrid } from "@/components/dashboard/DashboardStatsGrid";
 import { ActivitySummaryBanner } from "@/components/dashboard/ActivitySummaryBanner";
@@ -63,6 +64,7 @@ type SortOption = 'recent-added' | 'recent-valuations' | 'reserve-high' | 'reser
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const { t } = useTranslation();
   const [searchParams] = useSearchParams();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -345,19 +347,19 @@ export default function Dashboard() {
     <div className="animate-fade-in">
       <header className="page-header flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="page-title">Welcome back, {displayName}!</h1>
+          <h1 className="page-title">{t('dashboard.welcome', 'Welcome back')}, {displayName}!</h1>
           <p className="page-description">
-            Here's an overview of your bus valuation operations
+            {t('dashboard.overviewDescription', "Here's an overview of your bus valuation operations")}
           </p>
         </div>
         <div className="flex items-center gap-3">
           <Button onClick={() => navigate('/valuation')} className="gap-2">
             <ListPlus className="w-4 h-4" />
-            New Valuation
+            {t('valuation.newValuation', 'New Valuation')}
           </Button>
           <Button variant="outline" onClick={() => navigate('/model-hub?tab=import')} className="gap-2">
             <Upload className="w-4 h-4" />
-            Import Data
+            {t('models.importData', 'Import Data')}
           </Button>
         </div>
       </header>
@@ -379,9 +381,9 @@ export default function Dashboard() {
       <div ref={assetInventoryRef} className="stat-card mb-8 scroll-mt-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
           <div>
-            <h2 className="text-lg font-semibold">Asset Inventory</h2>
+            <h2 className="text-lg font-semibold">{t('dashboard.assetInventory', 'Asset Inventory')}</h2>
             <p className="text-sm text-muted-foreground">
-              {sortedBuses.length} assets matching filters
+              {sortedBuses.length} {t('dashboard.assetsMatchingFilters', 'assets matching filters')}
             </p>
           </div>
           
@@ -389,7 +391,7 @@ export default function Dashboard() {
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
               <Input
-                placeholder="Search by make, model, VIN..."
+                placeholder={t('dashboard.searchPlaceholder', 'Search by make, model, VIN...')}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="pl-9 w-64"
