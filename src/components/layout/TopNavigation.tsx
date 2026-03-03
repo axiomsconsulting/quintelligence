@@ -142,7 +142,7 @@ export function TopNavigation() {
                             )}
                           >
                             <group.parent.icon className="w-3.5 h-3.5" />
-                            {group.parent.label}
+                            {t(group.parent.labelKey || '', group.parent.label)}
                           </button>
                           {group.children.map(child => (
                             <button
@@ -155,7 +155,7 @@ export function TopNavigation() {
                               )}
                             >
                               <child.icon className="w-3 h-3" />
-                              {child.label}
+                              {t(child.labelKey || '', child.label)}
                             </button>
                           ))}
                         </div>
@@ -246,7 +246,7 @@ export function TopNavigation() {
                           )}
                         >
                           <group.parent.icon className="w-3.5 h-3.5" />
-                          {group.parent.label}
+                          {t(group.parent.labelKey || '', group.parent.label)}
                         </button>
                         {group.children.map(child => (
                           <button
@@ -259,7 +259,7 @@ export function TopNavigation() {
                             )}
                           >
                             <child.icon className="w-3 h-3" />
-                            {child.label}
+                            {t(child.labelKey || '', child.label)}
                           </button>
                         ))}
                       </div>

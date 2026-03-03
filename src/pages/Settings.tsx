@@ -12,6 +12,7 @@ import { DemoSettingsPanel } from "@/components/settings/DemoSettingsPanel";
 import { DemoStepsManager } from "@/components/settings/DemoStepsManager";
 import { useAuth } from "@/contexts/AuthContext";
 import { useLayout } from "@/contexts/LayoutContext";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +22,7 @@ export default function Settings() {
   const tabParam = searchParams.get('tab');
   const { isAdmin, user } = useAuth();
   const { layoutMode, setLayoutMode, enableSubMenus, setEnableSubMenus } = useLayout();
+  const { t } = useTranslation();
   const { canViewAdminFeatures, canManageBranding } = useRolePermissions();
   const [activeTab, setActiveTab] = useState(tabParam || (canViewAdminFeatures ? "branding" : "general"));
   const [notifications, setNotifications] = useState({
@@ -81,9 +83,9 @@ export default function Settings() {
   return (
     <div className="animate-fade-in">
       <header className="page-header">
-        <h1 className="page-title">Settings</h1>
+        <h1 className="page-title">{t('settings.title', 'Settings')}</h1>
         <p className="page-description">
-          Configure your valuation engine preferences
+          {t('settings.description', 'Configure your valuation engine preferences')}
         </p>
       </header>
 
@@ -92,40 +94,40 @@ export default function Settings() {
           {canViewAdminFeatures && (
             <TabsTrigger value="branding" className="gap-2">
               <Palette className="h-4 w-4" />
-              Branding
+              {t('settings.branding', 'Branding')}
             </TabsTrigger>
           )}
           <TabsTrigger value="general" className="gap-2">
             <SlidersHorizontal className="h-4 w-4" />
-            General
+            {t('settings.general', 'General')}
           </TabsTrigger>
           <TabsTrigger value="notifications" className="gap-2">
             <Bell className="h-4 w-4" />
-            Notifications
+            {t('settings.notifications', 'Notifications')}
           </TabsTrigger>
           <TabsTrigger value="storage" className="gap-2">
             <HardDrive className="h-4 w-4" />
-            Storage
+            {t('settings.about.storageUsage', 'Storage')}
           </TabsTrigger>
           {canViewAdminFeatures && (
             <TabsTrigger value="users" className="gap-2">
               <Users className="h-4 w-4" />
-              Users
+              {t('settings.users', 'Users')}
             </TabsTrigger>
           )}
           {canViewAdminFeatures && (
             <TabsTrigger value="features" className="gap-2">
               <Sparkles className="h-4 w-4" />
-              Features
+              {t('settings.features', 'Features')}
             </TabsTrigger>
           )}
           <TabsTrigger value="versions" className="gap-2">
             <History className="h-4 w-4" />
-            Versions
+            {t('settings.versions', 'Versions')}
           </TabsTrigger>
           <TabsTrigger value="about" className="gap-2">
             <Info className="h-4 w-4" />
-            About
+            {t('settings.about', 'About')}
           </TabsTrigger>
         </TabsList>
 
@@ -144,12 +146,12 @@ export default function Settings() {
                 <div className="p-2 rounded-lg bg-primary/10">
                   <SettingsIcon className="w-5 h-5 text-primary" />
                 </div>
-                <h2 className="text-lg font-semibold">General</h2>
+                <h2 className="text-lg font-semibold">{t('settings.general', 'General')}</h2>
               </div>
 
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium mb-2">Default Currency</label>
+                  <label className="block text-sm font-medium mb-2">{t('settings.defaultCurrency', 'Default Currency')}</label>
                   <select className="input-field w-full max-w-xs">
                     <option value="EUR">EUR (€)</option>
                     <option value="GBP">GBP (£)</option>
@@ -157,7 +159,7 @@ export default function Settings() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-sm font-medium mb-2">Default Region</label>
+                  <label className="block text-sm font-medium mb-2">{t('settings.defaultRegion', 'Default Region')}</label>
                   <select className="input-field w-full max-w-xs">
                     <option value="western-europe">Western Europe</option>
                     <option value="eastern-europe">Eastern Europe</option>
@@ -175,8 +177,8 @@ export default function Settings() {
                   <Monitor className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Navigation Layout</h2>
-                  <p className="text-sm text-muted-foreground">Choose how the menu is displayed on desktop</p>
+                  <h2 className="text-lg font-semibold">{t('settings.navLayout', 'Navigation Layout')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('settings.navLayoutDesc', 'Choose how the menu is displayed on desktop')}</p>
                 </div>
               </div>
 
@@ -272,8 +274,8 @@ export default function Settings() {
                   <SlidersHorizontal className="w-5 h-5 text-primary" />
                 </div>
                 <div>
-                  <h2 className="text-lg font-semibold">Navigation Sub-Menus</h2>
-                  <p className="text-sm text-muted-foreground">Show tab shortcuts in navigation items</p>
+                  <h2 className="text-lg font-semibold">{t('settings.navSubMenus', 'Navigation Sub-Menus')}</h2>
+                  <p className="text-sm text-muted-foreground">{t('settings.navSubMenusDesc', 'Show tab shortcuts in navigation items')}</p>
                 </div>
               </div>
 
@@ -310,7 +312,7 @@ export default function Settings() {
                 <div className="p-2 rounded-lg bg-primary/10">
                   <Palette className="w-5 h-5 text-primary" />
                 </div>
-                <h2 className="text-lg font-semibold">Theme</h2>
+                <h2 className="text-lg font-semibold">{t('settings.theme', 'Theme')}</h2>
               </div>
 
               <div className="flex gap-4">
@@ -334,7 +336,7 @@ export default function Settings() {
               <div className="p-2 rounded-lg bg-primary/10">
                 <Bell className="w-5 h-5 text-primary" />
               </div>
-              <h2 className="text-lg font-semibold">Notifications</h2>
+              <h2 className="text-lg font-semibold">{t('settings.notifications', 'Notifications')}</h2>
             </div>
 
             <div className="space-y-4">
