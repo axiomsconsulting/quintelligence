@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
@@ -53,6 +54,7 @@ export function PriceAdjustmentControls({
   onStartingPriceRatioChange,
   onReservePriceRatioChange,
 }: PriceAdjustmentControlsProps) {
+  const { t } = useTranslation();
   // ML Valuation is FIXED - this is the algorithm's output
   const mlValuation = baseReservePrice;
   
@@ -92,7 +94,7 @@ export function PriceAdjustmentControls({
         <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2 text-lg">
             <Settings2 className="w-5 h-5 text-primary" />
-            Price Adjustment Controls
+            {t('priceAdj.title', 'Price Adjustment Controls')}
           </CardTitle>
           <TooltipProvider>
             <Tooltip>
@@ -101,8 +103,7 @@ export function PriceAdjustmentControls({
               </TooltipTrigger>
               <TooltipContent className="max-w-sm">
                 <p className="text-xs">
-                  Based on Han et al. (2021) research: Lower reserves attract more bidders (Competition Effect), 
-                  while higher reserves anchor bidder expectations (Reference Price Effect).
+                  {t('priceAdj.researchNote', 'Based on Han et al. (2021) research: Lower reserves attract more bidders (Competition Effect), while higher reserves anchor bidder expectations (Reference Price Effect).')}
                 </p>
               </TooltipContent>
             </Tooltip>
@@ -116,12 +117,12 @@ export function PriceAdjustmentControls({
           <div className="p-3 rounded-lg bg-blue-500/10 border border-blue-500/20 text-center">
             <div className="flex items-center justify-center gap-1 text-blue-600 dark:text-blue-400 mb-1">
               <Target className="w-3 h-3" />
-              <span className="text-[10px] font-medium">ML Valuation</span>
+              <span className="text-[10px] font-medium">{t('priceAdj.mlValuation', 'ML Valuation')}</span>
             </div>
             <p className="text-lg font-bold font-mono text-blue-600 dark:text-blue-400">
               €{mlValuation.toLocaleString()}
             </p>
-            <p className="text-[10px] text-muted-foreground">Fixed</p>
+            <p className="text-[10px] text-muted-foreground">{t('priceAdj.fixed', 'Fixed')}</p>
           </div>
           
           {/* Seller Ask (if available) */}
@@ -129,7 +130,7 @@ export function PriceAdjustmentControls({
             <div className="p-3 rounded-lg bg-muted/30 border text-center">
               <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
                 <TrendingUp className="w-3 h-3" />
-                <span className="text-[10px] font-medium">Seller Ask</span>
+                <span className="text-[10px] font-medium">{t('priceAdj.sellerAsk', 'Seller Ask')}</span>
               </div>
               <p className="text-lg font-bold font-mono">
                 €{sellerAskPrice.toLocaleString()}
@@ -144,7 +145,7 @@ export function PriceAdjustmentControls({
           <div className="p-3 rounded-lg bg-primary/10 border border-primary/20 text-center">
             <div className="flex items-center justify-center gap-1 text-primary mb-1">
               <Lock className="w-3 h-3" />
-              <span className="text-[10px] font-medium">Reserve</span>
+              <span className="text-[10px] font-medium">{t('priceAdj.reserve', 'Reserve')}</span>
             </div>
             <p className="text-lg font-bold font-mono text-primary">
               €{effectiveReservePrice.toLocaleString()}
@@ -158,7 +159,7 @@ export function PriceAdjustmentControls({
           <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-center">
             <div className="flex items-center justify-center gap-1 text-amber-600 dark:text-amber-400 mb-1">
               <Gavel className="w-3 h-3" />
-              <span className="text-[10px] font-medium">Starting</span>
+              <span className="text-[10px] font-medium">{t('priceAdj.starting', 'Starting')}</span>
             </div>
             <p className="text-lg font-bold font-mono text-amber-600 dark:text-amber-400">
               €{effectiveStartingPrice.toLocaleString()}
@@ -172,7 +173,7 @@ export function PriceAdjustmentControls({
           <div className="p-3 rounded-lg bg-background border text-center">
             <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
               <Percent className="w-3 h-3" />
-              <span className="text-[10px] font-medium">Sale Prob.</span>
+              <span className="text-[10px] font-medium">{t('priceAdj.saleProb', 'Sale Prob.')}</span>
             </div>
             <p className={`text-lg font-bold font-mono ${getSaleProbabilityColor(saleProbability)}`}>
               {(saleProbability * 100).toFixed(0)}%
@@ -192,7 +193,7 @@ export function PriceAdjustmentControls({
           <div className="p-3 rounded-lg bg-background border text-center">
             <div className="flex items-center justify-center gap-1 text-muted-foreground mb-1">
               <Users className="w-3 h-3" />
-              <span className="text-[10px] font-medium">Bidders</span>
+              <span className="text-[10px] font-medium">{t('priceAdj.bidders', 'Bidders')}</span>
             </div>
             <p className={`text-lg font-bold font-mono ${getBidderAttractionColor(bidderAttraction)}`}>
               {bidderAttraction}
@@ -214,14 +215,14 @@ export function PriceAdjustmentControls({
           <div className="flex items-center justify-between">
             <Label className="flex items-center gap-2">
               <Lock className="w-4 h-4 text-primary" />
-              Reserve Price Ratio
+              {t('priceAdj.reservePriceRatio', 'Reserve Price Ratio')}
             </Label>
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="font-mono">
                 {(reservePriceRatio * 100).toFixed(0)}%
               </Badge>
               <span className="text-xs text-muted-foreground">
-                of ML Valuation
+                {t('priceAdj.ofMLValuation', 'of ML Valuation')}
               </span>
             </div>
           </div>
@@ -253,13 +254,13 @@ export function PriceAdjustmentControls({
           <div className="flex items-center justify-between">
             <Label className="flex items-center gap-2">
               <Gavel className="w-4 h-4 text-amber-500" />
-              Starting Price Ratio
+              {t('priceAdj.startingPriceRatio', 'Starting Price Ratio')}
             </Label>
             <div className="flex items-center gap-2">
               <Badge variant="outline" className="font-mono text-amber-600">
                 {(startingPriceRatio * 100).toFixed(0)}%
               </Badge>
-              <span className="text-xs text-muted-foreground">of Reserve Price</span>
+              <span className="text-xs text-muted-foreground">{t('priceAdj.ofReservePrice', 'of Reserve Price')}</span>
             </div>
           </div>
           
@@ -287,11 +288,11 @@ export function PriceAdjustmentControls({
 
         {/* Mathematical Analysis */}
         <div className="pt-4 border-t border-border">
-          <p className="text-xs font-medium text-muted-foreground mb-3">Price Flow Analysis</p>
+          <p className="text-xs font-medium text-muted-foreground mb-3">{t('priceAdj.priceFlowAnalysis', 'Price Flow Analysis')}</p>
           <div className="flex items-center justify-between gap-2 text-sm">
             <div className="flex-1 text-center">
               <p className="font-mono font-medium text-blue-500">€{mlValuation.toLocaleString()}</p>
-              <p className="text-[10px] text-muted-foreground">ML Valuation</p>
+              <p className="text-[10px] text-muted-foreground">{t('priceAdj.mlValuation', 'ML Valuation')}</p>
             </div>
             <div className="text-muted-foreground">×</div>
             <div className="flex-1 text-center">
@@ -319,7 +320,7 @@ export function PriceAdjustmentControls({
         {/* Academic Insight */}
         <div className="p-3 rounded-lg bg-primary/5 border border-primary/20">
           <p className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">Research Insight:</span>{" "}
+            <span className="font-medium text-foreground">{t('priceAdj.researchInsight', 'Research Insight')}:</span>{" "}
             {reservePriceRatio <= 0.75 
               ? "Low reserves attract more bidders, driving competition and higher ending prices (Han et al., 2021)."
               : reservePriceRatio >= 1.0

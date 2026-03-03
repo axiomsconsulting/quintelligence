@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { useTranslation } from "@/contexts/TranslationContext";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -59,6 +60,7 @@ export function DataQualityFilter({
   showImputations = true,
   onApplyImputations,
 }: DataQualityFilterProps) {
+  const { t } = useTranslation();
   const [showOnlyMLReady, setShowOnlyMLReady] = useState(false);
   const [showOnlyBadData, setShowOnlyBadData] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
@@ -143,7 +145,7 @@ export function DataQualityFilter({
         <div className="p-4 rounded-lg border bg-card">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
             <Filter className="w-4 h-4" />
-            Total Records
+            {t('dataQuality.totalRecords', 'Total Records')}
           </div>
           <p className="text-2xl font-bold font-mono">
             {validationResult.totalRecords}
@@ -153,7 +155,7 @@ export function DataQualityFilter({
         <div className="p-4 rounded-lg border bg-emerald-500/5">
           <div className="flex items-center gap-2 text-sm text-emerald-600 mb-1">
             <CheckCircle2 className="w-4 h-4" />
-            ML Ready
+            {t('dataQuality.mlReady', 'ML Ready')}
           </div>
           <p className="text-2xl font-bold font-mono text-emerald-600">
             {validationResult.mlReadyCount}
@@ -163,7 +165,7 @@ export function DataQualityFilter({
         <div className="p-4 rounded-lg border bg-destructive/5">
           <div className="flex items-center gap-2 text-sm text-destructive mb-1">
             <XCircle className="w-4 h-4" />
-            Bad Data (Excluded)
+            {t('dataQuality.badData', 'Bad Data (Excluded)')}
           </div>
           <p className="text-2xl font-bold font-mono text-destructive">
             {badDataCount}
@@ -174,7 +176,7 @@ export function DataQualityFilter({
         <div className="p-4 rounded-lg border bg-card">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
             <Sparkles className="w-4 h-4" />
-            Avg Quality Score
+            {t('dataQuality.avgQualityScore', 'Avg Quality Score')}
           </div>
           <div className="flex items-center gap-3">
             <p className="text-2xl font-bold font-mono">
@@ -198,7 +200,7 @@ export function DataQualityFilter({
           />
           <Label htmlFor="ml-ready" className="flex items-center gap-2 cursor-pointer">
             <Eye className="w-4 h-4" />
-            Show Only ML-Ready Data
+            {t('dataQuality.showOnlyMLReady', 'Show Only ML-Ready Data')}
           </Label>
         </div>
 
@@ -213,12 +215,12 @@ export function DataQualityFilter({
           />
           <Label htmlFor="bad-data" className="flex items-center gap-2 cursor-pointer">
             <EyeOff className="w-4 h-4" />
-            Show Only Bad Data (with suggestions)
+            {t('dataQuality.showOnlyBadData', 'Show Only Bad Data (with suggestions)')}
           </Label>
         </div>
 
         <div className="ml-auto text-sm text-muted-foreground">
-          Showing {filteredRecords.length} of {validationResult.totalRecords} records
+          {t('dataQuality.showing', 'Showing')} {filteredRecords.length} {t('dataQuality.of', 'of')} {validationResult.totalRecords} {t('dataQuality.records', 'records')}
         </div>
       </div>
 

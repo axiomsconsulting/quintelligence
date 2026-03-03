@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,6 +40,7 @@ export function MarketPositionChart({
   model, 
   year 
 }: MarketPositionChartProps) {
+  const { t } = useTranslation();
   // Fetch comparable prices from database
   const { data: marketData, isLoading } = useQuery({
     queryKey: ['market-distribution', make, year],
@@ -126,11 +128,11 @@ export function MarketPositionChart({
 
   // Determine position label
   const getPositionLabel = (percentile: number | null) => {
-    if (percentile === null) return { label: 'Unknown', color: 'text-muted-foreground', badge: 'outline' as const };
-    if (percentile <= 25) return { label: 'Budget Tier', color: 'text-emerald-600', badge: 'default' as const };
-    if (percentile <= 50) return { label: 'Value Segment', color: 'text-blue-600', badge: 'secondary' as const };
-    if (percentile <= 75) return { label: 'Mid-Market', color: 'text-amber-600', badge: 'secondary' as const };
-    return { label: 'Premium Tier', color: 'text-purple-600', badge: 'default' as const };
+    if (percentile === null) return { label: t('common.noData', 'Unknown'), color: 'text-muted-foreground', badge: 'outline' as const };
+    if (percentile <= 25) return { label: t('market.budgetTier', 'Budget Tier'), color: 'text-emerald-600', badge: 'default' as const };
+    if (percentile <= 50) return { label: t('market.valueSegment', 'Value Segment'), color: 'text-blue-600', badge: 'secondary' as const };
+    if (percentile <= 75) return { label: t('market.midMarket', 'Mid-Market'), color: 'text-amber-600', badge: 'secondary' as const };
+    return { label: t('market.premiumTier', 'Premium Tier'), color: 'text-purple-600', badge: 'default' as const };
   };
 
   const position = getPositionLabel(distributionData.percentile);
@@ -141,7 +143,7 @@ export function MarketPositionChart({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <TrendingUp className="w-5 h-5 text-primary" />
-            Market Position
+            {t('market.position', 'Market Position')}
           </CardTitle>
         </CardHeader>
         <CardContent className="flex items-center justify-center h-48">
@@ -157,16 +159,16 @@ export function MarketPositionChart({
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-lg">
             <TrendingUp className="w-5 h-5 text-primary" />
-            Market Position
+            {t('market.position', 'Market Position')}
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col items-center justify-center h-48 text-center">
           <AlertTriangle className="w-8 h-8 text-muted-foreground mb-2" />
           <p className="text-sm text-muted-foreground">
-            Insufficient market data for distribution analysis
+            {t('market.insufficientData', 'Insufficient market data for distribution analysis')}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
-            Add more comparable sales to enable this feature
+            {t('market.addMoreComparables', 'Add more comparable sales to enable this feature')}
           </p>
         </CardContent>
       </Card>
@@ -181,31 +183,31 @@ export function MarketPositionChart({
         <div className="flex items-start justify-between">
           <CardTitle className="flex items-center gap-2 text-lg">
             <TrendingUp className="w-5 h-5 text-primary" />
-            Market Position
+            {t('market.position', 'Market Position')}
           </CardTitle>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger>
                 <Badge variant="outline" className="text-xs">
                   <Database className="w-3 h-3 mr-1" />
-                  {stats.count} listings
+                  {stats.count} {t('market.listings', 'listings')}
                 </Badge>
               </TooltipTrigger>
               <TooltipContent>
-                <p className="text-xs">Based on {stats.count} comparable listings from database</p>
+                <p className="text-xs">{t('market.basedOn', 'Based on')} {stats.count} {t('market.comparableListings', 'comparable listings from database')}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
         </div>
         <p className="text-sm text-muted-foreground">
-          Where this valuation sits in the current market
+          {t('market.whereValuationSits', 'Where this valuation sits in the current market')}
         </p>
       </CardHeader>
       <CardContent>
         {/* Position Summary */}
         <div className="flex items-center justify-between mb-4 p-3 bg-muted/30 rounded-lg">
           <div>
-            <p className="text-sm text-muted-foreground">Your Price Position</p>
+            <p className="text-sm text-muted-foreground">{t('market.yourPricePosition', 'Your Price Position')}</p>
             <p className="text-2xl font-bold font-mono">
               {percentile}<span className="text-base font-normal text-muted-foreground">th percentile</span>
             </p>

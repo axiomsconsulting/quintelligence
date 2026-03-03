@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -27,36 +28,36 @@ interface FeatureGroup {
   factors: ValuationFactor[];
 }
 
-const CATEGORY_CONFIG: Record<FeatureCategory, { label: string; icon: React.ReactNode; keywords: string[] }> = {
+const getCategoryConfig = (t: (key: string, fallback?: string) => string): Record<FeatureCategory, { label: string; icon: React.ReactNode; keywords: string[] }> => ({
   core: {
-    label: 'Core Attributes',
+    label: t('feature.coreAttributes', 'Core Attributes'),
     icon: <Zap className="w-4 h-4" />,
     keywords: ['age', 'euro', 'brand', 'mileage', 'year']
   },
   technical: {
-    label: 'Technical Specifications',
+    label: t('feature.technicalSpecs', 'Technical Specifications'),
     icon: <Settings2 className="w-4 h-4" />,
     keywords: ['engine', 'gearbox', 'fuel', 'deck', 'axle', 'height', 'power']
   },
   condition: {
-    label: 'Condition & History',
+    label: t('feature.conditionHistory', 'Condition & History'),
     icon: <Shield className="w-4 h-4" />,
     keywords: ['condition', 'service', 'history', 'auction']
   },
   convenience: {
-    label: 'Convenience Features',
+    label: t('feature.convenienceFeatures', 'Convenience Features'),
     icon: <Star className="w-4 h-4" />,
     keywords: ['feature', 'wifi', 'toilet', 'cctv', 'monitor', 'leather', 'premium']
   },
   market: {
-    label: 'Market Context',
+    label: t('feature.marketContext', 'Market Context'),
     icon: <Layers className="w-4 h-4" />,
     keywords: ['urgency', 'seller', 'buyer', 'market', 'scrap']
   }
-};
+});
 
-function categorizeFactors(factors: ValuationFactor[]): FeatureGroup[] {
-  const groups: FeatureGroup[] = Object.entries(CATEGORY_CONFIG).map(([id, config]) => ({
+function categorizeFactors(factors: ValuationFactor[], categoryConfig: Record<FeatureCategory, { label: string; icon: React.ReactNode; keywords: string[] }>): FeatureGroup[] {
+  const groups: FeatureGroup[] = Object.entries(categoryConfig).map(([id, config]) => ({
     id: id as FeatureCategory,
     label: config.label,
     icon: config.icon,
@@ -67,7 +68,7 @@ function categorizeFactors(factors: ValuationFactor[]): FeatureGroup[] {
     const lowerName = factor.name.toLowerCase();
     let assigned = false;
     
-    for (const [id, config] of Object.entries(CATEGORY_CONFIG)) {
+    for (const [id, config] of Object.entries(categoryConfig)) {
       if (config.keywords.some(kw => lowerName.includes(kw))) {
         const group = groups.find(g => g.id === id);
         if (group) {
@@ -78,7 +79,6 @@ function categorizeFactors(factors: ValuationFactor[]): FeatureGroup[] {
       }
     }
     
-    // Default to market context if not matched
     if (!assigned) {
       const marketGroup = groups.find(g => g.id === 'market');
       if (marketGroup) {
@@ -103,6 +103,7 @@ interface FeatureInfluencePanelProps {
 }
 
 export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePanelProps) {
+  const { t } = useTranslation();
   const [expandedGroups, setExpandedGroups] = useState<Set<FeatureCategory>>(new Set(['core']));
 
   const toggleGroup = (id: FeatureCategory) => {
@@ -117,7 +118,8 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
     });
   };
 
-  const groups = useMemo(() => categorizeFactors(factors), [factors]);
+  const categoryConfig = useMemo(() => getCategoryConfig(t), [t]);
+  const groups = useMemo(() => categorizeFactors(factors, categoryConfig), [factors, categoryConfig]);
 
   const factorsByInfluence = useMemo(() => {
     const definite = factors.filter(f => getInfluenceLevel(f.currencyContribution || 0) === 'definite');
@@ -184,14 +186,14 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
       <CardHeader className="pb-4">
         <CardTitle className="flex items-center gap-2 text-lg">
           <Layers className="w-5 h-5 text-primary" />
-          Feature Influence Analysis
+          {t('feature.influenceAnalysis', 'Feature Influence Analysis')}
         </CardTitle>
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="by-influence" className="w-full">
           <TabsList className="grid w-full grid-cols-2 mb-4">
-            <TabsTrigger value="by-influence">By Influence Level</TabsTrigger>
-            <TabsTrigger value="by-category">By Category</TabsTrigger>
+            <TabsTrigger value="by-influence">{t('feature.byInfluenceLevel', 'By Influence Level')}</TabsTrigger>
+            <TabsTrigger value="by-category">{t('feature.byCategory', 'By Category')}</TabsTrigger>
           </TabsList>
           
           {/* By Influence Level */}
@@ -199,15 +201,15 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
             {/* Definite Influence */}
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Badge className="bg-emerald-500 hover:bg-emerald-600">Definite Influence</Badge>
-                <span className="text-xs text-muted-foreground">€5,000+ impact</span>
+                <Badge className="bg-emerald-500 hover:bg-emerald-600">{t('feature.definiteInfluence', 'Definite Influence')}</Badge>
+                <span className="text-xs text-muted-foreground">{t('feature.impact5000', '€5,000+ impact')}</span>
               </div>
               <div className="space-y-2">
                 {factorsByInfluence.definite.length > 0 ? (
                   factorsByInfluence.definite.map(f => renderFactorItem(f))
                 ) : (
                   <p className="text-sm text-muted-foreground p-3 bg-muted/20 rounded-lg">
-                    No factors with definite influence
+                    {t('feature.noFactorsDefinite', 'No factors with definite influence')}
                   </p>
                 )}
               </div>
@@ -217,16 +219,16 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
             <div className="space-y-2">
               <div className="flex items-center gap-2">
                 <Badge variant="secondary" className="bg-amber-500/20 text-amber-700 hover:bg-amber-500/30">
-                  Partial Influence
+                  {t('feature.partialInfluence', 'Partial Influence')}
                 </Badge>
-                <span className="text-xs text-muted-foreground">€1,000-5,000 impact</span>
+                <span className="text-xs text-muted-foreground">{t('feature.impact1000', '€1,000-5,000 impact')}</span>
               </div>
               <div className="space-y-2">
                 {factorsByInfluence.partial.length > 0 ? (
                   factorsByInfluence.partial.map(f => renderFactorItem(f))
                 ) : (
                   <p className="text-sm text-muted-foreground p-3 bg-muted/20 rounded-lg">
-                    No factors with partial influence
+                    {t('feature.noFactorsPartial', 'No factors with partial influence')}
                   </p>
                 )}
               </div>
@@ -235,15 +237,15 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
             {/* Minimal Influence */}
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <Badge variant="outline">Minimal Influence</Badge>
-                <span className="text-xs text-muted-foreground">&lt;€1,000 impact</span>
+                <Badge variant="outline">{t('feature.minimalInfluence', 'Minimal Influence')}</Badge>
+                <span className="text-xs text-muted-foreground">{t('feature.impactLow', '<€1,000 impact')}</span>
               </div>
               <div className="space-y-2">
                 {factorsByInfluence.none.length > 0 ? (
                   factorsByInfluence.none.map(f => renderFactorItem(f))
                 ) : (
                   <p className="text-sm text-muted-foreground p-3 bg-muted/20 rounded-lg">
-                    No factors with minimal influence
+                    {t('feature.noFactorsMinimal', 'No factors with minimal influence')}
                   </p>
                 )}
               </div>
@@ -293,12 +295,12 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
         <div className="mt-6 pt-4 border-t border-border">
           <div className="grid grid-cols-3 gap-4 text-center">
             <div>
-              <p className="text-xs text-muted-foreground">ML Valuation</p>
+              <p className="text-xs text-muted-foreground">{t('feature.mlValuation', 'ML Valuation')}</p>
               <p className="font-mono font-semibold text-blue-500">€{basePrice.toLocaleString()}</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5">After all factors applied</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">{t('feature.afterAllFactors', 'After all factors applied')}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Net Factor Impact</p>
+              <p className="text-xs text-muted-foreground">{t('feature.netFactorImpact', 'Net Factor Impact')}</p>
               <p className={`font-mono font-semibold ${
                 factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 
                   ? 'text-emerald-500' : 'text-red-500'
@@ -306,12 +308,12 @@ export function FeatureInfluencePanel({ factors, basePrice }: FeatureInfluencePa
                 {factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0) >= 0 ? '+' : ''}
                 €{factors.reduce((sum, f) => sum + (f.currencyContribution || 0), 0).toLocaleString()}
               </p>
-              <p className="text-[10px] text-muted-foreground mt-0.5">Cumulative € adjustments</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">{t('feature.cumulativeAdjustments', 'Cumulative € adjustments')}</p>
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Predictors Used</p>
+              <p className="text-xs text-muted-foreground">{t('feature.predictorsUsed', 'Predictors Used')}</p>
               <p className="font-mono font-semibold">{factors.length}</p>
-              <p className="text-[10px] text-muted-foreground mt-0.5">ML features</p>
+              <p className="text-[10px] text-muted-foreground mt-0.5">{t('feature.mlFeatures', 'ML features')}</p>
             </div>
           </div>
           

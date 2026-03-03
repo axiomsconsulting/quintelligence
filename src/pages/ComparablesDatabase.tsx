@@ -760,9 +760,9 @@ export default function ComparablesDatabase() {
               <CardHeader className="space-y-4">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
-                    <CardTitle>Scraped Comparables</CardTitle>
+                    <CardTitle>{t('comparables.scrapedComparables', 'Scraped Comparables')}</CardTitle>
                     <CardDescription>
-                      {sortedComparables.length} records matching filters
+                      {sortedComparables.length} {t('comparables.recordsMatchingFilters', 'records matching filters')}
                     </CardDescription>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -781,7 +781,7 @@ export default function ComparablesDatabase() {
                           disabled={!comparables?.length}
                         >
                           <Download className="h-4 w-4" />
-                          Export CSV
+                          {t('comparables.exportCsv', 'Export CSV')}
                         </Button>
                         <Button 
                           onClick={() => setShowExportDialog(true)}
@@ -791,7 +791,7 @@ export default function ComparablesDatabase() {
                           disabled={eligibleForExport === 0}
                         >
                           <Brain className="h-4 w-4" />
-                          Export to Training
+                          {t('comparables.exportToTraining', 'Export to Training')}
                           {eligibleForExport > 0 && (
                             <Badge variant="secondary" className="ml-1">{eligibleForExport}</Badge>
                           )}
@@ -804,7 +804,7 @@ export default function ComparablesDatabase() {
                           disabled={processedCount === 0}
                         >
                           <RotateCcw className="h-4 w-4" />
-                          Reset Processed
+                          {t('comparables.resetProcessed', 'Reset Processed')}
                           {processedCount > 0 && (
                             <Badge variant="outline" className="ml-1">{processedCount}</Badge>
                           )}
@@ -833,7 +833,7 @@ export default function ComparablesDatabase() {
                   <div className="relative">
                     <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                     <Input
-                      placeholder="Search by make, model, title..."
+                      placeholder={t('comparables.searchPlaceholder', 'Search by make, model, title...')}
                       className="pl-9 w-64"
                       value={searchTerm}
                       onChange={(e) => { setSearchTerm(e.target.value); }}
@@ -851,7 +851,7 @@ export default function ComparablesDatabase() {
                       <SelectValue placeholder="Source" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Sources</SelectItem>
+                      <SelectItem value="all">{t('dropdown.allSources', 'All Sources')}</SelectItem>
                       {uniqueSources.map(src => (
                         <SelectItem key={src} value={src}>{src}</SelectItem>
                       ))}
@@ -864,17 +864,17 @@ export default function ComparablesDatabase() {
                       <SelectValue placeholder="Sort by" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="recent">Recently Scraped</SelectItem>
-                      <SelectItem value="price-high">Price: High → Low</SelectItem>
-                      <SelectItem value="price-low">Price: Low → High</SelectItem>
-                      <SelectItem value="year-new">Year: Newest First</SelectItem>
-                      <SelectItem value="year-old">Year: Oldest First</SelectItem>
-                      <SelectItem value="mileage-high">Mileage: High → Low</SelectItem>
-                      <SelectItem value="mileage-low">Mileage: Low → High</SelectItem>
-                      <SelectItem value="quality-high">Quality: Best First</SelectItem>
-                      <SelectItem value="quality-low">Quality: Worst First</SelectItem>
-                      <SelectItem value="name-az">Name: A → Z</SelectItem>
-                      <SelectItem value="name-za">Name: Z → A</SelectItem>
+                      <SelectItem value="recent">{t('dropdown.recentScraped', 'Recently Scraped')}</SelectItem>
+                      <SelectItem value="price-high">{t('dropdown.priceHigh', 'Price: High → Low')}</SelectItem>
+                      <SelectItem value="price-low">{t('dropdown.priceLow', 'Price: Low → High')}</SelectItem>
+                      <SelectItem value="year-new">{t('dropdown.yearNew', 'Year: Newest First')}</SelectItem>
+                      <SelectItem value="year-old">{t('dropdown.yearOld', 'Year: Oldest First')}</SelectItem>
+                      <SelectItem value="mileage-high">{t('dropdown.mileageHigh', 'Mileage: High → Low')}</SelectItem>
+                      <SelectItem value="mileage-low">{t('dropdown.mileageLow', 'Mileage: Low → High')}</SelectItem>
+                      <SelectItem value="quality-high">{t('dropdown.qualityHigh', 'Quality: Best First')}</SelectItem>
+                      <SelectItem value="quality-low">{t('dropdown.qualityLow', 'Quality: Worst First')}</SelectItem>
+                      <SelectItem value="name-az">{t('dropdown.nameAz', 'Name: A → Z')}</SelectItem>
+                      <SelectItem value="name-za">{t('dropdown.nameZa', 'Name: Z → A')}</SelectItem>
                     </SelectContent>
                   </Select>
 
@@ -885,7 +885,7 @@ export default function ComparablesDatabase() {
                     className="gap-2"
                   >
                     <SlidersHorizontal className="w-4 h-4" />
-                    Filters
+                    {t('comparables.filters', 'Filters')}
                     {activeFilterCount > 0 && (
                       <Badge variant="secondary" className="ml-1 h-5 w-5 p-0 flex items-center justify-center text-xs">
                         {activeFilterCount}
@@ -897,7 +897,7 @@ export default function ComparablesDatabase() {
                   {(activeFilterCount > 0 || searchTerm) && (
                     <Button variant="ghost" size="sm" onClick={clearAllBrowseFilters}>
                       <X className="w-4 h-4 mr-1" />
-                      Clear all
+                      {t('comparables.clearAll', 'Clear all')}
                     </Button>
                   )}
                 </div>
