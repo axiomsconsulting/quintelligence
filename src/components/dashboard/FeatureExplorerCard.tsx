@@ -102,13 +102,12 @@ export function FeatureExplorerCard() {
 
   const handleStartExplore = () => {
     const resumeIndex = lastExploredStepIndex >= 0 ? lastExploredStepIndex + 1 : 0;
-    startDemo(undefined, resumeIndex < totalFeatures ? resumeIndex : 0);
+    startDemo(undefined, resumeIndex < totalFeatures ? resumeIndex : 0, true);
   };
 
   const handleRestart = async (e: React.MouseEvent) => {
     e.stopPropagation();
     await resetExploration();
-    startDemo(undefined, 0);
   };
 
   return (

@@ -41,7 +41,7 @@ interface DemoState {
 interface DemoContextValue extends DemoState {
   currentStep: DemoStep | null;
   totalSteps: number;
-  startDemo: (modeOverride?: DemoMode, startIndex?: number) => void;
+  startDemo: (modeOverride?: DemoMode, startIndex?: number, startPaused?: boolean) => void;
   pauseDemo: () => void;
   resumeDemo: () => void;
   stopDemo: () => void;
@@ -249,18 +249,19 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setState(s => ({ ...s, adminSettings: settings, steps, settingsLoaded: true }));
   }, []);
 
-  const startDemo = useCallback(async (modeOverride?: DemoMode, startIndex?: number) => {
+  const startDemo = useCallback(async (modeOverride?: DemoMode, startIndex?: number, startPaused?: boolean) => {
     const { settings, steps } = await loadFromDatabase();
     const mode = modeOverride || settings.mode;
     const idx = Math.min(startIndex ?? 0, steps.length - 1);
+    const paused = startPaused ?? (mode === 'manual');
     setState(s => ({
       ...s,
       isDemoActive: true,
-      isPaused: mode === 'manual',
+      isPaused: paused,
       pausedByUser: false,
       currentStepIndex: Math.max(0, idx),
       elapsedTime: 0,
-      countdown: mode === 'manual' ? 0 : settings.defaultDelay,
+      countdown: paused ? 0 : settings.defaultDelay,
       stepDelay: settings.defaultDelay,
       scrollSpeed: settings.defaultScrollSpeed,
       mode,
