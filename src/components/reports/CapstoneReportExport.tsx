@@ -168,7 +168,7 @@ export function CapstoneReportExport() {
       doc.addPage();
       renderReferences(doc, margin, contentWidth);
 
-      doc.save('QuIntellIgence_Capstone_Report.pdf');
+      doc.save('Quintelligence_Capstone_Report.pdf');
       setDone(true);
     } catch (err) {
       console.error('PDF generation failed:', err);

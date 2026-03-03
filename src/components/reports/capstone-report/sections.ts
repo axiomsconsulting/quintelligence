@@ -17,7 +17,7 @@ type Counts = Record<string, number>;
 // ================================================================
 export function renderTitlePage(doc: jsPDF, pageWidth: number) {
   doc.setFontSize(32);
-  doc.text('QuIntellIgence', pageWidth / 2, 70, { align: 'center' });
+  doc.text('Quintelligence', pageWidth / 2, 70, { align: 'center' });
   doc.setFontSize(14);
   doc.text('ML-Powered Bus Valuation Platform', pageWidth / 2, 85, { align: 'center' });
   doc.setFontSize(12);
@@ -26,7 +26,11 @@ export function renderTitlePage(doc: jsPDF, pageWidth: number) {
   doc.text('Rome Business School — Master of Artificial Intelligence', pageWidth / 2, 120, { align: 'center' });
   doc.text('In collaboration with Fleequid S.r.l.', pageWidth / 2, 130, { align: 'center' });
   doc.setFontSize(10);
-  doc.text(`Report Generated: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, pageWidth / 2, 150, { align: 'center' });
+  doc.text('Contributors', pageWidth / 2, 148, { align: 'center' });
+  doc.setFontSize(9);
+  doc.text('Swapnil Kashyap · Louis Volschenk · Anneke Heckroodt · Tusar Patel · Georgio Celestre', pageWidth / 2, 157, { align: 'center' });
+  doc.setFontSize(10);
+  doc.text(`Report Generated: ${new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`, pageWidth / 2, 172, { align: 'center' });
   doc.setFontSize(9);
   doc.text('This document contains live data from the production system at the time of generation.', pageWidth / 2, 165, { align: 'center' });
   doc.text('All statistics, examples, and metrics are factual.', pageWidth / 2, 172, { align: 'center' });
@@ -74,7 +78,7 @@ export function renderExecutiveSummary(doc: jsPDF, margin: number, contentWidth:
   let y = addSectionTitle(doc, '1. Executive Summary', margin, 20);
 
   y = addWrappedText(doc,
-    'QuIntellIgence is a full-stack web application designed to address the absence of standardised pricing mechanisms in the European pre-owned bus market. Built in collaboration with Fleequid S.r.l., Italy\'s first online bus auction platform, the system provides transparent, data-driven reserve price recommendations using a multiplicative factor valuation model enhanced by machine learning and artificial intelligence.',
+    'Quintelligence is a full-stack web application designed to address the absence of standardised pricing mechanisms in the European pre-owned bus market. Built in collaboration with Fleequid S.r.l., Italy\'s first online bus auction platform, the system provides transparent, data-driven reserve price recommendations using a multiplicative factor valuation model enhanced by machine learning and artificial intelligence.',
     margin, y, contentWidth, 5);
   y += 4;
   y = addWrappedText(doc,
@@ -132,7 +136,7 @@ export function renderProblemStatement(doc: jsPDF, margin: number, contentWidth:
   y += 4;
   y = addSubsectionTitle(doc, '2.3 Stakeholder Impact', margin, y);
   y = addWrappedText(doc,
-    'For Fleequid\'s account managers, QuIntellIgence replaces subjective pricing with a defensible, data-backed recommendation. For sellers (typically public transport operators and fleet companies), the platform provides confidence that their assets are priced competitively without leaving value on the table. For buyers (operators, dealers, exporters), the transparency of reason codes and comparable sales data builds trust in the auction process.',
+    'For Fleequid\'s account managers, Quintelligence replaces subjective pricing with a defensible, data-backed recommendation. For sellers (typically public transport operators and fleet companies), the platform provides confidence that their assets are priced competitively without leaving value on the table. For buyers (operators, dealers, exporters), the transparency of reason codes and comparable sales data builds trust in the auction process.',
     margin, y, contentWidth, 5);
   return y;
 }
@@ -545,7 +549,7 @@ export function renderChampionChallenger(doc: jsPDF, margin: number, contentWidt
   let y = addSectionTitle(doc, '7. Champion-Challenger Framework', margin, 20);
 
   y = addWrappedText(doc,
-    'Rather than relying on a single pricing model, QuIntellIgence executes three valuation strategies in parallel and selects the most reliable result. This approach is inspired by production ML systems where multiple models compete on the same input, and the "champion" is determined by consensus and data quality — not by a fixed preference.',
+    'Rather than relying on a single pricing model, Quintelligence executes three valuation strategies in parallel and selects the most reliable result. This approach is inspired by production ML systems where multiple models compete on the same input, and the "champion" is determined by consensus and data quality — not by a fixed preference.',
     margin, y, contentWidth, 5);
   y += 4;
 
@@ -645,7 +649,7 @@ export function renderBuyerSellerSentiment(doc: jsPDF, margin: number, contentWi
   let y = addSectionTitle(doc, '9. Buyer & Seller Sentiment Analysis', margin, 20);
 
   y = addWrappedText(doc,
-    'Every feature in QuIntellIgence exists to mediate between two opposing economic forces: the seller\'s desire to maximise revenue and the buyer\'s demand for value. Understanding these sentiments is critical to designing a pricing system that both parties trust.',
+    'Every feature in Quintelligence exists to mediate between two opposing economic forces: the seller\'s desire to maximise revenue and the buyer\'s demand for value. Understanding these sentiments is critical to designing a pricing system that both parties trust.',
     margin, y, contentWidth, 5);
   y += 4;
 
