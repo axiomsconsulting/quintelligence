@@ -368,6 +368,12 @@ export function ValuationReports() {
     }
   };
 
+  const pagination = usePagination({
+    items: filteredAndSortedValuations || [],
+    pageSize: PAGE_SIZE,
+    resetDeps: [searchTerm, dateFilter],
+  });
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -376,12 +382,6 @@ export function ValuationReports() {
       </div>
     );
   }
-
-  const pagination = usePagination({
-    items: filteredAndSortedValuations || [],
-    pageSize: PAGE_SIZE,
-    resetDeps: [searchTerm, dateFilter],
-  });
 
   const handleSearch = (v: string) => { setSearchTerm(v); };
   const handleDateFilter = (v: string) => { setDateFilter(v); };
