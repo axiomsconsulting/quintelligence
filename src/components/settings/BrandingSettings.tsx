@@ -37,7 +37,7 @@ export function BrandingSettings() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { branding, refetch } = useBranding();
-  const { availableLanguages, setLanguage } = useTranslation();
+  const { t, availableLanguages, setLanguage } = useTranslation();
   const { canManageBranding, isSuperuser } = useRolePermissions();
   
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -224,7 +224,7 @@ export function BrandingSettings() {
           <Shield className="h-4 w-4" />
           <AlertDescription className="flex items-center gap-2">
             <Lock className="h-3 w-3" />
-            View-Only Mode: As a Superuser, you can view branding settings but cannot make changes.
+            {t('branding.viewOnlyMode', 'View-Only Mode: As a Superuser, you can view branding settings but cannot make changes.')}
           </AlertDescription>
         </Alert>
       )}
@@ -233,10 +233,10 @@ export function BrandingSettings() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Palette className="h-5 w-5 text-primary" />
-            Branding Settings
+            {t('branding.title', 'Branding Settings')}
           </CardTitle>
           <CardDescription>
-            Customize your application's appearance, logo, and client branding
+            {t('branding.description', "Customize your application's appearance, logo, and client branding")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-6">
@@ -245,7 +245,7 @@ export function BrandingSettings() {
             <div className="space-y-2">
               <Label htmlFor="app_name" className="flex items-center gap-2">
                 <Type className="h-4 w-4" />
-                Application Name
+                {t('branding.appName', 'Application Name')}
               </Label>
               <Input
                 id="app_name"
@@ -255,13 +255,13 @@ export function BrandingSettings() {
                 disabled={isDisabled}
               />
               <p className="text-xs text-muted-foreground">
-                Displayed in the browser tab and throughout the app
+                {t('branding.appNameDesc', 'Displayed in the browser tab and throughout the app')}
               </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="client_name" className="flex items-center gap-2">
                 <Building2 className="h-4 w-4" />
-                Client Name
+                {t('branding.clientName', 'Client Name')}
               </Label>
               <Input
                 id="client_name"
@@ -270,7 +270,7 @@ export function BrandingSettings() {
                 placeholder="Your Company Name"
               />
               <p className="text-xs text-muted-foreground">
-                Shows as "Licensed to [Client Name]" on login and app header
+                {t('branding.clientNameDesc', 'Shows as "Licensed to [Client Name]" on login and app header')}
               </p>
             </div>
           </div>
@@ -278,7 +278,7 @@ export function BrandingSettings() {
           {/* Tagline & Login Description */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
-              <Label htmlFor="tagline">Tagline</Label>
+              <Label htmlFor="tagline">{t('branding.tagline', 'Tagline')}</Label>
               <Input
                 id="tagline"
                 value={formData.tagline}
@@ -286,13 +286,13 @@ export function BrandingSettings() {
                 placeholder="Secure Access Portal"
               />
               <p className="text-xs text-muted-foreground">
-                Displayed below the app name on the login page
+                {t('branding.taglineDesc', 'Displayed below the app name on the login page')}
               </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="login_description" className="flex items-center gap-2">
                 <FileText className="h-4 w-4" />
-                Login Page Description
+                {t('branding.loginDescription', 'Login Page Description')}
               </Label>
               <Textarea
                 id="login_description"
@@ -311,7 +311,7 @@ export function BrandingSettings() {
             <div className="space-y-3">
               <Label className="flex items-center gap-2">
                 <Image className="h-4 w-4" />
-                Logo
+                {t('branding.logo', 'Logo')}
               </Label>
               <div className="flex items-center gap-4">
                 {branding?.logo_url ? (
@@ -344,13 +344,11 @@ export function BrandingSettings() {
                     ) : (
                       <>
                         <Upload className="h-4 w-4 mr-2" />
-                        Upload Logo
+                        {t('branding.uploadLogo', 'Upload Logo')}
                       </>
                     )}
                   </Button>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Recommended: 200x200px PNG or SVG
-                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">{t('branding.logoRecommendation', 'Recommended: 200x200px PNG or SVG')}</p>
                 </div>
               </div>
             </div>
@@ -358,7 +356,7 @@ export function BrandingSettings() {
             <div className="space-y-3">
               <Label className="flex items-center gap-2">
                 <Globe className="h-4 w-4" />
-                Favicon
+                {t('branding.favicon', 'Favicon')}
               </Label>
               <div className="flex items-center gap-4">
                 {branding?.favicon_url ? (
@@ -391,13 +389,11 @@ export function BrandingSettings() {
                     ) : (
                       <>
                         <Upload className="h-4 w-4 mr-2" />
-                        Upload Favicon
+                        {t('branding.uploadFavicon', 'Upload Favicon')}
                       </>
                     )}
                   </Button>
-                  <p className="text-xs text-muted-foreground mt-1">
-                    Recommended: 32x32px ICO or PNG
-                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">{t('branding.faviconRecommendation', 'Recommended: 32x32px ICO or PNG')}</p>
                 </div>
               </div>
             </div>
@@ -411,17 +407,17 @@ export function BrandingSettings() {
               <div>
                 <Label className="flex items-center gap-2 text-base">
                   <Languages className="h-4 w-4" />
-                  Language Settings
+                  {t('branding.languageSettings', 'Language Settings')}
                 </Label>
                 <p className="text-sm text-muted-foreground mt-1">
-                  Set the default language for the application
+                  {t('branding.languageSettingsDesc', 'Set the default language for the application')}
                 </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="default_language">Default Language</Label>
+                <Label htmlFor="default_language">{t('branding.defaultLanguage', 'Default Language')}</Label>
                 <Select
                   value={formData.default_language}
                   onValueChange={(value) => setFormData(prev => ({ ...prev, default_language: value }))}
@@ -460,7 +456,7 @@ export function BrandingSettings() {
               ) : (
                 <>
                   <Save className="h-4 w-4 mr-2" />
-                  Save Branding Settings
+                  {t('branding.saveBranding', 'Save Branding Settings')}
                 </>
               )}
             </Button>

@@ -202,12 +202,12 @@ export default function Settings() {
                     </div>
                   </div>
                   <div className="flex items-center justify-center gap-2">
-                    <PanelLeft className="w-4 h-4" />
-                    <span className="text-sm font-medium">Sidebar</span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-1">Hover to expand</p>
-                </button>
-                
+                   <PanelLeft className="w-4 h-4" />
+                     <span className="text-sm font-medium">{t('settings.sidebar', 'Sidebar')}</span>
+                   </div>
+                   <p className="text-xs text-muted-foreground mt-1">{t('settings.sidebarDesc', 'Hover to expand')}</p>
+                 </button>
+                 
                 <button 
                   onClick={() => {
                     setLayoutMode("topnav");
@@ -227,10 +227,10 @@ export default function Settings() {
                     </div>
                   </div>
                   <div className="flex items-center justify-center gap-2">
-                    <PanelTop className="w-4 h-4" />
-                    <span className="text-sm font-medium">Top Nav</span>
+                  <PanelTop className="w-4 h-4" />
+                    <span className="text-sm font-medium">{t('settings.topNav', 'Top Nav')}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">Horizontal bar</p>
+                  <p className="text-xs text-muted-foreground mt-1">{t('settings.topNavDesc', 'Horizontal bar')}</p>
                 </button>
 
                 <button 
@@ -252,17 +252,17 @@ export default function Settings() {
                     </div>
                   </div>
                   <div className="flex items-center justify-center gap-2">
-                    <PanelBottom className="w-4 h-4" />
-                    <span className="text-sm font-medium">Bottom</span>
+                  <PanelBottom className="w-4 h-4" />
+                    <span className="text-sm font-medium">{t('settings.bottom', 'Bottom')}</span>
                   </div>
-                  <p className="text-xs text-muted-foreground mt-1">App-style tabs</p>
+                  <p className="text-xs text-muted-foreground mt-1">{t('settings.bottomDesc', 'App-style tabs')}</p>
                 </button>
               </div>
 
               <div className="mt-4 p-3 rounded-lg bg-muted/50 flex items-start gap-2">
                 <Smartphone className="w-4 h-4 text-muted-foreground mt-0.5 flex-shrink-0" />
                 <p className="text-xs text-muted-foreground">
-                  On mobile devices, the app always uses bottom navigation for optimal touch experience. The setting above applies to desktop only.
+                  {t('settings.mobileNote', 'On mobile devices, the app always uses bottom navigation for optimal touch experience. The setting above applies to desktop only.')}
                 </p>
               </div>
             </div>
@@ -281,9 +281,9 @@ export default function Settings() {
 
               <div className="flex items-center justify-between py-2">
                 <div>
-                  <p className="font-medium">Enable Sub-Menus</p>
+                  <p className="font-medium">{t('settings.enableSubMenus', 'Enable Sub-Menus')}</p>
                   <p className="text-sm text-muted-foreground">
-                    Show expandable sub-items in navigation for quick access to page tabs
+                    {t('settings.enableSubMenusDesc', 'Show expandable sub-items in navigation for quick access to page tabs')}
                   </p>
                 </div>
                 <button
@@ -318,11 +318,11 @@ export default function Settings() {
               <div className="flex gap-4">
                 <button className="flex-1 p-4 rounded-lg border-2 border-primary bg-background text-foreground text-center">
                   <div className="w-8 h-8 mx-auto mb-2 rounded-full bg-muted" />
-                  <span className="text-sm font-medium">Light</span>
+                  <span className="text-sm font-medium">{t('settings.light', 'Light')}</span>
                 </button>
                 <button className="flex-1 p-4 rounded-lg border-2 border-transparent bg-sidebar text-sidebar-foreground text-center hover:border-sidebar-border transition-colors">
                   <div className="w-8 h-8 mx-auto mb-2 rounded-full bg-sidebar-accent" />
-                  <span className="text-sm font-medium">Dark</span>
+                  <span className="text-sm font-medium">{t('settings.dark', 'Dark')}</span>
                 </button>
               </div>
             </div>
@@ -344,14 +344,14 @@ export default function Settings() {
                 <div key={key} className="flex items-center justify-between py-2">
                   <div>
                     <p className="font-medium">
-                      {key === 'emailAlerts' && 'Email Alerts'}
-                      {key === 'weeklyDigest' && 'Weekly Digest'}
-                      {key === 'priceAlerts' && 'Price Change Alerts'}
+                      {key === 'emailAlerts' && t('settings.emailAlerts', 'Email Alerts')}
+                      {key === 'weeklyDigest' && t('settings.weeklyDigest', 'Weekly Digest')}
+                      {key === 'priceAlerts' && t('settings.priceChangeAlerts', 'Price Change Alerts')}
                     </p>
                     <p className="text-sm text-muted-foreground">
-                      {key === 'emailAlerts' && 'Receive email notifications for new valuations'}
-                      {key === 'weeklyDigest' && 'Get a weekly summary of all valuations'}
-                      {key === 'priceAlerts' && 'Alert when market prices change significantly'}
+                      {key === 'emailAlerts' && t('settings.emailAlertsDesc', 'Receive email notifications for new valuations')}
+                      {key === 'weeklyDigest' && t('settings.weeklyDigestDesc', 'Get a weekly summary of all valuations')}
+                      {key === 'priceAlerts' && t('settings.priceChangeAlertsDesc', 'Alert when market prices change significantly')}
                     </p>
                   </div>
                   <button

@@ -62,29 +62,36 @@ function easedScrollTo(targetY: number, durationMs: number, signal: AbortSignal)
 
 /** Dismiss any open dialogs, sheets, modals, popovers */
 function dismissAllModals() {
-  // Click all visible close buttons in dialogs/sheets/modals
-  const closeSelectors = [
-    '[data-radix-dialog-overlay]',
-    '[data-radix-alert-dialog-overlay]',
-    'div[role="dialog"] button[aria-label*="close" i]',
-    'div[role="dialog"] button[aria-label*="Close" i]',
-    '[data-state="open"] > button[data-radix-collection-item]',
-  ];
-
-  // Press Escape to close any open modals
-  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-
-  // Click overlay to dismiss
-  for (const sel of closeSelectors) {
-    const el = document.querySelector(sel);
-    if (el instanceof HTMLElement) {
-      el.click();
+  // Press Escape multiple times to close nested modals
+  for (let i = 0; i < 3; i++) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    // Also dispatch on active element in case focus is trapped
+    const active = document.activeElement;
+    if (active && active !== document.body) {
+      active.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
     }
   }
 
-  // Also try to close sheets/drawers by clicking overlay
-  const overlays = document.querySelectorAll('[data-radix-dialog-overlay], [data-radix-alert-dialog-overlay], [vaul-overlay]');
-  overlays.forEach(o => { if (o instanceof HTMLElement) o.click(); });
+  // Click overlay to dismiss
+  const overlaySelectors = [
+    '[data-radix-dialog-overlay]',
+    '[data-radix-alert-dialog-overlay]',
+    '[vaul-overlay]',
+  ];
+  for (const sel of overlaySelectors) {
+    const el = document.querySelector(sel);
+    if (el instanceof HTMLElement) el.click();
+  }
+
+  // Click close buttons
+  const closeSelectors = [
+    'div[role="dialog"] button[aria-label*="close" i]',
+    'div[role="dialog"] button[aria-label*="Close" i]',
+  ];
+  for (const sel of closeSelectors) {
+    const el = document.querySelector(sel);
+    if (el instanceof HTMLElement) el.click();
+  }
 }
 
 /** Scroll to a specific element with header offset */

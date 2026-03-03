@@ -25,7 +25,9 @@ export function DemoCursor({ targetPosition, isClicking, visible }: DemoCursorPr
       style={{
         left: targetPosition.x,
         top: targetPosition.y,
-        transition: 'left 500ms ease-in-out, top 500ms ease-in-out',
+        transition: targetPosition.x <= 0 && targetPosition.y <= 0
+          ? 'none'
+          : 'left 500ms ease-in-out, top 500ms ease-in-out',
       }}
     >
       {/* SVG cursor arrow */}

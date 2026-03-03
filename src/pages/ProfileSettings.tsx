@@ -304,11 +304,11 @@ export default function ProfileSettings() {
               </div>
               <div className="flex-1">
                 <p className="text-sm text-muted-foreground">
-                  Click the camera icon to upload a new photo.
+                  {t('profile.photoInstructions', 'Click the camera icon to upload a new photo.')}
                   <br />
-                  Recommended: Square image, at least 200x200px.
+                  {t('profile.photoRecommendation', 'Recommended: Square image, at least 200x200px.')}
                   <br />
-                  Maximum file size: 5MB.
+                  {t('profile.maxFileSize', 'Maximum file size: 5MB.')}
                 </p>
                 {avatarFile && (
                   <p className="text-sm text-primary mt-2">
@@ -359,7 +359,7 @@ export default function ProfileSettings() {
                 placeholder="How you want to be addressed"
               />
               <p className="text-xs text-muted-foreground">
-                This is the name that will be shown throughout the application
+                {t('profile.displayNameDesc', 'This is the name that will be shown throughout the application')}
               </p>
             </div>
 
@@ -377,7 +377,7 @@ export default function ProfileSettings() {
                 className="bg-muted"
               />
               <p className="text-xs text-muted-foreground">
-                Email cannot be changed. Contact support if needed.
+                {t('profile.emailCannotChange', 'Email cannot be changed. Contact support if needed.')}
               </p>
             </div>
 
