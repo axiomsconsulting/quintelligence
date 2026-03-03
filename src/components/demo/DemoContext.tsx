@@ -54,10 +54,21 @@ interface DemoContextValue extends DemoState {
 
 const DemoContext = createContext<DemoContextValue | null>(null);
 
+const FALLBACK_VALUE: DemoContextValue = {
+  isDemoActive: false, isPaused: false, currentStepIndex: 0,
+  stepDelay: DEFAULT_DEMO_SETTINGS.defaultDelay, scrollSpeed: DEFAULT_DEMO_SETTINGS.defaultScrollSpeed,
+  countdown: 0, elapsedTime: 0, showSettings: false, steps: [],
+  mode: DEFAULT_DEMO_SETTINGS.mode, adminSettings: DEFAULT_DEMO_SETTINGS, settingsLoaded: false,
+  currentStep: null, totalSteps: 0,
+  startDemo: () => {}, pauseDemo: () => {}, resumeDemo: () => {}, stopDemo: () => {},
+  nextStep: () => {}, prevStep: () => {}, setStepDelay: () => {}, setScrollSpeed: () => {},
+  setShowSettings: () => {}, setCountdown: () => {}, advanceStep: () => {},
+  updateAdminSettings: () => {}, refreshSettings: async () => {},
+};
+
 export function useDemo() {
   const ctx = useContext(DemoContext);
-  if (!ctx) throw new Error('useDemo must be used within DemoProvider');
-  return ctx;
+  return ctx ?? FALLBACK_VALUE;
 }
 
 async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: DemoStep[] }> {
