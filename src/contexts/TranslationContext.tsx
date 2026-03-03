@@ -982,7 +982,6 @@ const defaultTranslations: Record<string, string> = {
   'reports.newSchedule': 'New Schedule',
   'reports.createReportSchedule': 'Create Report Schedule',
   'reports.configureAutoDelivery': 'Configure automatic report delivery to your email',
-  'reports.reportType': 'Report Type',
   'reports.recipientEmail': 'Recipient Email',
   'reports.createSchedule': 'Create Schedule',
   'reports.noScheduledReports': 'No scheduled reports',

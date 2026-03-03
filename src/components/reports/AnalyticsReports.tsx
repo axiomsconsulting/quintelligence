@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from 'sonner';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { Download, BarChart3, TrendingUp, Bus, Loader2, FileText, FileImage, Info } from 'lucide-react';
 import html2canvas from 'html2canvas';
 import jsPDF from 'jspdf';
@@ -14,6 +15,7 @@ import { format, subDays } from 'date-fns';
 export function AnalyticsReports() {
   const [isExporting, setIsExporting] = useState<'pdf' | 'png' | null>(null);
   const reportRef = useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
 
   // Use exact counts instead of fetching all rows to avoid 1000-row cap
   const { data: stats, isLoading } = useQuery({
@@ -97,7 +99,7 @@ export function AnalyticsReports() {
         link.download = `analytics-report-${format(new Date(), 'yyyy-MM-dd')}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
-        toast.success('Analytics exported as PNG');
+        toast.success(t('reports.exportPng', 'Analytics exported as PNG'));
       } else {
         const imgData = canvas.toDataURL('image/png');
         const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
@@ -116,7 +118,7 @@ export function AnalyticsReports() {
 
         pdf.addImage(imgData, 'PNG', 10, 30, imgWidth * ratio, imgHeight * ratio);
         pdf.save(`analytics-report-${format(new Date(), 'yyyy-MM-dd')}.pdf`);
-        toast.success('Analytics exported as PDF');
+        toast.success(t('reports.exportPdf', 'Analytics exported as PDF'));
       }
     } catch (error) {
       console.error('Export error:', error);
@@ -145,11 +147,9 @@ export function AnalyticsReports() {
       <div className="flex items-start gap-3 p-4 rounded-lg bg-muted/50 border">
         <Info className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
         <div className="text-sm text-muted-foreground">
-          <p className="font-medium text-foreground">Analytics Overview</p>
+          <p className="font-medium text-foreground">{t('reports.analyticsOverview', 'Analytics Overview')}</p>
           <p className="mt-1">
-            A snapshot of fleet-wide KPIs sourced directly from the database. These figures reflect the
-            same data shown on the Dashboard but are formatted for export as PDF or PNG — ideal for
-            stakeholder presentations, board packs, or academic appendices.
+            {t('reports.analyticsDesc', 'A snapshot of fleet-wide KPIs sourced directly from the database. These figures reflect the same data shown on the Dashboard but are formatted for export as PDF or PNG — ideal for stakeholder presentations, board packs, or academic appendices.')}
           </p>
         </div>
       </div>
@@ -163,7 +163,7 @@ export function AnalyticsReports() {
           className="gap-2"
         >
           {isExporting === 'png' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileImage className="w-4 h-4" />}
-          Export PNG
+          {t('reports.exportPng', 'Export PNG')}
         </Button>
         <Button
           variant="outline"
@@ -172,7 +172,7 @@ export function AnalyticsReports() {
           className="gap-2"
         >
           {isExporting === 'pdf' ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileText className="w-4 h-4" />}
-          Export PDF
+          {t('reports.exportPdf', 'Export PDF')}
         </Button>
       </div>
 
@@ -180,12 +180,12 @@ export function AnalyticsReports() {
       <div ref={reportRef} className="space-y-6 p-4 bg-card rounded-lg border">
         <div className="flex items-center justify-between">
           <div>
-            <h2 className="text-xl font-semibold">Fleet Analytics Overview</h2>
-            <p className="text-sm text-muted-foreground">Last 30 days performance summary</p>
+            <h2 className="text-xl font-semibold">{t('reports.fleetAnalyticsOverview', 'Fleet Analytics Overview')}</h2>
+            <p className="text-sm text-muted-foreground">{t('reports.last30DaysSummary', 'Last 30 days performance summary')}</p>
           </div>
           <Badge variant={stats?.recentTrend === 'up' ? 'default' : stats?.recentTrend === 'down' ? 'destructive' : 'secondary'}>
             <TrendingUp className={`w-3 h-3 mr-1 ${stats?.recentTrend === 'down' ? 'rotate-180' : ''}`} />
-            {stats?.recentTrend === 'up' ? 'Uptrend' : stats?.recentTrend === 'down' ? 'Downtrend' : 'Stable'}
+            {stats?.recentTrend === 'up' ? t('reports.uptrend', 'Uptrend') : stats?.recentTrend === 'down' ? t('reports.downtrend', 'Downtrend') : t('reports.stable', 'Stable')}
           </Badge>
         </div>
 
@@ -193,49 +193,49 @@ export function AnalyticsReports() {
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Total Fleet</CardDescription>
+              <CardDescription>{t('reports.totalFleet', 'Total Fleet')}</CardDescription>
               <CardTitle className="text-3xl">{stats?.totalFleet ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="flex items-center text-xs text-muted-foreground">
                 <Bus className="w-3 h-3 mr-1" />
-                All registered vehicles across every status
+                {t('reports.totalFleetDesc', 'All registered vehicles across every status')}
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Pending Valuation</CardDescription>
+              <CardDescription>{t('reports.pendingValuation', 'Pending Valuation')}</CardDescription>
               <CardTitle className="text-3xl">{stats?.pendingValuations ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-xs text-muted-foreground">
-                Vehicles imported but not yet valued — awaiting assessment
+                {t('reports.pendingValuationDesc', 'Vehicles imported but not yet valued — awaiting assessment')}
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Valued Assets</CardDescription>
+              <CardDescription>{t('reports.valuedAssets', 'Valued Assets')}</CardDescription>
               <CardTitle className="text-3xl">{stats?.valuedAssets ?? 0}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-xs text-muted-foreground">
-                Vehicles with a completed reserve-price valuation
+                {t('reports.valuedAssetsDesc', 'Vehicles with a completed reserve-price valuation')}
               </div>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="pb-2">
-              <CardDescription>Average Price</CardDescription>
+              <CardDescription>{t('reports.averagePrice', 'Average Price')}</CardDescription>
               <CardTitle className="text-3xl">€{(stats?.avgPrice ?? 0).toLocaleString(undefined, { maximumFractionDigits: 0 })}</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="text-xs text-muted-foreground">
-                Mean recommended reserve price over the last 30 days
+                {t('reports.averagePriceDesc', 'Mean recommended reserve price over the last 30 days')}
               </div>
             </CardContent>
           </Card>
@@ -244,10 +244,9 @@ export function AnalyticsReports() {
         {/* Daily activity */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Daily Valuation Activity</CardTitle>
+            <CardTitle className="text-base">{t('reports.dailyValuationActivity', 'Daily Valuation Activity')}</CardTitle>
             <CardDescription>
-              Number of valuations performed per day over the last 30 days. Use this to track throughput and identify
-              processing bottlenecks.
+              {t('reports.dailyValuationDesc', 'Number of valuations performed per day over the last 30 days. Use this to track throughput and identify processing bottlenecks.')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -262,8 +261,8 @@ export function AnalyticsReports() {
               ))}
             </div>
             <div className="flex justify-between text-xs text-muted-foreground mt-2">
-              <span>30 days ago</span>
-              <span>Today</span>
+              <span>{t('reports.daysAgo', '30 days ago')}</span>
+              <span>{t('reports.today', 'Today')}</span>
             </div>
           </CardContent>
         </Card>
