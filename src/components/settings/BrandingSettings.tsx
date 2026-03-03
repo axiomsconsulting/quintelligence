@@ -31,82 +31,7 @@ import {
   Lock
 } from 'lucide-react';
 
-// Italian translations for default text
-const italianTranslations: Record<string, string> = {
-  // Auth
-  'auth.signin': 'Accedi',
-  'auth.signup': 'Registrati',
-  'auth.email': 'Email',
-  'auth.password': 'Password',
-  'auth.forgotPassword': 'Password dimenticata?',
-  'auth.securePortal': 'Portale di Accesso Sicuro',
-  'auth.licensedTo': 'Concesso in licenza a',
-  
-  // Navigation
-  'nav.dashboard': 'Pannello di Controllo',
-  'nav.valuation': 'Valutazione',
-  'nav.comparables': 'Database Comparabili',
-  'nav.training': 'Addestramento Modello',
-  'nav.ml': 'Dashboard ML',
-  'nav.settings': 'Impostazioni',
-  'nav.users': 'Gestione Utenti',
-  'nav.bulkUpload': 'Caricamento Massivo',
-  'nav.scenarios': 'Analisi Scenari',
-  'nav.reasonCodes': 'Codici Motivo',
-  'nav.api': 'Documentazione API',
-  
-  // Common
-  'common.save': 'Salva',
-  'common.cancel': 'Annulla',
-  'common.delete': 'Elimina',
-  'common.edit': 'Modifica',
-  'common.loading': 'Caricamento...',
-  'common.search': 'Cerca',
-  'common.filter': 'Filtra',
-  'common.export': 'Esporta',
-  'common.import': 'Importa',
-  'common.submit': 'Invia',
-  'common.close': 'Chiudi',
-  'common.yes': 'Sì',
-  'common.no': 'No',
-  'common.actions': 'Azioni',
-  'common.status': 'Stato',
-  'common.date': 'Data',
-  'common.price': 'Prezzo',
-  'common.year': 'Anno',
-  'common.mileage': 'Chilometraggio',
-  
-  // Settings
-  'settings.branding': 'Marchio',
-  'settings.branding.description': 'Personalizza aspetto e marchio dell\'app',
-  'settings.branding.appName': 'Nome Applicazione',
-  'settings.branding.clientName': 'Nome Cliente',
-  'settings.branding.tagline': 'Slogan',
-  'settings.branding.loginDescription': 'Descrizione Pagina di Login',
-  'settings.branding.logo': 'Logo',
-  'settings.branding.favicon': 'Favicon',
-  'settings.branding.uploadLogo': 'Carica Logo',
-  'settings.branding.uploadFavicon': 'Carica Favicon',
-  'settings.branding.language': 'Lingua Predefinita',
-  'settings.branding.runTranslation': 'Esegui Sincronizzazione Traduzioni',
-  'settings.branding.translationDescription': 'Sincronizza tutto il testo dell\'app nel database delle traduzioni',
-  
-  // Comparables
-  'comparables.title': 'Database Comparabili',
-  'comparables.description': 'Annunci autobus recuperati da siti d\'asta UE per addestramento ML',
-  'comparables.browse': 'Sfoglia Dati',
-  'comparables.scrape': 'Scraper Siti',
-  'comparables.jobs': 'Cronologia Scraping',
-  'comparables.schedule': 'Impostazioni Pianificazione',
-  'comparables.dedup': 'Deduplicazione',
-  
-  // Dashboard
-  'dashboard.title': 'Pannello di Controllo',
-  'dashboard.totalRecords': 'Record Totali',
-  'dashboard.avgPrice': 'Prezzo Medio',
-  'dashboard.dataSources': 'Fonti Dati',
-  'dashboard.qualityScore': 'Punteggio Qualità',
-};
+// No hardcoded translations — AI sync handles all languages
 
 export function BrandingSettings() {
   const { toast } = useToast();
@@ -190,52 +115,92 @@ export function BrandingSettings() {
     }
   };
 
-  // Run translation sync
+  // Run AI-powered translation sync
+  const [syncProgress, setSyncProgress] = useState<string>('');
   const translationSyncMutation = useMutation({
     mutationFn: async () => {
-      // Get all supported languages except English
+      // Step 1: Upsert English keys into translations table
+      setSyncProgress('Saving English keys...');
+      let totalSynced = 0;
+
+      // Batch upsert English keys
+      const englishEntries = Object.entries(defaultTranslations).map(([key, value]) => ({
+        language_code: 'en',
+        translation_key: key,
+        translation_value: value,
+        category: key.split('.')[0],
+      }));
+
+      // Upsert in batches of 50
+      for (let i = 0; i < englishEntries.length; i += 50) {
+        const batch = englishEntries.slice(i, i + 50);
+        const { error } = await supabase
+          .from('translations')
+          .upsert(batch, { onConflict: 'language_code,translation_key' });
+        if (!error) totalSynced += batch.length;
+      }
+
+      // Step 2: Get all non-English active languages
       const { data: languages } = await supabase
         .from('supported_languages')
-        .select('language_code')
+        .select('language_code, language_name')
         .neq('language_code', 'en')
         .eq('is_active', true);
 
-      if (!languages) return { synced: 0 };
+      if (!languages || languages.length === 0) return { synced: totalSynced, languages: 0 };
 
-      let totalSynced = 0;
-
+      // Step 3: For each language, call AI to translate
       for (const lang of languages) {
-        const translations = lang.language_code === 'it' ? italianTranslations : {};
-        
-        for (const [key, englishValue] of Object.entries(defaultTranslations)) {
-          const translatedValue = translations[key] || englishValue; // Fallback to English
+        setSyncProgress(`Translating to ${lang.language_name}...`);
 
-          // Upsert translation
-          const { error } = await supabase
-            .from('translations')
-            .upsert({
-              language_code: lang.language_code,
-              translation_key: key,
-              translation_value: translatedValue,
-              category: key.split('.')[0],
-            }, {
-              onConflict: 'language_code,translation_key',
-            });
+        try {
+          const { data: aiResult, error: fnError } = await supabase.functions.invoke('translate-sync', {
+            body: {
+              translations: defaultTranslations,
+              targetLanguage: lang.language_code,
+              targetLanguageName: lang.language_name,
+            },
+          });
 
-          if (!error) totalSynced++;
+          if (fnError) {
+            console.error(`Translation error for ${lang.language_code}:`, fnError);
+            continue;
+          }
+
+          const translated = aiResult?.translations || {};
+
+          // Upsert translated values
+          const entries = Object.entries(translated).map(([key, value]) => ({
+            language_code: lang.language_code,
+            translation_key: key,
+            translation_value: value as string,
+            category: key.split('.')[0],
+          }));
+
+          for (let i = 0; i < entries.length; i += 50) {
+            const batch = entries.slice(i, i + 50);
+            const { error } = await supabase
+              .from('translations')
+              .upsert(batch, { onConflict: 'language_code,translation_key' });
+            if (!error) totalSynced += batch.length;
+          }
+        } catch (err) {
+          console.error(`Failed to translate ${lang.language_code}:`, err);
         }
       }
 
-      return { synced: totalSynced };
+      setSyncProgress('');
+      return { synced: totalSynced, languages: languages.length };
     },
     onSuccess: (data) => {
       toast({ 
-        title: 'Translation sync completed', 
-        description: `Synced ${data.synced} translations to the database.` 
+        title: 'AI Translation sync completed', 
+        description: `Synced ${data.synced} translations across ${data.languages} language(s).` 
       });
       queryClient.invalidateQueries({ queryKey: ['translations'] });
     },
     onError: (error: Error) => {
+      setSyncProgress('');
       toast({ title: 'Sync failed', description: error.message, variant: 'destructive' });
     },
   });
@@ -471,7 +436,7 @@ export function BrandingSettings() {
               </div>
 
               <div className="space-y-2">
-                <Label>Translation Sync</Label>
+                <Label>AI Translation Sync</Label>
                 <Button
                   variant="outline"
                   className="w-full"
@@ -481,7 +446,7 @@ export function BrandingSettings() {
                   {translationSyncMutation.isPending ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Syncing Translations...
+                      {syncProgress || 'Syncing...'}
                     </>
                   ) : (
                     <>
@@ -491,7 +456,7 @@ export function BrandingSettings() {
                   )}
                 </Button>
                 <p className="text-xs text-muted-foreground">
-                  Syncs all app text to the translation database for non-English languages
+                  Uses AI to translate all {Object.keys(defaultTranslations).length} app strings to every active language
                 </p>
               </div>
             </div>
