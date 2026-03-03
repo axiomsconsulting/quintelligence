@@ -49,15 +49,15 @@ export default function Reports() {
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
           >
             <BarChart3 className="w-4 h-4" />
-            <span className="hidden sm:inline">Dashboard Analytics</span>
-            <span className="sm:hidden">Analytics</span>
+            <span className="hidden sm:inline">{t('reports.dashboardAnalytics', 'Dashboard Analytics')}</span>
+            <span className="sm:hidden">{t('nav.sub.analytics', 'Analytics')}</span>
           </TabsTrigger>
           <TabsTrigger 
             value="ml-performance" 
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
           >
             <Brain className="w-4 h-4" />
-            <span className="hidden sm:inline">ML Performance</span>
+            <span className="hidden sm:inline">{t('reports.mlPerformanceTab', 'ML Performance')}</span>
             <span className="sm:hidden">ML</span>
           </TabsTrigger>
           <TabsTrigger 
@@ -65,8 +65,8 @@ export default function Reports() {
             className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground gap-2 py-3"
           >
             <Clock className="w-4 h-4" />
-            <span className="hidden sm:inline">Scheduled Reports</span>
-            <span className="sm:hidden">Scheduled</span>
+            <span className="hidden sm:inline">{t('reports.scheduledReports', 'Scheduled Reports')}</span>
+            <span className="sm:hidden">{t('nav.sub.scheduled', 'Scheduled')}</span>
           </TabsTrigger>
         </TabsList>
 

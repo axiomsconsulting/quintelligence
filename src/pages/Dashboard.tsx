@@ -194,36 +194,20 @@ export default function Dashboard() {
 
   // Enhanced filter logic
   const filteredBuses = buses?.filter(bus => {
-    // Status filter
     if (statusFilter !== 'all' && bus.status !== statusFilter) return false;
-    
-    // Search filter
     if (searchQuery && !`${bus.make} ${bus.model} ${bus.year} ${bus.vin}`.toLowerCase()
       .includes(searchQuery.toLowerCase())) return false;
-    
-    // Make filter
     if (makeFilter !== 'all' && bus.make !== makeFilter) return false;
-    
-    // Model filter
     if (modelFilter !== 'all' && bus.model !== modelFilter) return false;
-    
-    // Year range
     if (yearRange.min && bus.year < parseInt(yearRange.min)) return false;
     if (yearRange.max && bus.year > parseInt(yearRange.max)) return false;
-    
-    // Mileage range
     if (mileageRange.min && bus.mileage < parseInt(mileageRange.min)) return false;
     if (mileageRange.max && bus.mileage > parseInt(mileageRange.max)) return false;
-    
-    // Euro norm filter
     if (euroFilter !== 'all' && bus.euro_norm !== euroFilter) return false;
-    
-    // Condition range
     if (bus.condition_rating != null) {
       if (bus.condition_rating < conditionRange[0]) return false;
       if (bus.condition_rating > conditionRange[1]) return false;
     }
-    
     return true;
   }) || [];
 
@@ -409,34 +393,34 @@ export default function Dashboard() {
             <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as StatusFilter)}>
               <SelectTrigger className="w-40">
                 <Filter className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Status" />
+                <SelectValue placeholder={t('common.status', 'Status')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="valued">Valued</SelectItem>
-                <SelectItem value="sold">Sold</SelectItem>
+                <SelectItem value="all">{t('dropdown.all', 'All Status')}</SelectItem>
+                <SelectItem value="pending">{t('dropdown.pending', 'Pending')}</SelectItem>
+                <SelectItem value="valued">{t('dropdown.valued', 'Valued')}</SelectItem>
+                <SelectItem value="sold">{t('dropdown.sold', 'Sold')}</SelectItem>
               </SelectContent>
             </Select>
 
             <Select value={sortOption} onValueChange={(v) => { setSortOption(v as SortOption); setCurrentPage(1); }}>
               <SelectTrigger className="w-48">
                 <ArrowUpDown className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Sort by" />
+                <SelectValue placeholder={t('common.sortBy', 'Sort by')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="recent-added">Recently Added</SelectItem>
-                <SelectItem value="recent-valuations">Recent Valuations</SelectItem>
-                <SelectItem value="reserve-high">Reserve Price: High → Low</SelectItem>
-                <SelectItem value="reserve-low">Reserve Price: Low → High</SelectItem>
-                <SelectItem value="starting-high">Starting Price: High → Low</SelectItem>
-                <SelectItem value="starting-low">Starting Price: Low → High</SelectItem>
-                <SelectItem value="mileage-high">Mileage: High → Low</SelectItem>
-                <SelectItem value="mileage-low">Mileage: Low → High</SelectItem>
-                <SelectItem value="condition-high">Condition: Best First</SelectItem>
-                <SelectItem value="condition-low">Condition: Worst First</SelectItem>
-                <SelectItem value="name-az">Name: A → Z</SelectItem>
-                <SelectItem value="name-za">Name: Z → A</SelectItem>
+                <SelectItem value="recent-added">{t('dropdown.recentAdded', 'Recently Added')}</SelectItem>
+                <SelectItem value="recent-valuations">{t('dropdown.recentValuations', 'Recent Valuations')}</SelectItem>
+                <SelectItem value="reserve-high">{t('dropdown.reserveHigh', 'Reserve: High to Low')}</SelectItem>
+                <SelectItem value="reserve-low">{t('dropdown.reserveLow', 'Reserve: Low to High')}</SelectItem>
+                <SelectItem value="starting-high">{t('dropdown.startingHigh', 'Starting Bid: High to Low')}</SelectItem>
+                <SelectItem value="starting-low">{t('dropdown.startingLow', 'Starting Bid: Low to High')}</SelectItem>
+                <SelectItem value="mileage-high">{t('dropdown.mileageHigh', 'Mileage: High to Low')}</SelectItem>
+                <SelectItem value="mileage-low">{t('dropdown.mileageLow', 'Mileage: Low to High')}</SelectItem>
+                <SelectItem value="condition-high">{t('dropdown.conditionHigh', 'Condition: Best First')}</SelectItem>
+                <SelectItem value="condition-low">{t('dropdown.conditionLow', 'Condition: Worst First')}</SelectItem>
+                <SelectItem value="name-az">{t('dropdown.nameAz', 'Name: A to Z')}</SelectItem>
+                <SelectItem value="name-za">{t('dropdown.nameZa', 'Name: Z to A')}</SelectItem>
               </SelectContent>
             </Select>
 
@@ -447,7 +431,7 @@ export default function Dashboard() {
               className="gap-2"
             >
               <SlidersHorizontal className="w-4 h-4" />
-              Filters
+              {t('common.filter', 'Filters')}
               {activeFilterCount > 0 && (
                 <Badge variant="secondary" className="ml-1 h-5 w-5 p-0 flex items-center justify-center text-xs">
                   {activeFilterCount}
@@ -464,7 +448,7 @@ export default function Dashboard() {
               className="gap-2"
             >
               {isExportingCSV ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
-              Export CSV
+              {t('button.exportCsv', 'Export CSV')}
             </Button>
 
             {(activeFilterCount > 0 || searchQuery) && (
@@ -474,7 +458,7 @@ export default function Dashboard() {
                 onClick={clearAllFilters}
               >
                 <X className="w-4 h-4 mr-1" />
-                Clear all
+                {t('dashboard.clearFilters', 'Clear all')}
               </Button>
             )}
           </div>
@@ -487,13 +471,13 @@ export default function Dashboard() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {/* Make Filter */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Make</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('table.make', 'Make')}</Label>
                   <Select value={makeFilter} onValueChange={handleMakeChange}>
                     <SelectTrigger className="h-9">
-                      <SelectValue placeholder="All Makes" />
+                      <SelectValue placeholder={t('dashboard.allMakes', 'All Makes')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Makes</SelectItem>
+                      <SelectItem value="all">{t('dashboard.allMakes', 'All Makes')}</SelectItem>
                       {uniqueMakes.map(make => (
                         <SelectItem key={make} value={make}>{make}</SelectItem>
                       ))}
@@ -503,13 +487,13 @@ export default function Dashboard() {
 
                 {/* Model Filter */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Model</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('table.model', 'Model')}</Label>
                   <Select value={modelFilter} onValueChange={setModelFilter}>
                     <SelectTrigger className="h-9">
-                      <SelectValue placeholder="All Models" />
+                      <SelectValue placeholder={t('dashboard.allModels', 'All Models')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Models</SelectItem>
+                      <SelectItem value="all">{t('dashboard.allModels', 'All Models')}</SelectItem>
                       {uniqueModels.map(model => (
                         <SelectItem key={model} value={model}>{model}</SelectItem>
                       ))}
@@ -519,13 +503,13 @@ export default function Dashboard() {
 
                 {/* Euro Norm Filter */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Euro Norm</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('table.euroNorm', 'Euro Norm')}</Label>
                   <Select value={euroFilter} onValueChange={setEuroFilter}>
                     <SelectTrigger className="h-9">
-                      <SelectValue placeholder="All Norms" />
+                      <SelectValue placeholder={t('dashboard.allNorms', 'All Norms')} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All Norms</SelectItem>
+                      <SelectItem value="all">{t('dashboard.allNorms', 'All Norms')}</SelectItem>
                       {uniqueEuroNorms.map(norm => (
                         <SelectItem key={norm} value={norm}>{norm}</SelectItem>
                       ))}
@@ -536,7 +520,7 @@ export default function Dashboard() {
                 {/* Condition Slider */}
                 <div className="space-y-2">
                   <Label className="text-xs font-medium text-muted-foreground">
-                    Condition: {conditionRange[0]} - {conditionRange[1]}
+                    {t('table.condition', 'Condition')}: {conditionRange[0]} - {conditionRange[1]}
                   </Label>
                   <Slider
                     value={conditionRange}
@@ -552,10 +536,10 @@ export default function Dashboard() {
               <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                 {/* Year From */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Year From</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('dashboard.yearFrom', 'Year From')}</Label>
                   <Input
                     type="number"
-                    placeholder="Min year"
+                    placeholder={t('dashboard.minYear', 'Min year')}
                     value={yearRange.min}
                     onChange={(e) => setYearRange(prev => ({ ...prev, min: e.target.value }))}
                     className="h-9"
@@ -564,10 +548,10 @@ export default function Dashboard() {
 
                 {/* Year To */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Year To</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('dashboard.yearTo', 'Year To')}</Label>
                   <Input
                     type="number"
-                    placeholder="Max year"
+                    placeholder={t('dashboard.maxYear', 'Max year')}
                     value={yearRange.max}
                     onChange={(e) => setYearRange(prev => ({ ...prev, max: e.target.value }))}
                     className="h-9"
@@ -576,7 +560,7 @@ export default function Dashboard() {
 
                 {/* Mileage Min */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Mileage Min</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('dashboard.mileageMin', 'Mileage Min')}</Label>
                   <Input
                     type="number"
                     placeholder="0"
@@ -588,7 +572,7 @@ export default function Dashboard() {
 
                 {/* Mileage Max */}
                 <div className="space-y-2">
-                  <Label className="text-xs font-medium text-muted-foreground">Mileage Max</Label>
+                  <Label className="text-xs font-medium text-muted-foreground">{t('dashboard.mileageMax', 'Mileage Max')}</Label>
                   <Input
                     type="number"
                     placeholder="∞"
@@ -601,12 +585,12 @@ export default function Dashboard() {
 
               <div className="flex items-center justify-between pt-2 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Showing {sortedBuses.length} of {totalBuses} assets
+                  {t('common.showing', 'Showing')} {sortedBuses.length} {t('common.of', 'of')} {totalBuses} {t('dashboard.assets', 'assets')}
                 </span>
                 {activeFilterCount > 0 && (
                   <Button variant="ghost" size="sm" onClick={clearAllFilters}>
                     <X className="w-4 h-4 mr-1" />
-                    Clear all filters
+                    {t('dashboard.clearAllFilters', 'Clear all filters')}
                   </Button>
                 )}
               </div>
@@ -619,13 +603,13 @@ export default function Dashboard() {
             <Table>
               <TableHeader>
                 <TableRow className="bg-muted/50">
-                  <TableHead>Vehicle</TableHead>
-                  <TableHead>Year</TableHead>
-                  <TableHead>Mileage</TableHead>
-                  <TableHead>Condition</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Reserve Price</TableHead>
-                  <TableHead className="text-right">Starting Price</TableHead>
+                  <TableHead>{t('dashboard.vehicle', 'Vehicle')}</TableHead>
+                  <TableHead>{t('common.year', 'Year')}</TableHead>
+                  <TableHead>{t('common.mileage', 'Mileage')}</TableHead>
+                  <TableHead>{t('table.condition', 'Condition')}</TableHead>
+                  <TableHead>{t('common.status', 'Status')}</TableHead>
+                  <TableHead className="text-right">{t('valuation.reservePrice', 'Reserve Price')}</TableHead>
+                  <TableHead className="text-right">{t('valuation.startingPrice', 'Starting Price')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -716,7 +700,7 @@ export default function Dashboard() {
             {sortedBuses.length > itemsPerPage && (
               <div className="flex items-center justify-between px-4 py-3 border-t">
                 <span className="text-sm text-muted-foreground">
-                  Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, sortedBuses.length)} of {sortedBuses.length} assets
+                  {t('common.showing', 'Showing')} {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, sortedBuses.length)} {t('common.of', 'of')} {sortedBuses.length} {t('dashboard.assets', 'assets')}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button
@@ -726,7 +710,7 @@ export default function Dashboard() {
                     disabled={currentPage === 1}
                   >
                     <ChevronLeft className="h-4 w-4" />
-                    Previous
+                    {t('common.previous', 'Previous')}
                   </Button>
                   <div className="flex items-center gap-1">
                     {Array.from({ length: Math.ceil(sortedBuses.length / itemsPerPage) }, (_, i) => i + 1)
@@ -756,7 +740,7 @@ export default function Dashboard() {
                     onClick={() => setCurrentPage(p => Math.min(Math.ceil(sortedBuses.length / itemsPerPage), p + 1))}
                     disabled={currentPage >= Math.ceil(sortedBuses.length / itemsPerPage)}
                   >
-                    Next
+                    {t('common.next', 'Next')}
                     <ChevronRight className="h-4 w-4" />
                   </Button>
                 </div>
@@ -766,16 +750,16 @@ export default function Dashboard() {
         ) : (
           <div className="text-center py-12 text-muted-foreground">
             <Bus className="w-12 h-12 mx-auto mb-3 opacity-50" />
-            <p>No assets found</p>
+            <p>{t('dashboard.noAssets', 'No assets found')}</p>
             <p className="text-sm mb-4">
               {searchQuery || statusFilter !== 'all' 
-                ? 'Try adjusting your filters' 
-                : 'Start by adding a new valuation'}
+                ? t('dashboard.tryAdjustingFilters', 'Try adjusting your filters')
+                : t('dashboard.startByAdding', 'Start by adding a new valuation')}
             </p>
             {!searchQuery && statusFilter === 'all' && (
               <Button onClick={() => navigate('/valuation')} className="gap-2">
                 <ListPlus className="w-4 h-4" />
-                Create Your First Valuation
+                {t('dashboard.createFirstValuation', 'Create Your First Valuation')}
               </Button>
             )}
           </div>
@@ -804,7 +788,7 @@ export default function Dashboard() {
                     {selectedBus.year} {selectedBus.make} {selectedBus.model}
                   </DialogTitle>
                   <DialogDescription>
-                    {selectedBus.vin ? `VIN: ${selectedBus.vin}` : 'No VIN recorded'}
+                    {selectedBus.vin ? `VIN: ${selectedBus.vin}` : t('dashboard.noVinRecorded', 'No VIN recorded')}
                   </DialogDescription>
                 </DialogHeader>
 
@@ -817,37 +801,37 @@ export default function Dashboard() {
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div className="space-y-3">
                     <div>
-                      <span className="text-xs text-muted-foreground">Year</span>
+                      <span className="text-xs text-muted-foreground">{t('common.year', 'Year')}</span>
                       <p className="font-medium">{selectedBus.year}</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Mileage</span>
+                      <span className="text-xs text-muted-foreground">{t('common.mileage', 'Mileage')}</span>
                       <p className="font-medium">{selectedBus.mileage?.toLocaleString()} km</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Euro Norm</span>
+                      <span className="text-xs text-muted-foreground">{t('table.euroNorm', 'Euro Norm')}</span>
                       <p className="font-medium">{selectedBus.euro_norm || '—'}</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Condition</span>
+                      <span className="text-xs text-muted-foreground">{t('table.condition', 'Condition')}</span>
                       <p className="font-medium">{selectedBus.condition_rating ? `${selectedBus.condition_rating}/10` : '—'}</p>
                     </div>
                   </div>
                   <div className="space-y-3">
                     <div>
-                      <span className="text-xs text-muted-foreground">Seats / Standing</span>
+                      <span className="text-xs text-muted-foreground">{t('dashboard.seatsStanding', 'Seats / Standing')}</span>
                       <p className="font-medium">{[selectedBus.seats, selectedBus.standing_places].filter(Boolean).join(' + ') || '—'}</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Power</span>
+                      <span className="text-xs text-muted-foreground">{t('dashboard.power', 'Power')}</span>
                       <p className="font-medium">{selectedBus.kw ? `${selectedBus.kw} kW` : '—'}</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Height</span>
+                      <span className="text-xs text-muted-foreground">{t('table.height', 'Height')}</span>
                       <p className="font-medium">{selectedBus.height ? `${selectedBus.height}m` : '—'}</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Window Type</span>
+                      <span className="text-xs text-muted-foreground">{t('dashboard.windowType', 'Window Type')}</span>
                       <p className="font-medium">{selectedBus.window_type || '—'}</p>
                     </div>
                   </div>
@@ -856,11 +840,11 @@ export default function Dashboard() {
                 {valuationData && (
                   <div className="grid grid-cols-2 gap-4 pt-2 border-t">
                     <div>
-                      <span className="text-xs text-muted-foreground">Reserve Price</span>
+                      <span className="text-xs text-muted-foreground">{t('valuation.reservePrice', 'Reserve Price')}</span>
                       <p className="text-lg font-bold font-mono text-primary">€{valuationData.reservePrice?.toLocaleString()}</p>
                     </div>
                     <div>
-                      <span className="text-xs text-muted-foreground">Starting Price</span>
+                      <span className="text-xs text-muted-foreground">{t('valuation.startingPrice', 'Starting Price')}</span>
                       <p className="text-lg font-bold font-mono text-amber-600">€{valuationData.startingPrice?.toLocaleString()}</p>
                     </div>
                   </div>
@@ -868,7 +852,7 @@ export default function Dashboard() {
 
                 <div className="flex justify-end pt-2">
                   <Button onClick={() => { setSelectedBus(null); navigate(linkTo); }} className="gap-2">
-                    {hasValuation ? 'View Full Valuation' : 'Create Valuation'}
+                    {hasValuation ? t('dashboard.viewFullValuation', 'View Full Valuation') : t('dashboard.createValuation', 'Create Valuation')}
                     <ChevronRight className="w-4 h-4" />
                   </Button>
                 </div>
