@@ -122,6 +122,12 @@ export function ValuationHistory({ onLoadValuation, compact = false }: Valuation
 
   const hasActiveFilters = searchQuery || yearFilter !== "all" || brandFilter !== "all";
 
+  const {
+    paginatedItems: paginatedValuations,
+    currentPage, totalPages, totalItems, startIndex, endIndex,
+    goFirst, goPrev, goNext, goLast, goToPage,
+  } = usePagination<ValuationLog>({ items: filteredValuations || [], pageSize: 8, resetDeps: [searchQuery, yearFilter, brandFilter] });
+
   if (compact) {
     return (
       <Collapsible open={isExpanded} onOpenChange={setIsExpanded}>
@@ -234,7 +240,50 @@ export function ValuationHistory({ onLoadValuation, compact = false }: Valuation
               <Skeleton key={i} className="h-20 w-full" />
             ))}
           </div>
-          <ValuationHistoryList filteredValuations={filteredValuations} onLoadValuation={onLoadValuation} searchQuery={searchQuery} navigate={navigate} />
+        ) : filteredValuations && filteredValuations.length > 0 ? (
+          <div className="space-y-2">
+            {paginatedValuations.map((v) => {
+              const busData = v.input_data?.busData;
+              return (
+                <div
+                  key={v.id}
+                  className="flex items-center justify-between p-3 border rounded-lg hover:bg-muted/50 transition-colors cursor-pointer"
+                  onClick={() => onLoadValuation ? onLoadValuation(v) : navigate(`/valuation/${v.id}`)}
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-medium truncate">
+                        {busData?.brand} {busData?.model}
+                      </span>
+                      {busData?.year && <Badge variant="outline">{busData.year}</Badge>}
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                      <Calendar className="w-3 h-3" />
+                      {format(new Date(v.created_at), "dd MMM yyyy HH:mm")}
+                      {busData?.mileage && <span>• {busData.mileage.toLocaleString()} km</span>}
+                    </div>
+                  </div>
+                  <div className="text-right ml-4">
+                    <div className="font-semibold text-primary">
+                      €{v.recommended_price.toLocaleString()}
+                    </div>
+                    {v.confidence_score && (
+                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <TrendingUp className="w-3 h-3" />
+                        {Math.round(v.confidence_score * 100)}%
+                      </div>
+                    )}
+                  </div>
+                  <Eye className="w-4 h-4 ml-2 text-muted-foreground" />
+                </div>
+              );
+            })}
+            <PaginationControls
+              currentPage={currentPage} totalPages={totalPages} totalItems={totalItems}
+              startIndex={startIndex} endIndex={endIndex}
+              onFirst={goFirst} onPrev={goPrev} onNext={goNext} onLast={goLast} onGoToPage={goToPage}
+            />
+          </div>
         ) : (
           <div className="text-center py-8 text-muted-foreground">
             <History className="h-12 w-12 mx-auto mb-4 opacity-30" />
