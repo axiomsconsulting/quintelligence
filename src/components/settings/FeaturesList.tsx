@@ -13,7 +13,7 @@ import {
   Clock,
   Layers,
   Info,
-  Compass,
+  
   PanelLeft,
   Palette,
   Globe
@@ -181,20 +181,6 @@ const FEATURES: Feature[] = [
       'Firecrawl website theme extraction',
       'Dynamic Google Fonts loading',
       'HSL colour system with dark mode support'
-    ]
-  },
-  {
-    id: 'guided-tour',
-    name: 'Guided Tour',
-    description: 'Interactive walkthrough of all features with role-based step filtering and draggable overlay',
-    category: 'core',
-    status: 'stable',
-    icon: <Compass className="h-5 w-5" />,
-    subFeatures: [
-      'Role-based tour steps (admin sees Model Hub)',
-      'Draggable non-blocking overlay',
-      'Multi-page navigation with progress dots',
-      'Launchable from profile dropdown'
     ]
   },
   {

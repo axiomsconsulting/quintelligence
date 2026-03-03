@@ -9,7 +9,7 @@ import { RouteProgressBar } from "./RouteProgressBar";
 import { useLayout } from "@/contexts/LayoutContext";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
-import { GuidedTourOverlay } from "@/components/tour/GuidedTourOverlay";
+
 import { useFeatureExploration } from "@/hooks/useFeatureExploration";
 import { useBranding } from "@/contexts/BrandingContext";
 
@@ -53,7 +53,6 @@ export function MainLayout() {
           </div>
         </main>
         <BottomNavigation />
-        <GuidedTourOverlay />
       </div>
     );
   }
@@ -68,7 +67,6 @@ export function MainLayout() {
             <Outlet />
           </div>
         </main>
-        <GuidedTourOverlay />
       </div>
     );
   }
@@ -123,7 +121,7 @@ export function MainLayout() {
           <Outlet />
         </div>
       </main>
-      <GuidedTourOverlay />
+      
       
     </div>
   );
