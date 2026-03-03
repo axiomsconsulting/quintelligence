@@ -10,7 +10,6 @@ import {
   Rocket,
   Star,
   PartyPopper,
-  CheckCircle2,
 } from 'lucide-react';
 
 const LEVEL_ICONS: Record<string, React.ElementType> = {
@@ -26,22 +25,17 @@ export function FeatureExplorerCard() {
     explorationPercent,
     totalFeatures,
     exploredCount,
-    nextSuggestion,
-    demoSteps,
-    exploredIds,
     lastExploredStepIndex,
   } = useFeatureExploration();
 
   const { startDemo, isDemoActive, adminSettings, settingsLoaded } = useDemo();
 
-  // If feature explorer is disabled via admin settings, hide completely
   if (settingsLoaded && !adminSettings.enabled) return null;
 
   const level = getBadgeForPercent(explorationPercent);
   const LevelIcon = LEVEL_ICONS[level.key] || Compass;
 
   const handleStartExplore = () => {
-    // Start demo from the next unexplored step or beginning
     const resumeIndex = lastExploredStepIndex >= 0 ? lastExploredStepIndex + 1 : 0;
     startDemo(undefined, resumeIndex < totalFeatures ? resumeIndex : 0);
   };
@@ -51,65 +45,34 @@ export function FeatureExplorerCard() {
     startDemo(undefined, 0);
   };
 
-  // Show compact list of recent steps with badges
-  const visibleSteps = demoSteps.slice(0, 6);
-
   return (
     <div className="stat-card relative overflow-hidden h-full flex flex-col">
-      {/* Subtle background glow */}
       <div className="absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-transparent pointer-events-none" />
 
       <div className="relative flex flex-col flex-1 gap-3">
         {/* Header */}
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <div className="p-1.5 rounded-lg bg-primary/10">
-              <Compass className="w-4 h-4 text-primary" />
-            </div>
-            <div>
-              <h3 className="font-semibold text-sm">Feature Explorer</h3>
-              <p className="text-[11px] text-muted-foreground">
-                {exploredCount}/{totalFeatures} discovered
-              </p>
-            </div>
+        <div className="flex items-center gap-2">
+          <div className="p-1.5 rounded-lg bg-primary/10">
+            <Compass className="w-4 h-4 text-primary" />
           </div>
-          <Badge variant="outline" className="gap-1 text-[11px] py-0.5 px-2">
-            <LevelIcon className={`w-3 h-3 ${level.color}`} />
-            {level.label}
-          </Badge>
+          <div>
+            <h3 className="font-semibold text-sm">Feature Explorer</h3>
+            <p className="text-[11px] text-muted-foreground">
+              {exploredCount}/{totalFeatures} discovered
+            </p>
+          </div>
         </div>
 
         {/* Progress bar */}
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <Progress value={explorationPercent} className="h-1.5" />
-          <p className="text-[10px] text-muted-foreground text-right">{explorationPercent}%</p>
-        </div>
-
-        {/* Mini step list */}
-        <div className="flex-1 min-h-0 space-y-1">
-          {visibleSteps.map((step) => {
-            const explored = exploredIds.has(step.step_key);
-            return (
-              <div
-                key={step.step_key}
-                className="flex items-center gap-2 text-[11px] py-0.5"
-              >
-                <CheckCircle2
-                  className={`w-3 h-3 flex-shrink-0 ${
-                    explored ? 'text-emerald-500' : 'text-muted-foreground/30'
-                  }`}
-                />
-                <span className={explored ? 'text-foreground' : 'text-muted-foreground'}>
-                  {step.title}
-                </span>
-              </div>
-            );
-          })}
-          {demoSteps.length > 6 && (
-            <p className="text-[10px] text-muted-foreground pl-5">
-              +{demoSteps.length - 6} more steps…
-            </p>
-          )}
+          <div className="flex items-center justify-between">
+            <Badge variant="outline" className="gap-1 text-[11px] py-0.5 px-2">
+              <LevelIcon className={`w-3 h-3 ${level.color}`} />
+              {level.label}
+            </Badge>
+            <span className="text-[10px] text-muted-foreground">{explorationPercent}%</span>
+          </div>
         </div>
 
         {/* Explore / Resume button */}
@@ -123,8 +86,8 @@ export function FeatureExplorerCard() {
           >
             <Play className="w-3.5 h-3.5" />
             {lastExploredStepIndex >= 0 && lastExploredStepIndex < totalFeatures - 1
-              ? 'Resume Exploring'
-              : 'Start Exploring'}
+              ? 'Resume'
+              : 'Explore'}
           </button>
           {exploredCount > 0 && (
             <button
