@@ -469,115 +469,16 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
       </div>
 
       {/* Tabs for Data and History */}
-      <Tabs defaultValue={defaultTab || "versions"} className="space-y-6">
+      <Tabs defaultValue={defaultTab || "data"} className="space-y-6">
         <TabsList>
-          <TabsTrigger value="versions">Model Versions</TabsTrigger>
           <TabsTrigger value="data">Training Data</TabsTrigger>
           <TabsTrigger value="quality" className="gap-2">
             <Filter className="w-4 h-4" />
             Data Quality
           </TabsTrigger>
           <TabsTrigger value="history">Training History</TabsTrigger>
-          <TabsTrigger value="research" className="gap-2">
-            <FlaskConical className="w-4 h-4" />
-            Research
-          </TabsTrigger>
         </TabsList>
 
-        {/* Model Versions Tab */}
-        <TabsContent value="versions">
-          <div className="stat-card">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-2 rounded-lg bg-primary/10">
-                <History className="w-5 h-5 text-primary" />
-              </div>
-              <h2 className="text-lg font-semibold">Model Versions</h2>
-            </div>
-
-            {versionsLoading ? (
-              <div className="flex items-center justify-center py-12">
-                <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
-              </div>
-            ) : modelVersions && modelVersions.length > 0 ? (
-              <div className="rounded-lg border overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/50">
-                      <TableHead>Version</TableHead>
-                      <TableHead>Accuracy</TableHead>
-                      <TableHead>MAE</TableHead>
-                      <TableHead>R²</TableHead>
-                      <TableHead>Data Points</TableHead>
-                      <TableHead>Trained</TableHead>
-                      <TableHead className="text-right">Action</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {modelVersions.map((version) => (
-                      <TableRow key={version.id}>
-                        <TableCell>
-                          <div className="flex items-center gap-2">
-                            <span className="font-medium">{version.name}</span>
-                            {version.is_active && (
-                              <Badge variant="default" className="text-xs">Active</Badge>
-                            )}
-                          </div>
-                        </TableCell>
-                        <TableCell className="font-mono">
-                          {version.accuracy_score 
-                            ? `${(Number(version.accuracy_score) * 100).toFixed(1)}%`
-                            : '-'}
-                        </TableCell>
-                        <TableCell className="font-mono">
-                          €{version.mae ? Number(version.mae).toLocaleString() : '-'}
-                        </TableCell>
-                        <TableCell className="font-mono">
-                          {version.r_squared ? Number(version.r_squared).toFixed(3) : '-'}
-                        </TableCell>
-                        <TableCell>{version.training_data_count}</TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {version.trained_at 
-                            ? format(new Date(version.trained_at), "MMM d, HH:mm")
-                            : '-'}
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            {!version.is_active && (
-                              <>
-                                <Button
-                                  variant="outline"
-                                  size="sm"
-                                  onClick={() => activateVersionMutation.mutate(version.id)}
-                                >
-                                  Activate
-                                </Button>
-                                {canPerformDestructiveActions && (
-                                  <DeleteButton
-                                    itemId={version.id}
-                                    itemName={version.name}
-                                    onDelete={async (id) => {
-                                      await deleteModelVersionMutation.mutateAsync(id);
-                                    }}
-                                  />
-                                )}
-                              </>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            ) : (
-              <div className="text-center py-12 text-muted-foreground">
-                <Brain className="w-12 h-12 mx-auto mb-3 opacity-50" />
-                <p>No model versions yet</p>
-                <p className="text-sm">Train your first model to get started</p>
-              </div>
-            )}
-          </div>
-        </TabsContent>
 
         {/* Training Data Tab */}
         <TabsContent value="data">
@@ -801,10 +702,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
           </div>
         </TabsContent>
 
-        {/* Research Tab */}
-        <TabsContent value="research">
-          <ResearchInsightsPanel />
-        </TabsContent>
+
       </Tabs>
 
       {/* Add Training Data Dialog */}

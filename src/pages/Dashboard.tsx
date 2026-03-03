@@ -1,7 +1,7 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useRef, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { 
   Bus, 
   TrendingUp, 
@@ -63,6 +63,7 @@ type SortOption = 'recent-added' | 'recent-valuations' | 'reserve-high' | 'reser
 
 export default function Dashboard() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [makeFilter, setMakeFilter] = useState<string>('all');
@@ -76,8 +77,19 @@ export default function Dashboard() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 10;
   const assetInventoryRef = useRef<HTMLDivElement>(null);
+  const overviewRef = useRef<HTMLDivElement>(null);
   const [selectedBus, setSelectedBus] = useState<any>(null);
   const [isExportingCSV, setIsExportingCSV] = useState(false);
+
+  // Scroll to section based on URL tab param
+  useEffect(() => {
+    const tab = searchParams.get('tab');
+    if (tab === 'inventory') {
+      setTimeout(() => assetInventoryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    } else if (tab === 'overview') {
+      setTimeout(() => overviewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 100);
+    }
+  }, [searchParams]);
 
   const { data: buses } = useQuery({
     queryKey: ["buses"],
@@ -354,7 +366,7 @@ export default function Dashboard() {
       <ActivitySummaryBanner />
 
       {/* Stats + Feature Explorer Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_3fr] gap-6 mb-8 items-stretch">
+      <div ref={overviewRef} className="grid grid-cols-1 lg:grid-cols-[1fr_3fr] gap-6 mb-8 items-stretch scroll-mt-6">
         <div className="animate-slide-up">
           <FeatureExplorerCard />
         </div>

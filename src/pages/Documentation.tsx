@@ -1,15 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { BookOpen, Code, Network, Route } from 'lucide-react';
+import { BookOpen, Code, GraduationCap } from 'lucide-react';
 
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
 
 const ReasonCodesWiki = lazy(() => import('./ReasonCodesWiki'));
 const ApiDocumentation = lazy(() => import('./ApiDocumentation'));
-const ArchitectureDiagram = lazy(() => import('@/components/docs/ArchitectureDiagram'));
-const DemoWalkthrough = lazy(() => import('@/components/docs/DemoWalkthrough'));
+const CapstoneHub = lazy(() => import('@/components/docs/CapstoneHub'));
 
 function LoadingFallback() {
   return (
@@ -40,11 +39,9 @@ export default function Documentation() {
 
   const handleTabChange = (value: string) => {
     setActiveTab(value);
-    if (value === 'api') {
-      navigate('/api-docs', { replace: true });
-    } else {
-      navigate('/reason-codes', { replace: true });
-    }
+    const params = new URLSearchParams();
+    params.set('tab', value);
+    navigate(`/documentation?${params.toString()}`, { replace: true });
   };
 
   return (
@@ -52,7 +49,7 @@ export default function Documentation() {
       <header className="page-header">
         <h1 className="page-title">Documentation</h1>
         <p className="page-description">
-          Reference guides for reason codes and API integration
+          Reference guides for reason codes, API integration, and academic research
         </p>
       </header>
 
@@ -66,13 +63,9 @@ export default function Documentation() {
             <Code className="h-4 w-4" />
             API Reference
           </TabsTrigger>
-          <TabsTrigger value="architecture" className="gap-2">
-            <Network className="h-4 w-4" />
-            Architecture
-          </TabsTrigger>
-          <TabsTrigger value="walkthrough" className="gap-2">
-            <Route className="h-4 w-4" />
-            Walkthrough
+          <TabsTrigger value="capstone" className="gap-2">
+            <GraduationCap className="h-4 w-4" />
+            Capstone
           </TabsTrigger>
         </TabsList>
 
@@ -88,15 +81,9 @@ export default function Documentation() {
           </Suspense>
         </TabsContent>
 
-        <TabsContent value="architecture">
+        <TabsContent value="capstone">
           <Suspense fallback={<LoadingFallback />}>
-            <ArchitectureDiagram />
-          </Suspense>
-        </TabsContent>
-
-        <TabsContent value="walkthrough">
-          <Suspense fallback={<LoadingFallback />}>
-            <DemoWalkthrough />
+            <CapstoneHub defaultTab={subTabParam || undefined} />
           </Suspense>
         </TabsContent>
       </Tabs>
