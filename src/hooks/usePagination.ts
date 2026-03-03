@@ -6,7 +6,7 @@ interface UsePaginationOptions<T> {
   resetDeps?: unknown[];
 }
 
-interface UsePaginationReturn<T> {
+export interface UsePaginationReturn<T> {
   paginatedItems: T[];
   currentPage: number;
   totalPages: number;
@@ -16,6 +16,7 @@ interface UsePaginationReturn<T> {
   goPrev: () => void;
   goNext: () => void;
   goLast: () => void;
+  goToPage: (page: number) => void;
   startIndex: number;
   endIndex: number;
 }
@@ -53,6 +54,11 @@ export function usePagination<T>({ items, pageSize = 8, resetDeps = [] }: UsePag
     [items, startIndex, endIndex]
   );
 
+  const goToPage = (page: number) => {
+    const clamped = Math.min(Math.max(1, page), totalPages);
+    setCurrentPage(clamped);
+  };
+
   return {
     paginatedItems,
     currentPage: safePage,
@@ -63,6 +69,7 @@ export function usePagination<T>({ items, pageSize = 8, resetDeps = [] }: UsePag
     goPrev: () => setCurrentPage(p => Math.max(1, p - 1)),
     goNext: () => setCurrentPage(p => Math.min(totalPages, p + 1)),
     goLast: () => setCurrentPage(totalPages),
+    goToPage,
     startIndex,
     endIndex,
   };
