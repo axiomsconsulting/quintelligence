@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useRef, useCallback, useEff
 import { useNavigate } from 'react-router-dom';
 import { DEMO_STEPS, type DemoStep } from './demo-steps';
 import { supabase } from '@/integrations/supabase/client';
+import { useDemoChannelSender, type DemoChannelMessage } from '@/hooks/useDemoChannel';
 
 export type DemoMode = 'automatic' | 'manual';
 
@@ -33,6 +34,8 @@ interface DemoState {
   mode: DemoMode;
   adminSettings: DemoSettings;
   settingsLoaded: boolean;
+  isSpeakerMode: boolean;
+  visitedSteps: number[];
 }
 
 interface DemoContextValue extends DemoState {
@@ -44,6 +47,7 @@ interface DemoContextValue extends DemoState {
   stopDemo: () => void;
   nextStep: () => void;
   prevStep: () => void;
+  jumpToStep: (index: number) => void;
   setStepDelay: (delay: number) => void;
   setScrollSpeed: (speed: number) => void;
   setShowSettings: (show: boolean) => void;
@@ -52,6 +56,8 @@ interface DemoContextValue extends DemoState {
   updateAdminSettings: (s: Partial<DemoSettings>) => void;
   refreshSettings: () => Promise<void>;
   pauseByUserInteraction: () => void;
+  setSpeakerMode: (v: boolean) => void;
+  openSpeakerWindow: () => void;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -61,11 +67,14 @@ const FALLBACK_VALUE: DemoContextValue = {
   stepDelay: DEFAULT_DEMO_SETTINGS.defaultDelay, scrollSpeed: DEFAULT_DEMO_SETTINGS.defaultScrollSpeed,
   countdown: 0, elapsedTime: 0, showSettings: false, steps: [],
   mode: DEFAULT_DEMO_SETTINGS.mode, adminSettings: DEFAULT_DEMO_SETTINGS, settingsLoaded: false,
+  isSpeakerMode: false, visitedSteps: [],
   currentStep: null, totalSteps: 0,
   startDemo: () => {}, pauseDemo: () => {}, resumeDemo: () => {}, stopDemo: () => {},
-  nextStep: () => {}, prevStep: () => {}, setStepDelay: () => {}, setScrollSpeed: () => {},
+  nextStep: () => {}, prevStep: () => {}, jumpToStep: () => {},
+  setStepDelay: () => {}, setScrollSpeed: () => {},
   setShowSettings: () => {}, setCountdown: () => {}, advanceStep: () => {},
   updateAdminSettings: () => {}, refreshSettings: async () => {}, pauseByUserInteraction: () => {},
+  setSpeakerMode: () => {}, openSpeakerWindow: () => {},
 };
 
 export function useDemo() {
@@ -105,6 +114,7 @@ async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: Demo
           adminOnly: row.admin_only ?? false,
           stepDelay: row.step_delay ?? null,
           stepScrollSpeed: row.step_scroll_speed ?? null,
+          speakerNotes: row.speaker_notes ?? '',
         }))
       : DEMO_STEPS;
 
@@ -116,6 +126,8 @@ async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: Demo
 
 export function DemoProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
+  const { broadcast, onCommand } = useDemoChannelSender();
+  const speakerWindowRef = useRef<Window | null>(null);
 
   const [state, setState] = useState<DemoState>({
     isDemoActive: false,
@@ -131,6 +143,8 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     mode: DEFAULT_DEMO_SETTINGS.mode,
     adminSettings: DEFAULT_DEMO_SETTINGS,
     settingsLoaded: false,
+    isSpeakerMode: false,
+    visitedSteps: [],
   });
 
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -160,6 +174,47 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return () => { if (elapsedRef.current) clearInterval(elapsedRef.current); };
   }, [state.isDemoActive]);
 
+  // Broadcast state to speaker window on every relevant change
+  useEffect(() => {
+    if (!state.isSpeakerMode) return;
+    broadcast({
+      type: 'state',
+      payload: {
+        isDemoActive: state.isDemoActive,
+        isPaused: state.isPaused,
+        currentStepIndex: state.currentStepIndex,
+        totalSteps: state.steps.length,
+        mode: state.mode,
+        countdown: state.countdown,
+        elapsedTime: state.elapsedTime,
+        visitedSteps: state.visitedSteps,
+        steps: state.steps.map(s => ({
+          id: s.id,
+          title: s.title,
+          route: s.route,
+          explanation: s.explanation,
+          speakerNotes: (s as any).speakerNotes ?? '',
+        })),
+      },
+    });
+  }, [state.isDemoActive, state.isPaused, state.currentStepIndex, state.countdown, state.elapsedTime, state.isSpeakerMode, state.visitedSteps, broadcast]);
+
+  // Listen for commands from speaker window
+  useEffect(() => {
+    return onCommand((msg: DemoChannelMessage) => {
+      if (msg.type !== 'command') return;
+      switch (msg.action) {
+        case 'next': nextStep(); break;
+        case 'prev': prevStep(); break;
+        case 'pause': pauseDemo(); break;
+        case 'resume': resumeDemo(); break;
+        case 'stop': stopDemo(); break;
+        case 'dock': setSpeakerMode(false); break;
+        case 'jumpTo': if (msg.index !== undefined) jumpToStep(msg.index); break;
+      }
+    });
+  }, []);
+
   const refreshSettings = useCallback(async () => {
     const { settings, steps } = await loadFromDatabase();
     setState(s => ({ ...s, adminSettings: settings, steps, settingsLoaded: true }));
@@ -182,12 +237,13 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       mode,
       adminSettings: settings,
       steps,
+      visitedSteps: [Math.max(0, idx)],
     }));
     if (steps.length > 0) navigate(steps[Math.max(0, idx)].route);
   }, [navigate]);
 
   const stopDemo = useCallback(() => {
-    setState(s => ({ ...s, isDemoActive: false, isPaused: false, pausedByUser: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0 }));
+    setState(s => ({ ...s, isDemoActive: false, isPaused: false, pausedByUser: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0, visitedSteps: [] }));
   }, []);
 
   const pauseDemo = useCallback(() => { setState(s => ({ ...s, isPaused: true, pausedByUser: false })); }, []);
@@ -204,21 +260,20 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setState(s => {
       const next = s.currentStepIndex + 1;
       if (next >= s.steps.length) return { ...s, isDemoActive: false, isPaused: false, pausedByUser: false, countdown: 0 };
-      // Check if next step is on same page (same route base path)
-      const currentRoute = s.steps[s.currentStepIndex]?.route?.split('?')[0];
-      const nextRoute = s.steps[next]?.route?.split('?')[0];
-      const samePage = currentRoute === nextRoute;
-      if (!samePage) {
-        navigate(s.steps[next].route);
-      } else {
-        // Still navigate to update query params (tabs)
-        navigate(s.steps[next].route);
-      }
-      return { ...s, currentStepIndex: next, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual', pausedByUser: false };
+      navigate(s.steps[next].route);
+      return {
+        ...s,
+        currentStepIndex: next,
+        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
+        isPaused: s.mode === 'manual',
+        pausedByUser: false,
+        visitedSteps: [...s.visitedSteps, next],
+      };
     });
   }, [navigate]);
 
   const nextStep = useCallback(() => advanceStep(), [advanceStep]);
+
   const prevStep = useCallback(() => {
     setState(s => {
       const prev = Math.max(0, s.currentStepIndex - 1);
@@ -227,10 +282,48 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     });
   }, [navigate]);
 
+  const jumpToStep = useCallback((index: number) => {
+    setState(s => {
+      const clamped = Math.max(0, Math.min(index, s.steps.length - 1));
+      navigate(s.steps[clamped].route);
+      return {
+        ...s,
+        currentStepIndex: clamped,
+        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
+        isPaused: s.mode === 'manual',
+        pausedByUser: false,
+        visitedSteps: [...s.visitedSteps, clamped],
+      };
+    });
+  }, [navigate]);
+
   const setStepDelay = useCallback((delay: number) => { setState(s => ({ ...s, stepDelay: delay })); }, []);
   const setScrollSpeed = useCallback((speed: number) => { setState(s => ({ ...s, scrollSpeed: speed })); }, []);
   const setShowSettings = useCallback((show: boolean) => { setState(s => ({ ...s, showSettings: show })); }, []);
   const setCountdown = useCallback((c: number) => { setState(s => ({ ...s, countdown: c })); }, []);
+
+  const setSpeakerMode = useCallback((v: boolean) => {
+    setState(s => ({ ...s, isSpeakerMode: v }));
+    if (!v && speakerWindowRef.current && !speakerWindowRef.current.closed) {
+      speakerWindowRef.current.close();
+      speakerWindowRef.current = null;
+    }
+  }, []);
+
+  const openSpeakerWindow = useCallback(() => {
+    const w = window.open('/speaker-view', 'speaker-view', 'width=900,height=700,menubar=no,toolbar=no');
+    if (w) {
+      speakerWindowRef.current = w;
+      setSpeakerMode(true);
+      // Poll to detect if speaker window is closed manually
+      const poll = setInterval(() => {
+        if (w.closed) {
+          clearInterval(poll);
+          setSpeakerMode(false);
+        }
+      }, 1000);
+    }
+  }, [setSpeakerMode]);
 
   const updateAdminSettings = useCallback(async (partial: Partial<DemoSettings>) => {
     setState(s => ({ ...s, adminSettings: { ...s.adminSettings, ...partial } }));
@@ -249,9 +342,10 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   return (
     <DemoContext.Provider value={{
       ...state, currentStep, totalSteps: state.steps.length,
-      startDemo, pauseDemo, resumeDemo, stopDemo, nextStep, prevStep,
+      startDemo, pauseDemo, resumeDemo, stopDemo, nextStep, prevStep, jumpToStep,
       setStepDelay, setScrollSpeed, setShowSettings, setCountdown,
       advanceStep, updateAdminSettings, refreshSettings, pauseByUserInteraction,
+      setSpeakerMode, openSpeakerWindow,
     }}>
       {children}
     </DemoContext.Provider>
