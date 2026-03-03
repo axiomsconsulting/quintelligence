@@ -240,6 +240,14 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         case 'stop': stopDemo(); break;
         case 'dock': setSpeakerMode(false); break;
         case 'jumpTo': if (msg.index !== undefined) jumpToStep(msg.index); break;
+        case 'addTime':
+          if (msg.seconds !== undefined) {
+            setState(s => ({ ...s, countdown: s.countdown + msg.seconds! }));
+          }
+          break;
+        case 'resetElapsed':
+          setState(s => ({ ...s, elapsedTime: 0 }));
+          break;
       }
     });
   }, []);

@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback } from 'react';
 
 export type DemoChannelMessage =
   | { type: 'state'; payload: DemoStatePayload }
-  | { type: 'command'; action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo' | 'dock'; index?: number }
+  | { type: 'command'; action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo' | 'dock' | 'addTime' | 'resetElapsed'; index?: number; seconds?: number }
   | { type: 'request-state' };
 
 export interface DemoStatePayload {
