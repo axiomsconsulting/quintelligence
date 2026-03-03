@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useCallback } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -100,7 +100,7 @@ export function useFeatureExploration() {
     return unexplored[0];
   }, [demoSteps, exploredIds]);
 
-  // Find the last explored step index (for resume)
+  // Find the last explored step index (for resume) — the highest sorted index that was explored
   const lastExploredStepIndex = useMemo(() => {
     if (!demoSteps || !exploredFeatures?.length) return -1;
     let lastIdx = -1;
@@ -109,6 +109,16 @@ export function useFeatureExploration() {
     });
     return lastIdx;
   }, [demoSteps, exploredFeatures, exploredIds]);
+
+  // Reset all exploration progress for the current user
+  const resetExploration = useCallback(async () => {
+    if (!user?.id) return;
+    await supabase
+      .from('user_feature_exploration')
+      .delete()
+      .eq('user_id', user.id);
+    queryClient.invalidateQueries({ queryKey: ['feature-exploration', user.id] });
+  }, [user?.id, queryClient]);
 
   return {
     exploredFeatures: exploredFeatures || [],
@@ -119,5 +129,6 @@ export function useFeatureExploration() {
     nextSuggestion,
     demoSteps: demoSteps || [],
     lastExploredStepIndex,
+    resetExploration,
   };
 }

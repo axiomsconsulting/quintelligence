@@ -26,6 +26,7 @@ export function FeatureExplorerCard() {
     totalFeatures,
     exploredCount,
     lastExploredStepIndex,
+    resetExploration,
   } = useFeatureExploration();
 
   const { startDemo, isDemoActive, adminSettings, settingsLoaded } = useDemo();
@@ -36,12 +37,15 @@ export function FeatureExplorerCard() {
   const LevelIcon = LEVEL_ICONS[level.key] || Compass;
 
   const handleStartExplore = () => {
+    // Resume from the step AFTER the last explored one
     const resumeIndex = lastExploredStepIndex >= 0 ? lastExploredStepIndex + 1 : 0;
     startDemo(undefined, resumeIndex < totalFeatures ? resumeIndex : 0);
   };
 
-  const handleRestart = (e: React.MouseEvent) => {
+  const handleRestart = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    // Clear all exploration progress in DB first, then start from beginning
+    await resetExploration();
     startDemo(undefined, 0);
   };
 
