@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { 
@@ -101,6 +101,11 @@ const STATUS_COLORS = {
 export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
   const [selectedTimeRange, setSelectedTimeRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
   const dashboardRef = useRef<HTMLDivElement>(null);
+  const [activeSubTab, setActiveSubTab] = useState(defaultTab || 'quality');
+
+  useEffect(() => {
+    if (defaultTab) setActiveSubTab(defaultTab);
+  }, [defaultTab]);
 
   // Fetch training data
   const { data: trainingData, isLoading: dataLoading } = useQuery({
@@ -457,7 +462,7 @@ export default function MLDashboard({ defaultTab }: { defaultTab?: string }) {
         </div>
       </div>
 
-      <Tabs defaultValue={defaultTab || "quality"} className="space-y-6">
+      <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
         <TabsList className="flex-wrap">
           <TabsTrigger value="quality" className="gap-2">
             <Shield className="w-4 h-4" />

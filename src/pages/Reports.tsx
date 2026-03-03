@@ -76,7 +76,7 @@ export default function Reports() {
 
         <TabsContent value="ml-performance" className="mt-6">
           <Suspense fallback={<TabSkeleton />}>
-            <MLPerformanceReports />
+            <MLPerformanceReports defaultSubTab={activeTab === 'ml-performance' ? subTabParam || undefined : undefined} />
           </Suspense>
         </TabsContent>
 

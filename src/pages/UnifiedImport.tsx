@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useRef } from 'react';
+import { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
@@ -127,6 +127,11 @@ export default function UnifiedImport({ defaultTab }: { defaultTab?: string }) {
   const [activeTab, setActiveTab] = useState<'import' | 'manage' | 'history'>(
     (defaultTab === 'manage' || defaultTab === 'history') ? defaultTab : 'import'
   );
+
+  useEffect(() => {
+    if (defaultTab === 'manage' || defaultTab === 'history') setActiveTab(defaultTab);
+    else if (defaultTab) setActiveTab('import');
+  }, [defaultTab]);
   
   const [step, setStep] = useState<WizardStep>('select-type');
   const [importType, setImportType] = useState<ImportType | null>(null);

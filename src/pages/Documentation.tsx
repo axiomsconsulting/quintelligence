@@ -77,7 +77,7 @@ export default function Documentation() {
 
         <TabsContent value="api">
           <Suspense fallback={<LoadingFallback />}>
-            <ApiDocumentation />
+            <ApiDocumentation defaultTab={activeTab === 'api' ? subTabParam || undefined : undefined} />
           </Suspense>
         </TabsContent>
 

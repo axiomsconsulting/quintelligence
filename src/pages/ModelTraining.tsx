@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { 
@@ -70,6 +70,11 @@ import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } f
 export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
   const queryClient = useQueryClient();
   const [isTraining, setIsTraining] = useState(false);
+  const [activeSubTab, setActiveSubTab] = useState(defaultTab || 'data');
+  
+  useEffect(() => {
+    if (defaultTab) setActiveSubTab(defaultTab);
+  }, [defaultTab]);
   const [addDataDialogOpen, setAddDataDialogOpen] = useState(false);
   const [bulkCorrectionsOpen, setBulkCorrectionsOpen] = useState(false);
   const [trainingInsights, setTrainingInsights] = useState<string[]>([]);
@@ -469,7 +474,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
       </div>
 
       {/* Tabs for Data and History */}
-      <Tabs defaultValue={defaultTab || "data"} className="space-y-6">
+      <Tabs value={activeSubTab} onValueChange={setActiveSubTab} className="space-y-6">
         <TabsList>
           <TabsTrigger value="data">Training Data</TabsTrigger>
           <TabsTrigger value="quality" className="gap-2">
