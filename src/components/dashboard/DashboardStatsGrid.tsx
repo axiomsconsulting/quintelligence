@@ -199,9 +199,9 @@ export function DashboardStatsGrid() {
   };
 
   return (
-    <div className="stat-card p-4">
+    <div className="stat-card p-4 h-full flex flex-col">
       <h3 className="text-sm font-semibold text-muted-foreground mb-3">Platform Overview</h3>
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 flex-1 content-start">
         {stats.map((stat) => (
           <button
             key={stat.label}

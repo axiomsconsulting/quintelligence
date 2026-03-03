@@ -354,7 +354,7 @@ export default function Dashboard() {
       <ActivitySummaryBanner />
 
       {/* Stats + Feature Explorer Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_3fr] gap-6 mb-8 items-stretch">
         <div className="animate-slide-up">
           <FeatureExplorerCard />
         </div>

@@ -291,6 +291,7 @@ export type Database = {
         Row: {
           actions: Json
           admin_only: boolean
+          badge_level: string
           created_at: string
           description: string
           id: string
@@ -309,6 +310,7 @@ export type Database = {
         Insert: {
           actions?: Json
           admin_only?: boolean
+          badge_level?: string
           created_at?: string
           description?: string
           id?: string
@@ -327,6 +329,7 @@ export type Database = {
         Update: {
           actions?: Json
           admin_only?: boolean
+          badge_level?: string
           created_at?: string
           description?: string
           id?: string
