@@ -508,7 +508,7 @@ export function buildExtendedPrediction(
     predictors,
     
     transparency: {
-      modelVersion: '4.0.0-champion-challenger',
+      modelVersion: '4.1.0-champion-challenger',
       trainingDataCount: valuationResult.comparablesUsed || (valuationResult.comparables?.length || 0),
       lastTrainedAt: new Date().toISOString(),
       comparableSales: valuationResult.comparables?.map((comp: any, idx: number) => ({

@@ -39,7 +39,7 @@ import { format } from "date-fns";
 // Algorithm constants from calculator.ts
 const ALGORITHM_DETAILS = {
   name: "Comparable-First Multiplicative Factor Model",
-  version: "4.0",
+  version: "4.1",
   type: "Ensemble (Comparable-Weighted + Factor-Adjusted)",
   description: "A hybrid valuation model that prioritises real comparable sales and historical auction data as the primary pricing signal. When sufficient comparables are available (tunable threshold, default ≥10), the weighted average of comparable sales becomes the baseline price. For unknown or rare bus models with insufficient comparables, the system falls back to MSRP as an initial propensity estimate, which is then refined by multiplicative pricing factors.",
   
