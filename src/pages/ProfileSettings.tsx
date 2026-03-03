@@ -10,6 +10,7 @@ import { Separator } from '@/components/ui/separator';
 import { toast } from 'sonner';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { User, Camera, MapPin, Mail, Loader2, Save, KeyRound, Eye, EyeOff } from 'lucide-react';
 
 interface ProfileData {
@@ -26,6 +27,7 @@ interface ProfileData {
 
 export default function ProfileSettings() {
   const { user } = useAuth();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   
@@ -260,10 +262,10 @@ export default function ProfileSettings() {
       <header className="mb-8">
         <h1 className="text-3xl font-bold tracking-tight flex items-center gap-2">
           <User className="h-8 w-8 text-primary" />
-          Profile Settings
+          {t('profile.title', 'Profile Settings')}
         </h1>
         <p className="text-muted-foreground mt-1">
-          Manage your personal information and preferences
+          {t('profile.description', 'Manage your personal information and preferences')}
         </p>
       </header>
 
@@ -271,9 +273,9 @@ export default function ProfileSettings() {
         {/* Avatar Section */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Profile Picture</CardTitle>
+            <CardTitle className="text-lg">{t('profile.profilePicture', 'Profile Picture')}</CardTitle>
             <CardDescription>
-              Upload a photo to personalize your account
+              {t('profile.uploadPhotoDesc', 'Upload a photo to personalize your account')}
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -321,15 +323,15 @@ export default function ProfileSettings() {
         {/* Personal Information */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Personal Information</CardTitle>
+            <CardTitle className="text-lg">{t('profile.personalInfo', 'Personal Information')}</CardTitle>
             <CardDescription>
-              Update your name and display preferences
+              {t('profile.updateNameDesc', 'Update your name and display preferences')}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="first_name">First Name</Label>
+                <Label htmlFor="first_name">{t('profile.firstName', 'First Name')}</Label>
                 <Input
                   id="first_name"
                   value={formData.first_name}
@@ -338,7 +340,7 @@ export default function ProfileSettings() {
                 />
               </div>
               <div className="space-y-2">
-                <Label htmlFor="last_name">Last Name</Label>
+                <Label htmlFor="last_name">{t('profile.lastName', 'Last Name')}</Label>
                 <Input
                   id="last_name"
                   value={formData.last_name}
@@ -349,7 +351,7 @@ export default function ProfileSettings() {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="display_name">Display Name</Label>
+              <Label htmlFor="display_name">{t('profile.displayName', 'Display Name')}</Label>
               <Input
                 id="display_name"
                 value={formData.display_name}
@@ -366,7 +368,7 @@ export default function ProfileSettings() {
             <div className="space-y-2">
               <Label htmlFor="email" className="flex items-center gap-2">
                 <Mail className="h-4 w-4" />
-                Email Address
+                {t('profile.email', 'Email Address')}
               </Label>
               <Input
                 id="email"
@@ -382,7 +384,7 @@ export default function ProfileSettings() {
             <div className="space-y-2">
               <Label htmlFor="location" className="flex items-center gap-2">
                 <MapPin className="h-4 w-4" />
-                Location
+                {t('profile.location', 'Location')}
               </Label>
               <Input
                 id="location"
@@ -393,7 +395,7 @@ export default function ProfileSettings() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="bio">Bio</Label>
+              <Label htmlFor="bio">{t('profile.bio', 'Bio')}</Label>
               <Textarea
                 id="bio"
                 value={formData.bio}
@@ -417,7 +419,7 @@ export default function ProfileSettings() {
             ) : (
               <Save className="h-4 w-4" />
             )}
-            Save Changes
+            {t('common.save', 'Save Changes')}
           </Button>
         </div>
       </form>
@@ -427,16 +429,16 @@ export default function ProfileSettings() {
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <KeyRound className="h-5 w-5" />
-            Change Password
+            {t('profile.changePassword', 'Change Password')}
           </CardTitle>
           <CardDescription>
-            Update your account password
+            {t('profile.updatePasswordDesc', 'Update your account password')}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={handleChangePassword} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="current_password">Current Password</Label>
+              <Label htmlFor="current_password">{t('profile.currentPassword', 'Current Password')}</Label>
               <div className="relative">
                 <Input
                   id="current_password"
@@ -456,7 +458,7 @@ export default function ProfileSettings() {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="new_password">New Password</Label>
+              <Label htmlFor="new_password">{t('profile.newPassword', 'New Password')}</Label>
               <div className="relative">
                 <Input
                   id="new_password"
@@ -476,7 +478,7 @@ export default function ProfileSettings() {
             </div>
             
             <div className="space-y-2">
-              <Label htmlFor="confirm_new_password">Confirm New Password</Label>
+              <Label htmlFor="confirm_new_password">{t('profile.confirmNewPassword', 'Confirm New Password')}</Label>
               <Input
                 id="confirm_new_password"
                 type="password"
@@ -498,7 +500,7 @@ export default function ProfileSettings() {
                 ) : (
                   <KeyRound className="h-4 w-4" />
                 )}
-                Change Password
+                {t('profile.changePassword', 'Change Password')}
               </Button>
             </div>
           </form>

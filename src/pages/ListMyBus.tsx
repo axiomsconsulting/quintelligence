@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/collapsible";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTranslation } from "@/contexts/TranslationContext";
 import { ValuationExport } from "@/components/valuation/ValuationExport";
 
 import { FleetBusSelector } from "@/components/valuation/FleetBusSelector";
@@ -235,6 +236,7 @@ export default function ListMyBus() {
   const [searchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const { user } = useAuth();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
   const [valuation, setValuation] = useState<ValuationResult | null>(null);
   const [isCalculating, setIsCalculating] = useState(false);
@@ -934,7 +936,7 @@ export default function ListMyBus() {
                   <DialogTrigger asChild>
                     <Button variant="outline" className="gap-2">
                       <LinkIcon className="w-4 h-4" />
-                      Fetch from URL
+                      {t('valuation.fetchUrl', 'Fetch from URL')}
                     </Button>
                   </DialogTrigger>
                   <DialogContent className="sm:max-w-md">
@@ -997,7 +999,7 @@ export default function ListMyBus() {
                 {/* Bulk Valuation - next to Fetch from URL */}
                 <Button variant="outline" className="gap-2" onClick={() => navigate("/bulk-valuation")}>
                   <Layers className="w-4 h-4" />
-                  Bulk Valuation
+                  {t('valuation.bulkValuation', 'Bulk Valuation')}
                 </Button>
               </>
             )}
@@ -1088,9 +1090,9 @@ export default function ListMyBus() {
                 <CardContent className="p-8 text-center space-y-6">
                   <div>
                     <Bus className="w-12 h-12 mx-auto text-muted-foreground/40 mb-3" />
-                    <h3 className="text-lg font-semibold">How would you like to add bus details?</h3>
+                    <h3 className="text-lg font-semibold">{t('valuation.howToAdd', 'How would you like to add bus details?')}</h3>
                     <p className="text-sm text-muted-foreground mt-1">
-                      Fetch from a listing URL for the fastest experience, or enter details manually.
+                      {t('valuation.howToAddDesc', 'Fetch from a listing URL for the fastest experience, or enter details manually.')}
                     </p>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -1100,8 +1102,8 @@ export default function ListMyBus() {
                       onClick={() => setFetchDialogOpen(true)}
                     >
                       <LinkIcon className="w-6 h-6 text-primary" />
-                      <span className="font-medium">Fetch from URL</span>
-                      <span className="text-[10px] text-muted-foreground">Auto-extract details</span>
+                      <span className="font-medium">{t('valuation.fetchUrl', 'Fetch from URL')}</span>
+                      <span className="text-[10px] text-muted-foreground">{t('valuation.autoExtract', 'Auto-extract details')}</span>
                     </Button>
                     <Button
                       variant="outline"
@@ -1109,8 +1111,8 @@ export default function ListMyBus() {
                       onClick={() => navigate("/bulk-valuation")}
                     >
                       <Layers className="w-6 h-6 text-primary" />
-                      <span className="font-medium">Bulk Valuation</span>
-                      <span className="text-[10px] text-muted-foreground">Multiple vehicles</span>
+                      <span className="font-medium">{t('valuation.bulkValuation', 'Bulk Valuation')}</span>
+                      <span className="text-[10px] text-muted-foreground">{t('valuation.multipleVehicles', 'Multiple vehicles')}</span>
                     </Button>
                     <Button
                       variant="outline"
@@ -1118,8 +1120,8 @@ export default function ListMyBus() {
                       onClick={() => { setIsManualFormOpen(true); setDataSource('manual'); }}
                     >
                       <PenLine className="w-6 h-6 text-primary" />
-                      <span className="font-medium">Manually Enter</span>
-                      <span className="text-[10px] text-muted-foreground">Type all details</span>
+                      <span className="font-medium">{t('valuation.manualEntry', 'Manually Enter')}</span>
+                      <span className="text-[10px] text-muted-foreground">{t('valuation.typeAllDetails', 'Type all details')}</span>
                     </Button>
                   </div>
                 </CardContent>

@@ -599,14 +599,24 @@ const defaultTranslations: Record<string, string> = {
 
   // ── Profile ──
   'profile.title': 'Profile Settings',
+  'profile.description': 'Manage your personal information and preferences',
   'profile.displayName': 'Display Name',
   'profile.firstName': 'First Name',
   'profile.lastName': 'Last Name',
-  'profile.email': 'Email',
+  'profile.email': 'Email Address',
   'profile.location': 'Location',
   'profile.bio': 'Bio',
   'profile.avatar': 'Avatar',
   'profile.changeAvatar': 'Change Avatar',
+  'profile.profilePicture': 'Profile Picture',
+  'profile.uploadPhotoDesc': 'Upload a photo to personalize your account',
+  'profile.personalInfo': 'Personal Information',
+  'profile.updateNameDesc': 'Update your name and display preferences',
+  'profile.changePassword': 'Change Password',
+  'profile.updatePasswordDesc': 'Update your account password',
+  'profile.currentPassword': 'Current Password',
+  'profile.newPassword': 'New Password',
+  'profile.confirmNewPassword': 'Confirm New Password',
 
   // ── Data Management ──
   'data.deleteAll': 'Delete All',
@@ -654,6 +664,32 @@ const defaultTranslations: Record<string, string> = {
   'pagination.showing': 'Showing',
   'pagination.of': 'of',
   'pagination.entries': 'entries',
+
+  // ── Docs ──
+  'docs.title': 'Documentation',
+  'docs.description': 'Reference guides for reason codes, API integration, and academic research',
+
+  // ── Models Hub ──
+  'models.hubDescription': 'Train, monitor, and improve your valuation model',
+
+  // ── Auth extras ──
+  'auth.setNewPassword': 'Set New Password',
+  'auth.enterNewPassword': 'Enter your new password below',
+  'auth.backToSignIn': 'Back to Sign In',
+  'auth.checkEmailForReset': 'Check your email for the reset link',
+  'auth.enterEmailForReset': 'Enter your email to receive a reset link',
+  'auth.sendResetLink': 'Send Reset Link',
+  'auth.createAccount': 'Create Account',
+
+  // ── Valuation extras ──
+  'valuation.howToAdd': 'How would you like to add bus details?',
+  'valuation.howToAddDesc': 'Fetch from a listing URL for the fastest experience, or enter details manually.',
+  'valuation.autoExtract': 'Auto-extract details',
+  'valuation.multipleVehicles': 'Multiple vehicles',
+  'valuation.typeAllDetails': 'Type all details',
+
+  // ── Reports extras ──
+  'reports.description': 'Central hub for analytics, ML performance tracking, and scheduled reports.',
 };
 
 export function TranslationProvider({ children }: { children: ReactNode }) {

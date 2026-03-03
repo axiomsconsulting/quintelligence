@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
 import { useAuth } from '@/contexts/AuthContext';
 import { useBranding } from '@/contexts/BrandingContext';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { supabase } from '@/integrations/supabase/client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,6 +44,7 @@ export default function Auth() {
   
   const { signIn, signUp, user, isLoading } = useAuth();
   const { branding } = useBranding();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { toast } = useToast();
@@ -263,9 +265,9 @@ export default function Auth() {
               <KeyRound className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-2xl font-bold">Set New Password</CardTitle>
+              <CardTitle className="text-2xl font-bold">{t('auth.setNewPassword', 'Set New Password')}</CardTitle>
               <CardDescription>
-                Enter your new password below
+                {t('auth.enterNewPassword', 'Enter your new password below')}
               </CardDescription>
             </div>
           </CardHeader>
@@ -273,7 +275,7 @@ export default function Auth() {
           <CardContent>
             <form onSubmit={handleSetNewPassword} className="space-y-4">
               <div className="space-y-2">
-                <Label htmlFor="new-password">New Password</Label>
+                <Label htmlFor="new-password">{t('profile.newPassword', 'New Password')}</Label>
                 <Input
                   id="new-password"
                   type="password"
@@ -289,7 +291,7 @@ export default function Auth() {
               </div>
               
               <div className="space-y-2">
-                <Label htmlFor="confirm-password">Confirm Password</Label>
+                <Label htmlFor="confirm-password">{t('auth.confirmPassword', 'Confirm Password')}</Label>
                 <Input
                   id="confirm-password"
                   type="password"
@@ -325,7 +327,7 @@ export default function Auth() {
                 }}
               >
                 <ArrowLeft className="mr-2 h-4 w-4" />
-                Back to Sign In
+                {t('auth.backToSignIn', 'Back to Sign In')}
               </Button>
             </form>
           </CardContent>
@@ -344,11 +346,11 @@ export default function Auth() {
               <Bus className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <CardTitle className="text-2xl font-bold">Reset Password</CardTitle>
+              <CardTitle className="text-2xl font-bold">{t('auth.resetPassword', 'Reset Password')}</CardTitle>
               <CardDescription>
                 {resetSent 
-                  ? "Check your email for the reset link"
-                  : "Enter your email to receive a reset link"
+                  ? t('auth.checkEmailForReset', 'Check your email for the reset link')
+                  : t('auth.enterEmailForReset', 'Enter your email to receive a reset link')
                 }
               </CardDescription>
             </div>
@@ -369,14 +371,14 @@ export default function Auth() {
                     setEmail('');
                   }}
                 >
-                  <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back to Sign In
+                   <ArrowLeft className="mr-2 h-4 w-4" />
+                  {t('auth.backToSignIn', 'Back to Sign In')}
                 </Button>
               </div>
             ) : (
               <form onSubmit={handleResetPassword} className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="reset-email">Email</Label>
+                  <Label htmlFor="reset-email">{t('auth.email', 'Email')}</Label>
                   <Input
                     id="reset-email"
                     type="email"
@@ -397,8 +399,8 @@ export default function Auth() {
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Sending...
                     </>
-                  ) : (
-                    'Send Reset Link'
+                    ) : (
+                    t('auth.sendResetLink', 'Send Reset Link')
                   )}
                 </Button>
                 
@@ -409,7 +411,7 @@ export default function Auth() {
                   onClick={() => setShowResetPassword(false)}
                 >
                   <ArrowLeft className="mr-2 h-4 w-4" />
-                  Back to Sign In
+                  {t('auth.backToSignIn', 'Back to Sign In')}
                 </Button>
               </form>
             )}
@@ -448,7 +450,7 @@ export default function Auth() {
             {branding?.client_name && (
               <Badge variant="outline" className="mt-2">
                 <Building2 className="h-3 w-3 mr-1" />
-                Licensed to {branding.client_name}
+                {t('auth.licensedTo', 'Licensed to')} {branding.client_name}
               </Badge>
             )}
           </div>
@@ -457,14 +459,14 @@ export default function Auth() {
         <CardContent>
           <Tabs defaultValue="signin" className="w-full">
             <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="signin">Sign In</TabsTrigger>
-              <TabsTrigger value="signup">Sign Up</TabsTrigger>
+              <TabsTrigger value="signin">{t('auth.signin', 'Sign In')}</TabsTrigger>
+              <TabsTrigger value="signup">{t('auth.signup', 'Sign Up')}</TabsTrigger>
             </TabsList>
             
             <TabsContent value="signin">
               <form onSubmit={handleSignIn} className="space-y-4 mt-4">
                 <div className="space-y-2">
-                  <Label htmlFor="signin-email">Email</Label>
+                  <Label htmlFor="signin-email">{t('auth.email', 'Email')}</Label>
                   <Input
                     id="signin-email"
                     type="email"
@@ -481,13 +483,13 @@ export default function Auth() {
                 
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="signin-password">Password</Label>
+                    <Label htmlFor="signin-password">{t('auth.password', 'Password')}</Label>
                     <button
                       type="button"
                       onClick={() => setShowResetPassword(true)}
                       className="text-xs text-primary hover:underline"
                     >
-                      Forgot password?
+                      {t('auth.forgotPassword', 'Forgot password?')}
                     </button>
                   </div>
                   <Input
@@ -511,7 +513,7 @@ export default function Auth() {
                       Signing in...
                     </>
                   ) : (
-                    'Sign In'
+                    t('auth.signin', 'Sign In')
                   )}
                 </Button>
               </form>
@@ -520,7 +522,7 @@ export default function Auth() {
             <TabsContent value="signup">
               <form onSubmit={handleSignUp} className="space-y-4 mt-4">
                 <div className="space-y-2">
-                  <Label htmlFor="signup-email">Email</Label>
+                  <Label htmlFor="signup-email">{t('auth.email', 'Email')}</Label>
                   <Input
                     id="signup-email"
                     type="email"
@@ -536,7 +538,7 @@ export default function Auth() {
                 </div>
                 
                 <div className="space-y-2">
-                  <Label htmlFor="signup-password">Password</Label>
+                  <Label htmlFor="signup-password">{t('auth.password', 'Password')}</Label>
                   <Input
                     id="signup-password"
                     type="password"
@@ -558,7 +560,7 @@ export default function Auth() {
                       Creating account...
                     </>
                   ) : (
-                    'Create Account'
+                    t('auth.createAccount', 'Create Account')
                   )}
                 </Button>
                 
