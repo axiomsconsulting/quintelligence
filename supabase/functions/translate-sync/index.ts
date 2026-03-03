@@ -1,10 +1,15 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
+/**
+ * TOP-UP ONLY translate-sync: only translates keys that are missing
+ * in target languages. Never overwrites existing translations.
+ */
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
@@ -18,24 +23,48 @@ serve(async (req) => {
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
+    const SUPABASE_URL = Deno.env.get("SUPABASE_URL");
+    const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!LOVABLE_API_KEY) throw new Error("LOVABLE_API_KEY not configured");
 
+    // If we have DB access, filter out already-translated keys
+    let keysToTranslate = { ...translations };
+    if (SUPABASE_URL && SUPABASE_SERVICE_ROLE_KEY) {
+      const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
+      const { data: existing } = await supabase
+        .from("translations")
+        .select("translation_key")
+        .eq("language_code", targetLanguage);
+      if (existing && existing.length > 0) {
+        const existingKeys = new Set(existing.map((r: any) => r.translation_key));
+        for (const k of Object.keys(keysToTranslate)) {
+          if (existingKeys.has(k)) delete keysToTranslate[k];
+        }
+      }
+    }
+
+    const keys = Object.keys(keysToTranslate);
+    if (keys.length === 0) {
+      return new Response(JSON.stringify({ translations: {} }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // Process in batches of 50 keys
-    const keys = Object.keys(translations);
     const batchSize = 50;
     const result: Record<string, string> = {};
 
     for (let i = 0; i < keys.length; i += batchSize) {
       const batchKeys = keys.slice(i, i + batchSize);
       const batchObj: Record<string, string> = {};
-      for (const k of batchKeys) batchObj[k] = translations[k];
+      for (const k of batchKeys) batchObj[k] = keysToTranslate[k];
 
       const prompt = `You are a professional translator. Translate ALL the following UI text from English to ${targetLanguageName} (${targetLanguage}). These are labels, headings, buttons, menu items, and descriptions from a web application.
 
 RULES:
 - Return ONLY a valid JSON object with the same keys, translated values
 - Keep technical terms (API, VIN, MSRP, ML, CSV, PDF, URL, JSON, SSE, OAuth, UUID) in English
-- Keep brand names untranslated
+- Keep brand names (Quintelligence, BusValue) untranslated
 - Be concise - these are UI labels, not prose
 - Do NOT add any explanation, markdown, or extra text
 
@@ -76,7 +105,6 @@ ${JSON.stringify(batchObj, null, 2)}`;
       const data = await response.json();
       const content = data.choices?.[0]?.message?.content || "";
 
-      // Extract JSON from response (handle markdown code blocks)
       let jsonStr = content;
       const jsonMatch = content.match(/```(?:json)?\s*([\s\S]*?)```/);
       if (jsonMatch) jsonStr = jsonMatch[1];
@@ -89,8 +117,7 @@ ${JSON.stringify(batchObj, null, 2)}`;
         }
       } catch (parseErr) {
         console.error("Failed to parse batch response:", jsonStr);
-        // Fallback: keep English for this batch
-        for (const k of batchKeys) result[k] = translations[k];
+        for (const k of batchKeys) result[k] = keysToTranslate[k];
       }
     }
 

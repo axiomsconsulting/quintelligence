@@ -435,30 +435,8 @@ export function BrandingSettings() {
                 </Select>
               </div>
 
-              <div className="space-y-2">
-                <Label>AI Translation Sync</Label>
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() => translationSyncMutation.mutate()}
-                  disabled={translationSyncMutation.isPending}
-                >
-                  {translationSyncMutation.isPending ? (
-                    <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      {syncProgress || 'Syncing...'}
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-2" />
-                      Run Translation Sync
-                    </>
-                  )}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  Uses AI to translate all {Object.keys(defaultTranslations).length} app strings to every active language
-                </p>
-              </div>
+              {/* Translation sync removed – translations are pre-populated at design time.
+                   Use the translate-sync edge function only for top-up of newly added keys. */}
             </div>
           </div>
 
