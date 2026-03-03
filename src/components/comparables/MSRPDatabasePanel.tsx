@@ -22,6 +22,7 @@ import {
   PaginationPrevious,
   PaginationEllipsis,
 } from '@/components/ui/pagination';
+import { PaginationControls } from '@/components/ui/PaginationControls';
 import {
   Search, RefreshCw, Trash2, Plus, Loader2, Image, Edit,
   ArrowUpDown, Sparkles, Database as DatabaseIcon, BarChart3,
@@ -67,7 +68,7 @@ export function MSRPDatabasePanel() {
   const [generatingImageForId, setGeneratingImageForId] = useState<string | null>(null);
   const [bulkImageProgress, setBulkImageProgress] = useState<{ running: boolean; done: number; total: number; failed: number } | null>(null);
   const [discovering, setDiscovering] = useState(false);
-  const itemsPerPage = 20;
+  const itemsPerPage = 8;
 
   // Fetch MSRP records
   const { data: records, isLoading } = useQuery({
@@ -406,21 +407,6 @@ export function MSRPDatabasePanel() {
     return <Badge className={colors[source] || 'bg-muted text-muted-foreground'}>{source}</Badge>;
   };
 
-  const getPageNumbers = () => {
-    const pages: (number | 'ellipsis')[] = [];
-    if (totalPages <= 7) {
-      for (let i = 1; i <= totalPages; i++) pages.push(i);
-    } else {
-      pages.push(1);
-      if (currentPage > 3) pages.push('ellipsis');
-      for (let i = Math.max(2, currentPage - 1); i <= Math.min(totalPages - 1, currentPage + 1); i++) {
-        pages.push(i);
-      }
-      if (currentPage < totalPages - 2) pages.push('ellipsis');
-      pages.push(totalPages);
-    }
-    return pages;
-  };
 
   const missingImageCount = (records || []).filter(r => !r.image_url).length;
 
@@ -659,46 +645,18 @@ export function MSRPDatabasePanel() {
             </Table>
           </div>
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <Pagination>
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious
-                    onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                    className={currentPage === 1 ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
-                  />
-                </PaginationItem>
-                {getPageNumbers().map((page, i) =>
-                  page === 'ellipsis' ? (
-                    <PaginationItem key={`ellipsis-${i}`}>
-                      <PaginationEllipsis />
-                    </PaginationItem>
-                  ) : (
-                    <PaginationItem key={page}>
-                      <PaginationLink
-                        isActive={currentPage === page}
-                        onClick={() => setCurrentPage(page as number)}
-                        className="cursor-pointer"
-                      >
-                        {page}
-                      </PaginationLink>
-                    </PaginationItem>
-                  )
-                )}
-                <PaginationItem>
-                  <PaginationNext
-                    onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                    className={currentPage === totalPages ? 'pointer-events-none opacity-50' : 'cursor-pointer'}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-          )}
-
-          <div className="text-sm text-muted-foreground text-center">
-            Showing {((currentPage - 1) * itemsPerPage) + 1}–{Math.min(currentPage * itemsPerPage, filtered.length)} of {filtered.length} records
-          </div>
+          <PaginationControls
+            currentPage={currentPage}
+            totalPages={totalPages}
+            totalItems={filtered.length}
+            startIndex={(currentPage - 1) * itemsPerPage}
+            endIndex={Math.min(currentPage * itemsPerPage, filtered.length)}
+            onFirst={() => setCurrentPage(1)}
+            onPrev={() => setCurrentPage(p => Math.max(1, p - 1))}
+            onNext={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+            onLast={() => setCurrentPage(totalPages)}
+            onGoToPage={(p) => setCurrentPage(Math.min(Math.max(1, p), totalPages))}
+          />
         </CardContent>
       </Card>
 

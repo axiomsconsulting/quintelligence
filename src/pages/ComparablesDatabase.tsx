@@ -63,6 +63,49 @@ import { downloadCSV } from '@/lib/csv-export';
 import { usePagination } from '@/hooks/usePagination';
 import { PaginationControls } from '@/components/ui/PaginationControls';
 
+// Paginated scrape history list (8 per page)
+function ScrapeHistoryList({ jobs }: { jobs: any[] }) {
+  const { paginatedItems, currentPage, totalPages, totalItems, startIndex, endIndex, goFirst, goPrev, goNext, goLast, goToPage } = usePagination({ items: jobs, pageSize: 8 });
+
+  if (jobs.length === 0) {
+    return <p className="text-center py-8 text-muted-foreground">No scrape jobs yet. Start by scraping a site!</p>;
+  }
+
+  return (
+    <div className="space-y-3">
+      {paginatedItems.map(job => (
+        <div key={job.id} className="flex items-center justify-between p-4 border rounded-lg">
+          <div className="flex items-center gap-4">
+            {job.status === 'completed' && <CheckCircle2 className="h-5 w-5 text-green-500" />}
+            {job.status === 'failed' && <XCircle className="h-5 w-5 text-destructive" />}
+            {job.status === 'running' && <Loader2 className="h-5 w-5 text-primary animate-spin" />}
+            {job.status === 'pending' && <Clock className="h-5 w-5 text-muted-foreground" />}
+            <div>
+              <p className="font-medium">{job.source_site}</p>
+              <p className="text-sm text-muted-foreground">{new Date(job.created_at).toLocaleString()}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-4">
+            {job.status === 'completed' && (
+              <div className="text-right">
+                <p className="text-sm">{job.pages_scraped} pages → {job.items_found} found → {job.items_saved} saved</p>
+              </div>
+            )}
+            {job.status === 'running' && job.pages_scraped && (
+              <p className="text-sm text-muted-foreground">{job.pages_scraped} pages scraped...</p>
+            )}
+            {job.status === 'failed' && <p className="text-sm text-destructive">{job.error_message}</p>}
+            <Badge variant={job.status === 'completed' ? 'default' : job.status === 'failed' ? 'destructive' : job.status === 'running' ? 'secondary' : 'outline'}>
+              {job.status}
+            </Badge>
+          </div>
+        </div>
+      ))}
+      <PaginationControls currentPage={currentPage} totalPages={totalPages} totalItems={totalItems} startIndex={startIndex} endIndex={endIndex} onFirst={goFirst} onPrev={goPrev} onNext={goNext} onLast={goLast} onGoToPage={goToPage} />
+    </div>
+  );
+}
+
 // EU-focused bus auction sites
 const EU_BUS_SITES = [
   { id: 'fleequid', name: 'Fleequid', url: 'https://fleequid.com/en/auctions/bus?state[]=Expired', region: 'EU', label: 'Closed Auctions' },
@@ -1220,64 +1263,7 @@ export default function ComparablesDatabase() {
                     ))}
                   </div>
                 ) : (
-                  <div className="space-y-3">
-                    {scrapeJobs?.map(job => (
-                      <div 
-                        key={job.id} 
-                        className="flex items-center justify-between p-4 border rounded-lg"
-                      >
-                        <div className="flex items-center gap-4">
-                          {job.status === 'completed' && (
-                            <CheckCircle2 className="h-5 w-5 text-green-500" />
-                          )}
-                          {job.status === 'failed' && (
-                            <XCircle className="h-5 w-5 text-destructive" />
-                          )}
-                          {job.status === 'running' && (
-                            <Loader2 className="h-5 w-5 text-primary animate-spin" />
-                          )}
-                          {job.status === 'pending' && (
-                            <Clock className="h-5 w-5 text-muted-foreground" />
-                          )}
-                          <div>
-                            <p className="font-medium">{job.source_site}</p>
-                            <p className="text-sm text-muted-foreground">
-                              {new Date(job.created_at).toLocaleString()}
-                            </p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-4">
-                          {job.status === 'completed' && (
-                            <div className="text-right">
-                              <p className="text-sm">
-                                {job.pages_scraped} pages → {job.items_found} found → {job.items_saved} saved
-                              </p>
-                            </div>
-                          )}
-                          {job.status === 'running' && job.pages_scraped && (
-                            <p className="text-sm text-muted-foreground">
-                              {job.pages_scraped} pages scraped...
-                            </p>
-                          )}
-                          {job.status === 'failed' && (
-                            <p className="text-sm text-destructive">{job.error_message}</p>
-                          )}
-                          <Badge variant={
-                            job.status === 'completed' ? 'default' :
-                            job.status === 'failed' ? 'destructive' :
-                            job.status === 'running' ? 'secondary' : 'outline'
-                          }>
-                            {job.status}
-                          </Badge>
-                        </div>
-                      </div>
-                    ))}
-                    {scrapeJobs?.length === 0 && (
-                      <p className="text-center py-8 text-muted-foreground">
-                        No scrape jobs yet. Start by scraping a site!
-                      </p>
-                    )}
-                  </div>
+                  <ScrapeHistoryList jobs={scrapeJobs || []} />
                 )}
               </CardContent>
             </Card>
