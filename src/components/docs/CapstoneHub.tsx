@@ -8,7 +8,7 @@ import { ResearchInsightsPanel } from '@/components/training/ResearchInsightsPan
 
 const ArchitectureDiagram = lazy(() => import('@/components/docs/ArchitectureDiagram'));
 const DemoWalkthrough = lazy(() => import('@/components/docs/DemoWalkthrough'));
-const CapstoneReportExport = lazy(() => import('@/components/reports/CapstoneReportExport').then(m => ({ default: m.CapstoneReportExport })));
+const CapstoneReportDocument = lazy(() => import('@/components/reports/CapstoneReportDocument'));
 
 function LoadingFallback() {
   return (
@@ -73,7 +73,7 @@ export default function CapstoneHub({ defaultTab }: { defaultTab?: string }) {
 
         <TabsContent value="report">
           <Suspense fallback={<LoadingFallback />}>
-            <CapstoneReportExport />
+            <CapstoneReportDocument />
           </Suspense>
         </TabsContent>
       </Tabs>
