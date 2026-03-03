@@ -87,6 +87,85 @@ const IMPACT_COLORS: Record<string, string> = {
   'variable': 'bg-purple-500/10 text-purple-600',
 };
 
+function CategoriesTable({ categories, reasonCodes, renderCategoryIcon }: { categories: ReasonCodeCategory[]; reasonCodes: ReasonCode[]; renderCategoryIcon: (icon: string) => React.ReactNode }) {
+  const [search, setSearch] = useState('');
+  const [sortField, setSortField] = useState<'code' | 'name' | 'count'>('code');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
+
+  const data = categories.map(cat => ({
+    ...cat,
+    count: reasonCodes.filter(c => c.category === cat.code).length,
+  }));
+
+  const filtered = data.filter(cat => {
+    if (!search) return true;
+    const s = search.toLowerCase();
+    return cat.code.toLowerCase().includes(s) || cat.name.toLowerCase().includes(s) || cat.description.toLowerCase().includes(s);
+  });
+
+  const sorted = [...filtered].sort((a, b) => {
+    let cmp = 0;
+    if (sortField === 'code') cmp = a.code.localeCompare(b.code);
+    else if (sortField === 'name') cmp = a.name.localeCompare(b.name);
+    else cmp = a.count - b.count;
+    return sortDir === 'asc' ? cmp : -cmp;
+  });
+
+  const toggleSort = (field: typeof sortField) => {
+    if (sortField === field) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortField(field); setSortDir('asc'); }
+  };
+
+  return (
+    <Card>
+      <CardHeader className="pb-3">
+        <div className="flex items-center justify-between gap-4">
+          <CardTitle className="text-base">Reason Code Categories</CardTitle>
+          <div className="relative w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input placeholder="Filter categories..." value={search} onChange={e => setSearch(e.target.value)} className="pl-9 h-8 text-sm" />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-10"></TableHead>
+              <TableHead className="cursor-pointer w-20" onClick={() => toggleSort('code')}>
+                <div className="flex items-center gap-1">Code {sortField === 'code' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</div>
+              </TableHead>
+              <TableHead className="cursor-pointer" onClick={() => toggleSort('name')}>
+                <div className="flex items-center gap-1">Name {sortField === 'name' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</div>
+              </TableHead>
+              <TableHead>Description</TableHead>
+              <TableHead className="cursor-pointer text-right w-24" onClick={() => toggleSort('count')}>
+                <div className="flex items-center gap-1 justify-end">Codes {sortField === 'count' ? (sortDir === 'asc' ? '↑' : '↓') : ''}</div>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {sorted.map(cat => (
+              <TableRow key={cat.code}>
+                <TableCell className="py-2">
+                  <div className="p-1.5 rounded bg-primary/10 w-fit">{renderCategoryIcon(cat.icon)}</div>
+                </TableCell>
+                <TableCell className="py-2"><Badge variant="outline" className="font-mono text-xs">{cat.code}</Badge></TableCell>
+                <TableCell className="py-2 font-medium text-sm">{cat.name}</TableCell>
+                <TableCell className="py-2 text-sm text-muted-foreground">{cat.description}</TableCell>
+                <TableCell className="py-2 text-right"><Badge variant="secondary">{cat.count}</Badge></TableCell>
+              </TableRow>
+            ))}
+            {sorted.length === 0 && (
+              <TableRow><TableCell colSpan={5} className="text-center py-6 text-muted-foreground">No categories match</TableCell></TableRow>
+            )}
+          </TableBody>
+        </Table>
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string }) {
   const [reasonCodes, setReasonCodes] = useState<ReasonCode[]>(DEFAULT_REASON_CODES);
   const [searchQuery, setSearchQuery] = useState('');
@@ -543,32 +622,7 @@ export default function ReasonCodesWiki({ defaultTab }: { defaultTab?: string })
 
         {/* Categories Tab */}
         <TabsContent value="categories" className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {REASON_CODE_CATEGORIES.map(category => {
-              const categoryCodeCount = reasonCodes.filter(c => c.category === category.code).length;
-              return (
-                <Card key={category.code} className="hover:shadow-md transition-shadow">
-                  <CardHeader>
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 rounded-lg bg-primary/10">
-                        {renderCategoryIcon(category.icon)}
-                      </div>
-                      <div>
-                        <CardTitle className="text-base">
-                          <Badge variant="outline" className="mr-2 font-mono">{category.code}</Badge>
-                          {category.name}
-                        </CardTitle>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground mb-3">{category.description}</p>
-                    <Badge variant="secondary">{categoryCodeCount} codes</Badge>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
+          <CategoriesTable categories={REASON_CODE_CATEGORIES} reasonCodes={reasonCodes} renderCategoryIcon={renderCategoryIcon} />
         </TabsContent>
       </Tabs>
 
