@@ -11,7 +11,7 @@ import { GuidedTourProvider } from "@/contexts/GuidedTourContext";
 import { DemoProvider } from "@/components/demo/DemoContext";
 import { DemoEngine } from "@/components/demo/DemoEngine";
 import { DemoControlBar } from "@/components/demo/DemoControlBar";
-import { DemoPlayButton } from "@/components/demo/DemoPlayButton";
+
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { MainLayout } from "@/components/layout/MainLayout";
 import Dashboard from "./pages/Dashboard";
@@ -45,7 +45,7 @@ function App() {
                 <DemoProvider>
                 <DemoEngine />
                 <DemoControlBar />
-                <DemoPlayButton />
+                
                 <Routes>
                 {/* Public route */}
                 <Route path="/auth" element={<Auth />} />

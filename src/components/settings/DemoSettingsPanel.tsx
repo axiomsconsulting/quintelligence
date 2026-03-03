@@ -71,8 +71,8 @@ export function DemoSettingsPanel() {
       {/* Enable/Disable */}
       <div className="flex items-center justify-between py-3 border-b border-border/50">
         <div>
-          <p className="font-medium">Enable Demo Button</p>
-          <p className="text-sm text-muted-foreground">Show the floating "Demo ✨" button for all users</p>
+          <p className="font-medium">Enable Feature Explorer</p>
+          <p className="text-sm text-muted-foreground">Show the Feature Explorer tile on the Dashboard for all users</p>
         </div>
         <Switch
           checked={settings.enabled}
