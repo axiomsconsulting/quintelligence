@@ -12,6 +12,7 @@ import {
   Star,
   PartyPopper,
   ChevronRight,
+  Presentation,
 } from 'lucide-react';
 
 const LEVEL_ICONS: Record<string, React.ElementType> = {
@@ -92,7 +93,7 @@ export function FeatureExplorerCard() {
     resetExploration,
   } = useFeatureExploration();
 
-  const { startDemo, isDemoActive, adminSettings, settingsLoaded } = useDemo();
+  const { startDemo, isDemoActive, adminSettings, settingsLoaded, openSpeakerWindow } = useDemo();
   const { t } = useTranslation();
 
   if (settingsLoaded && !adminSettings.enabled) return null;
@@ -103,6 +104,13 @@ export function FeatureExplorerCard() {
   const handleStartExplore = () => {
     const resumeIndex = lastExploredStepIndex >= 0 ? lastExploredStepIndex + 1 : 0;
     startDemo(undefined, resumeIndex < totalFeatures ? resumeIndex : 0, true);
+  };
+
+  const handlePresent = () => {
+    const resumeIndex = lastExploredStepIndex >= 0 ? lastExploredStepIndex + 1 : 0;
+    startDemo(undefined, resumeIndex < totalFeatures ? resumeIndex : 0, true);
+    // Small delay to let state initialize before speaker window requests it
+    setTimeout(() => openSpeakerWindow(), 300);
   };
 
   const handleRestart = async (e: React.MouseEvent) => {
@@ -160,6 +168,15 @@ export function FeatureExplorerCard() {
             {lastExploredStepIndex >= 0 && lastExploredStepIndex < totalFeatures - 1
               ? t('dashboard.resume', 'Resume')
               : t('dashboard.explore', 'Explore')}
+          </button>
+          <button
+            onClick={handlePresent}
+            disabled={isDemoActive}
+            className="p-2 rounded-lg bg-primary/10 text-primary
+              hover:bg-primary/20 disabled:opacity-50 transition-all"
+            title={t('dashboard.present', 'Present with speaker view')}
+          >
+            <Presentation className="w-3.5 h-3.5" />
           </button>
           {exploredCount > 0 && (
             <button
