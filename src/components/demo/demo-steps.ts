@@ -1,5 +1,5 @@
 export interface DemoAction {
-  type: 'fill' | 'click' | 'wait' | 'navigate-tab';
+  type: 'fill' | 'click' | 'wait' | 'navigate-tab' | 'dismiss-modals' | 'scroll-to' | 'open-dropdown' | 'click-list-item';
   target: string;
   value?: string;
   delay?: number;
@@ -10,7 +10,7 @@ export interface DemoStep {
   title: string;
   route: string;
   explanation: string;
-  scrollBehavior: 'short' | 'long';
+  scrollBehavior: 'short' | 'long' | 'none' | 'slow';
   actions: DemoAction[];
   waitForProcess?: boolean;
   waitTimeout?: number;
@@ -19,6 +19,10 @@ export interface DemoStep {
   stepDelay?: number | null;
   /** Per-step scroll speed override (px/s). null = use global */
   stepScrollSpeed?: number | null;
+  /** Selector to scroll to instead of general page scroll */
+  scrollTarget?: string | null;
+  /** If true, skip scrolling to top on step start (for same-page continuation) */
+  skipScrollToTop?: boolean;
 }
 
 /** All known internal routes for validation */

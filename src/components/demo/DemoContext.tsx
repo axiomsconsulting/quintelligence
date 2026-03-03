@@ -22,6 +22,7 @@ export const DEFAULT_DEMO_SETTINGS: DemoSettings = {
 interface DemoState {
   isDemoActive: boolean;
   isPaused: boolean;
+  pausedByUser: boolean;
   currentStepIndex: number;
   stepDelay: number;
   scrollSpeed: number;
@@ -50,12 +51,13 @@ interface DemoContextValue extends DemoState {
   advanceStep: () => void;
   updateAdminSettings: (s: Partial<DemoSettings>) => void;
   refreshSettings: () => Promise<void>;
+  pauseByUserInteraction: () => void;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
 
 const FALLBACK_VALUE: DemoContextValue = {
-  isDemoActive: false, isPaused: false, currentStepIndex: 0,
+  isDemoActive: false, isPaused: false, pausedByUser: false, currentStepIndex: 0,
   stepDelay: DEFAULT_DEMO_SETTINGS.defaultDelay, scrollSpeed: DEFAULT_DEMO_SETTINGS.defaultScrollSpeed,
   countdown: 0, elapsedTime: 0, showSettings: false, steps: [],
   mode: DEFAULT_DEMO_SETTINGS.mode, adminSettings: DEFAULT_DEMO_SETTINGS, settingsLoaded: false,
@@ -63,7 +65,7 @@ const FALLBACK_VALUE: DemoContextValue = {
   startDemo: () => {}, pauseDemo: () => {}, resumeDemo: () => {}, stopDemo: () => {},
   nextStep: () => {}, prevStep: () => {}, setStepDelay: () => {}, setScrollSpeed: () => {},
   setShowSettings: () => {}, setCountdown: () => {}, advanceStep: () => {},
-  updateAdminSettings: () => {}, refreshSettings: async () => {},
+  updateAdminSettings: () => {}, refreshSettings: async () => {}, pauseByUserInteraction: () => {},
 };
 
 export function useDemo() {
@@ -96,7 +98,7 @@ async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: Demo
           title: row.title,
           route: row.route,
           explanation: row.description,
-          scrollBehavior: row.scroll_behavior as 'short' | 'long',
+          scrollBehavior: row.scroll_behavior as 'short' | 'long' | 'none' | 'slow',
           actions: Array.isArray(row.actions) ? row.actions : [],
           waitForProcess: row.wait_for_process ?? false,
           waitTimeout: row.wait_timeout ?? 10000,
@@ -118,6 +120,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<DemoState>({
     isDemoActive: false,
     isPaused: false,
+    pausedByUser: false,
     currentStepIndex: 0,
     stepDelay: DEFAULT_DEMO_SETTINGS.defaultDelay,
     scrollSpeed: DEFAULT_DEMO_SETTINGS.defaultScrollSpeed,
@@ -170,6 +173,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       ...s,
       isDemoActive: true,
       isPaused: mode === 'manual',
+      pausedByUser: false,
       currentStepIndex: Math.max(0, idx),
       elapsedTime: 0,
       countdown: mode === 'manual' ? 0 : settings.defaultDelay,
@@ -183,18 +187,34 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, [navigate]);
 
   const stopDemo = useCallback(() => {
-    setState(s => ({ ...s, isDemoActive: false, isPaused: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0 }));
+    setState(s => ({ ...s, isDemoActive: false, isPaused: false, pausedByUser: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0 }));
   }, []);
 
-  const pauseDemo = useCallback(() => { setState(s => ({ ...s, isPaused: true })); }, []);
-  const resumeDemo = useCallback(() => { setState(s => ({ ...s, isPaused: false })); }, []);
+  const pauseDemo = useCallback(() => { setState(s => ({ ...s, isPaused: true, pausedByUser: false })); }, []);
+  const resumeDemo = useCallback(() => { setState(s => ({ ...s, isPaused: false, pausedByUser: false })); }, []);
+
+  const pauseByUserInteraction = useCallback(() => {
+    setState(s => {
+      if (!s.isDemoActive || s.isPaused) return s;
+      return { ...s, isPaused: true, pausedByUser: true };
+    });
+  }, []);
 
   const advanceStep = useCallback(() => {
     setState(s => {
       const next = s.currentStepIndex + 1;
-      if (next >= s.steps.length) return { ...s, isDemoActive: false, isPaused: false, countdown: 0 };
-      navigate(s.steps[next].route);
-      return { ...s, currentStepIndex: next, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual' };
+      if (next >= s.steps.length) return { ...s, isDemoActive: false, isPaused: false, pausedByUser: false, countdown: 0 };
+      // Check if next step is on same page (same route base path)
+      const currentRoute = s.steps[s.currentStepIndex]?.route?.split('?')[0];
+      const nextRoute = s.steps[next]?.route?.split('?')[0];
+      const samePage = currentRoute === nextRoute;
+      if (!samePage) {
+        navigate(s.steps[next].route);
+      } else {
+        // Still navigate to update query params (tabs)
+        navigate(s.steps[next].route);
+      }
+      return { ...s, currentStepIndex: next, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual', pausedByUser: false };
     });
   }, [navigate]);
 
@@ -203,7 +223,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     setState(s => {
       const prev = Math.max(0, s.currentStepIndex - 1);
       navigate(s.steps[prev].route);
-      return { ...s, currentStepIndex: prev, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual' };
+      return { ...s, currentStepIndex: prev, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual', pausedByUser: false };
     });
   }, [navigate]);
 
@@ -231,7 +251,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       ...state, currentStep, totalSteps: state.steps.length,
       startDemo, pauseDemo, resumeDemo, stopDemo, nextStep, prevStep,
       setStepDelay, setScrollSpeed, setShowSettings, setCountdown,
-      advanceStep, updateAdminSettings, refreshSettings,
+      advanceStep, updateAdminSettings, refreshSettings, pauseByUserInteraction,
     }}>
       {children}
     </DemoContext.Provider>
