@@ -469,7 +469,7 @@ const defaultTranslations: Record<string, string> = {
   'settings.theme.create': 'Create Theme',
   'settings.theme.import': 'Import from URL',
   'settings.demoSettings': 'Demo Settings',
-  'settings.demoSteps': 'Demo Steps',
+  'settings.demoSteps': 'Feature Steps',
 
   // ── Table Headers (shared) ──
   'table.make': 'Make',

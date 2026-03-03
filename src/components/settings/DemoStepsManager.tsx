@@ -179,7 +179,7 @@ export function DemoStepsManager() {
     <div className="stat-card">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-lg font-semibold">Demo Steps</h2>
+          <h2 className="text-lg font-semibold">Feature Steps</h2>
           <p className="text-sm text-muted-foreground">
             {selectedCount} of {steps.length} steps selected · Drag to reorder
           </p>
