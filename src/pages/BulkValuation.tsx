@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/contexts/AuthContext";
+import { useTranslation } from '@/contexts/TranslationContext';
 import { toast } from "sonner";
 import {
   calculateReservePrice,
@@ -51,6 +52,7 @@ type Step = "input" | "preview" | "processing" | "results";
 export default function BulkValuation() {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const queryClient = useQueryClient();
 
   const [step, setStep] = useState<Step>("input");
@@ -327,11 +329,11 @@ export default function BulkValuation() {
     <div className="animate-fade-in max-w-4xl mx-auto">
       <header className="page-header">
         <Button variant="ghost" onClick={() => navigate("/valuation")} className="mb-4">
-          <ArrowLeft className="w-4 h-4 mr-2" /> Back to Valuation
+          <ArrowLeft className="w-4 h-4 mr-2" /> {t('bulk.backToValuation', 'Back to Valuation')}
         </Button>
-        <h1 className="page-title">Bulk Valuation</h1>
+        <h1 className="page-title">{t('bulk.title', 'Bulk Valuation')}</h1>
         <p className="page-description">
-          Upload a CSV, paste multiple URLs, or enter listing data to valuate multiple buses at once.
+          {t('bulk.description', 'Upload a CSV, paste multiple URLs, or enter listing data to valuate multiple buses at once.')}
         </p>
       </header>
 

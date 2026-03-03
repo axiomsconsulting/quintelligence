@@ -15,10 +15,12 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2, Users, Shield, Activity, RefreshCw, KeyRound, Eye, EyeOff } from 'lucide-react';
 import { format } from 'date-fns';
+import { useTranslation } from '@/contexts/TranslationContext';
 
 export default function UserManagement() {
   const { user: currentUser } = useAuth();
   const { logEvent } = useAuditLog();
+  const { t } = useTranslation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   
@@ -208,15 +210,15 @@ export default function UserManagement() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">User Management</h1>
-        <p className="text-muted-foreground">Manage users, roles, and view audit logs</p>
+        <h1 className="text-2xl font-bold text-foreground">{t('settings.users', 'User Management')}</h1>
+        <p className="text-muted-foreground">{t('users.description', 'Manage users, roles, and view audit logs')}</p>
       </div>
 
       {/* Stats */}
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Total Users</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('users.totalUsers', 'Total Users')}</CardTitle>
             <Users className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -225,7 +227,7 @@ export default function UserManagement() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Administrators</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('users.administrators', 'Administrators')}</CardTitle>
             <Shield className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -234,7 +236,7 @@ export default function UserManagement() {
         </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium">Audit Events</CardTitle>
+            <CardTitle className="text-sm font-medium">{t('users.auditEvents', 'Audit Events')}</CardTitle>
             <Activity className="h-4 w-4 text-muted-foreground" />
           </CardHeader>
           <CardContent>
@@ -245,8 +247,8 @@ export default function UserManagement() {
 
       <Tabs defaultValue="users" className="space-y-4">
         <TabsList>
-          <TabsTrigger value="users">Users</TabsTrigger>
-          <TabsTrigger value="audit">Audit Logs</TabsTrigger>
+          <TabsTrigger value="users">{t('nav.sub.users', 'Users')}</TabsTrigger>
+          <TabsTrigger value="audit">{t('users.auditLogs', 'Audit Logs')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="users">

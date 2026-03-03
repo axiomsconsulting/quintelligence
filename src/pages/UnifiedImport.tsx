@@ -58,6 +58,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { DataManagement } from '@/components/import/DataManagement';
+import { useTranslation } from '@/contexts/TranslationContext';
 import { ValidationPreview } from '@/components/import/ValidationPreview';
 import { BatchProgressTracker, type BatchProgress } from '@/components/import/BatchProgressTracker';
 import { ImportHistory } from '@/components/import/ImportHistory';
@@ -124,6 +125,7 @@ export default function UnifiedImport({ defaultTab }: { defaultTab?: string }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useAuth();
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<'import' | 'manage' | 'history'>(
     (defaultTab === 'manage' || defaultTab === 'history') ? defaultTab : 'import'
   );
@@ -814,16 +816,16 @@ export default function UnifiedImport({ defaultTab }: { defaultTab?: string }) {
           <div>
             <h1 className="page-title flex items-center gap-2">
               <Upload className="w-8 h-8" />
-              Unified Data Import
+              {t('import.title', 'Unified Data Import')}
             </h1>
             <p className="page-description">
-              Import historical auction data or ML training feedback in one unified workflow.
+              {t('import.description', 'Import historical auction data or ML training feedback in one unified workflow.')}
             </p>
           </div>
           {step !== 'select-type' && step !== 'complete' && (
             <Button variant="outline" onClick={() => setCancelDialogOpen(true)} className="gap-2">
               <X className="w-4 h-4" />
-              Cancel Import
+              {t('import.cancelImport', 'Cancel Import')}
             </Button>
           )}
         </div>
@@ -855,15 +857,15 @@ export default function UnifiedImport({ defaultTab }: { defaultTab?: string }) {
         <TabsList className="grid w-full grid-cols-3">
           <TabsTrigger value="import" className="gap-2">
             <Upload className="w-4 h-4" />
-            Import Data
+            {t('models.importData', 'Import Data')}
           </TabsTrigger>
           <TabsTrigger value="manage" className="gap-2">
             <Database className="w-4 h-4" />
-            Manage Data
+            {t('models.manageData', 'Manage Data')}
           </TabsTrigger>
           <TabsTrigger value="history" className="gap-2">
             <History className="w-4 h-4" />
-            History
+            {t('nav.sub.history', 'History')}
           </TabsTrigger>
         </TabsList>
 
