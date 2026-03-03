@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { BookOpen, Code, GraduationCap } from 'lucide-react';
+import { useTranslation } from '@/contexts/TranslationContext';
 
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -22,6 +23,7 @@ export default function Documentation() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { t } = useTranslation();
   const tabParam = searchParams.get('tab');
   const subTabParam = searchParams.get('subtab');
   
@@ -47,9 +49,9 @@ export default function Documentation() {
   return (
     <div className="animate-fade-in">
       <header className="page-header">
-        <h1 className="page-title">Documentation</h1>
+        <h1 className="page-title">{t('docs.title', 'Documentation')}</h1>
         <p className="page-description">
-          Reference guides for reason codes, API integration, and academic research
+          {t('docs.description', 'Reference guides for reason codes, API integration, and academic research')}
         </p>
       </header>
 
@@ -57,15 +59,15 @@ export default function Documentation() {
         <TabsList>
           <TabsTrigger value="reason-codes" className="gap-2">
             <BookOpen className="h-4 w-4" />
-            Reason Codes
+            {t('reasonCodes.title', 'Reason Codes')}
           </TabsTrigger>
           <TabsTrigger value="api" className="gap-2">
             <Code className="h-4 w-4" />
-            API Reference
+            {t('nav.sub.apiReference', 'API Reference')}
           </TabsTrigger>
           <TabsTrigger value="capstone" className="gap-2">
             <GraduationCap className="h-4 w-4" />
-            Capstone
+            {t('nav.sub.capstone', 'Capstone')}
           </TabsTrigger>
         </TabsList>
 

@@ -4,6 +4,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Brain, BarChart3, Upload } from 'lucide-react';
 import { lazy, Suspense } from 'react';
 import { Loader2 } from 'lucide-react';
+import { useTranslation } from '@/contexts/TranslationContext';
 
 
 const ModelTraining = lazy(() => import('./ModelTraining'));
@@ -22,6 +23,7 @@ export default function ModelHub() {
   const location = useLocation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const { t } = useTranslation();
   const tabParam = searchParams.get('tab');
   const subTabParam = searchParams.get('subtab');
   
@@ -52,9 +54,9 @@ export default function ModelHub() {
   return (
     <div className="animate-fade-in">
       <header className="page-header">
-        <h1 className="page-title">Model Hub</h1>
+        <h1 className="page-title">{t('models.title', 'Model Hub')}</h1>
         <p className="page-description">
-          Train, monitor, and improve your valuation model
+          {t('models.hubDescription', 'Train, monitor, and improve your valuation model')}
         </p>
       </header>
 
@@ -62,15 +64,15 @@ export default function ModelHub() {
         <TabsList className="flex-wrap">
           <TabsTrigger value="training" className="gap-2">
             <Brain className="h-4 w-4" />
-            Training
+            {t('models.training', 'Training')}
           </TabsTrigger>
           <TabsTrigger value="analytics" className="gap-2">
             <BarChart3 className="h-4 w-4" />
-            Analytics
+            {t('models.analytics', 'Analytics')}
           </TabsTrigger>
           <TabsTrigger value="import" className="gap-2">
             <Upload className="h-4 w-4" />
-            Import
+            {t('models.import', 'Import')}
           </TabsTrigger>
         </TabsList>
 
