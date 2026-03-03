@@ -370,17 +370,21 @@ export function DemoEngine() {
         let remaining = delay;
         setCountdown(remaining);
 
+        let lastTick = Date.now();
         countdownRef.current = setInterval(() => {
           if (signal.aborted) { if (countdownRef.current) clearInterval(countdownRef.current); return; }
-          if (pausedRef.current) return;
-          remaining -= 1;
-          setCountdown(remaining);
+          if (pausedRef.current) { lastTick = Date.now(); return; }
+          const now = Date.now();
+          const elapsed = (now - lastTick) / 1000;
+          lastTick = now;
+          remaining = Math.max(0, remaining - elapsed);
+          setCountdown(Math.ceil(remaining));
           if (remaining <= 0) {
             if (countdownRef.current) clearInterval(countdownRef.current);
             processingRef.current = false;
             advanceStep();
           }
-        }, 1000);
+        }, 250);
       } catch (e: any) {
         if (e?.name === 'AbortError') return;
         console.error('Demo engine error:', e);
