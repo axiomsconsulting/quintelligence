@@ -57,7 +57,7 @@ export default function ArchitectureDiagram() {
   return (
     <div className="space-y-2">
       <p className="text-sm text-muted-foreground mb-6">
-        System architecture for the QuIntellIgence bus valuation platform, showing four distinct layers and external integrations.
+        System architecture for the Quintelligence bus valuation platform, showing four distinct layers and external integrations.
       </p>
 
       {/* Frontend Layer */}

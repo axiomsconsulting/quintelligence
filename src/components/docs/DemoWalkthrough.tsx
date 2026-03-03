@@ -145,7 +145,7 @@ export default function DemoWalkthrough() {
   return (
     <div className="space-y-6">
       <p className="text-sm text-muted-foreground">
-        Step-by-step walkthrough of the seven core user workflows in QuIntellIgence. 
+        Step-by-step walkthrough of the seven core user workflows in Quintelligence. 
         Each card describes the workflow, lists the key interaction steps, and links to the relevant page.
       </p>
 

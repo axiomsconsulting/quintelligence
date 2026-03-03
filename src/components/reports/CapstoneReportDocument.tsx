@@ -271,7 +271,7 @@ function usePdfExport(contentRef: React.RefObject<HTMLDivElement>) {
         pageNum++;
       }
 
-      pdf.save('QuIntellIgence_Capstone_Report.pdf');
+      pdf.save('Quintelligence_Capstone_Report.pdf');
     } catch (err) {
       console.error('PDF export failed:', err);
     } finally {
@@ -311,7 +311,7 @@ export function CapstoneReportDocument() {
       <div className="flex items-center justify-between p-4 bg-card border border-border rounded-lg sticky top-0 z-10">
         <div className="flex items-center gap-2">
           <BookOpen className="h-5 w-5 text-primary" />
-          <span className="font-semibold text-foreground">QuIntellIgence Capstone Report</span>
+          <span className="font-semibold text-foreground">Quintelligence Capstone Report</span>
           <Badge variant="secondary" className="text-xs">Live Data</Badge>
         </div>
         <ExportButton exporting={exporting} onClick={exportPdf} />
@@ -322,12 +322,16 @@ export function CapstoneReportDocument() {
 
         {/* TITLE PAGE */}
         <div className="text-center py-16 border-b border-border mb-8">
-          <h1 className="text-4xl md:text-5xl font-bold text-foreground mb-3">QuIntellIgence</h1>
+          <h1 className="text-4xl md:text-5xl font-bold text-foreground mb-3">Quintelligence</h1>
           <p className="text-xl text-muted-foreground mb-1">ML-Powered Bus Valuation Platform</p>
           <p className="text-lg text-muted-foreground mb-6">An Applied AI Capstone Project</p>
           <p className="text-sm text-muted-foreground">Rome Business School — Master of Artificial Intelligence</p>
           <p className="text-sm text-muted-foreground">In collaboration with Fleequid S.r.l.</p>
-          <p className="text-xs text-muted-foreground mt-6">
+          <div className="mt-6 mb-4">
+            <p className="text-sm font-medium text-foreground mb-1">Contributors</p>
+            <p className="text-sm text-muted-foreground">Swapnil Kashyap · Louis Volschenk · Anneke Heckroodt · Tusar Patel · Georgio Celestre</p>
+          </div>
+          <p className="text-xs text-muted-foreground mt-4">
             Report Generated: {new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
           <p className="text-xs text-muted-foreground mt-1">
@@ -364,7 +368,7 @@ export function CapstoneReportDocument() {
         {/* ============================================================= */}
         <SectionHeading id="executive-summary" num="1" title="Executive Summary" />
         <p>
-          QuIntellIgence is a full-stack web application designed to address the absence of standardised pricing mechanisms in the European pre-owned bus market. Built in collaboration with <ExtLink href="https://www.fleequid.com">Fleequid S.r.l.</ExtLink>, Italy's first online bus auction platform, the system provides transparent, data-driven reserve price recommendations using a multiplicative factor valuation model enhanced by machine learning and artificial intelligence.
+          Quintelligence is a full-stack web application designed to address the absence of standardised pricing mechanisms in the European pre-owned bus market. Built in collaboration with <ExtLink href="https://www.fleequid.com">Fleequid S.r.l.</ExtLink>, Italy's first online bus auction platform, the system provides transparent, data-driven reserve price recommendations using a multiplicative factor valuation model enhanced by machine learning and artificial intelligence.
         </p>
         <p className="mt-3">
           The platform processes over 30 vehicle attributes — including Euro emission standards, mileage, seating configuration, height classification, engine condition, and service history — against a dynamic MSRP baseline to produce explainable valuations. Each price is accompanied by up to 20 structured <AppLink to="/documentation?tab=reason-codes">reason codes</AppLink> that detail every adjustment factor, supporting Fleequid's commitment to auction transparency and regulatory compliance.
@@ -414,7 +418,7 @@ export function CapstoneReportDocument() {
 
         <SubHeading title="2.3 Stakeholder Impact" />
         <p>
-          For Fleequid's account managers, QuIntellIgence replaces subjective pricing with a defensible, data-backed recommendation. For sellers (typically public transport operators and fleet companies), the platform provides confidence that their assets are priced competitively. For buyers (operators, dealers, exporters), the transparency of reason codes and <AppLink to="/comparables?tab=browse">comparable sales data</AppLink> builds trust in the auction process.
+          For Fleequid's account managers, Quintelligence replaces subjective pricing with a defensible, data-backed recommendation. For sellers (typically public transport operators and fleet companies), the platform provides confidence that their assets are priced competitively. For buyers (operators, dealers, exporters), the transparency of reason codes and <AppLink to="/comparables?tab=browse">comparable sales data</AppLink> builds trust in the auction process.
         </p>
 
         {/* ============================================================= */}
@@ -590,7 +594,7 @@ export function CapstoneReportDocument() {
         {/* ============================================================= */}
         <SectionHeading id="champion-challenger" num="7" title="Champion-Challenger Framework" />
         <p>
-          Rather than relying on a single pricing model, QuIntellIgence executes three <AppLink to="/valuation">valuation strategies</AppLink> in parallel and selects the most reliable result.
+          Rather than relying on a single pricing model, Quintelligence executes three <AppLink to="/valuation">valuation strategies</AppLink> in parallel and selects the most reliable result.
         </p>
 
         <SubHeading title="7.1 Strategy A: MSRP Depreciation" />
@@ -648,7 +652,7 @@ export function CapstoneReportDocument() {
         {/* 9. SENTIMENT */}
         {/* ============================================================= */}
         <SectionHeading id="sentiment" num="9" title="Buyer & Seller Sentiment Analysis" />
-        <p>Every feature in QuIntellIgence mediates between two opposing economic forces: the seller's desire to maximise revenue and the buyer's demand for value.</p>
+        <p>Every feature in Quintelligence mediates between two opposing economic forces: the seller's desire to maximise revenue and the buyer's demand for value.</p>
 
         <SubHeading title="9.1 Seller Sentiment & Pain Points" />
         <ul className="list-disc pl-6 space-y-2 text-sm">
@@ -820,7 +824,7 @@ export function CapstoneReportDocument() {
         {/* ============================================================= */}
         <SectionHeading id="ethics" num="15" title="Ethics, Fairness & Responsible AI" />
         <p>
-          As an AI-powered pricing system that directly affects financial outcomes for buyers and sellers, QuIntellIgence carries significant ethical responsibilities. This section examines the platform's approach to fairness, bias mitigation, and responsible deployment.
+          As an AI-powered pricing system that directly affects financial outcomes for buyers and sellers, Quintelligence carries significant ethical responsibilities. This section examines the platform's approach to fairness, bias mitigation, and responsible deployment.
         </p>
 
         <SubHeading title="15.1 Algorithmic Fairness" />
@@ -857,7 +861,7 @@ export function CapstoneReportDocument() {
 
         <SubHeading title="15.5 Economic Impact Considerations" />
         <p>
-          By introducing standardised, transparent pricing to a previously opaque market, QuIntellIgence may reduce the information asymmetry that some market participants exploit. While this generally improves market efficiency and trust, it could disadvantage experienced traders who profited from pricing opacity. The platform's commitment to equal access (all authenticated users see the same model) reflects a fairness-first design philosophy aligned with <ExtLink href="https://www.jstor.org/stable/1802786">Riley & Samuelson (1981)</ExtLink> on optimal mechanism design.
+          By introducing standardised, transparent pricing to a previously opaque market, Quintelligence may reduce the information asymmetry that some market participants exploit. While this generally improves market efficiency and trust, it could disadvantage experienced traders who profited from pricing opacity. The platform's commitment to equal access (all authenticated users see the same model) reflects a fairness-first design philosophy aligned with <ExtLink href="https://www.jstor.org/stable/1802786">Riley & Samuelson (1981)</ExtLink> on optimal mechanism design.
         </p>
 
         {/* ============================================================= */}
