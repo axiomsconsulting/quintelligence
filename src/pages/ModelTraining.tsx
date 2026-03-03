@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/ui/PaginationControls";
 import { 
   Brain, 
   Play, 
@@ -67,6 +69,81 @@ import { BulkApplyCorrectionsDialog } from "@/components/training/BulkApplyCorre
 import { ResearchInsightsPanel } from "@/components/training/ResearchInsightsPanel";
 import { validateDataset, type TrainingDataRecord, type ImputationSuggestion } from "@/lib/data-quality/validator";
 import { useTranslation } from '@/contexts/TranslationContext';
+
+function TrainingDataTable({ data }: { data: any[] }) {
+  const pagination = usePagination({ items: data, pageSize: 8 });
+  return (
+    <div className="space-y-0">
+      <div className="rounded-lg border overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-muted/50">
+              <TableHead>Type</TableHead>
+              <TableHead>Vehicle</TableHead>
+              <TableHead>Predicted</TableHead>
+              <TableHead>Actual</TableHead>
+              <TableHead>Difference</TableHead>
+              <TableHead>Source</TableHead>
+              <TableHead>Date</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {pagination.paginatedItems.map((item: any) => {
+              const diff = item.actual_price && item.predicted_price
+                ? Number(item.actual_price) - Number(item.predicted_price)
+                : null;
+              return (
+                <TableRow key={item.id}>
+                  <TableCell>
+                    <Badge variant={
+                      item.data_type === 'sale_outcome' ? 'default' :
+                      item.data_type === 'comparable' ? 'secondary' : 'outline'
+                    }>
+                      {item.data_type.replace('_', ' ')}
+                    </Badge>
+                  </TableCell>
+                  <TableCell>
+                    {item.year} {item.make} {item.model}
+                  </TableCell>
+                  <TableCell className="font-mono">
+                    €{item.predicted_price ? Number(item.predicted_price).toLocaleString() : '-'}
+                  </TableCell>
+                  <TableCell className="font-mono">
+                    €{item.actual_price ? Number(item.actual_price).toLocaleString() : '-'}
+                  </TableCell>
+                  <TableCell className={`font-mono ${
+                    diff && diff > 0 ? 'text-emerald-500' : 
+                    diff && diff < 0 ? 'text-red-500' : ''
+                  }`}>
+                    {diff ? `${diff > 0 ? '+' : ''}€${diff.toLocaleString()}` : '-'}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {item.source || '-'}
+                  </TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {format(new Date(item.created_at), "MMM d")}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+      <PaginationControls
+        currentPage={pagination.currentPage}
+        totalPages={pagination.totalPages}
+        totalItems={pagination.totalItems}
+        startIndex={pagination.startIndex}
+        endIndex={pagination.endIndex}
+        onFirst={pagination.goFirst}
+        onPrev={pagination.goPrev}
+        onNext={pagination.goNext}
+        onLast={pagination.goLast}
+        onGoToPage={pagination.goToPage}
+      />
+    </div>
+  );
+}
 
 export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
   const queryClient = useQueryClient();
@@ -508,61 +585,7 @@ export default function ModelTraining({ defaultTab }: { defaultTab?: string }) {
                 <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
               </div>
             ) : trainingData && trainingData.length > 0 ? (
-              <div className="rounded-lg border overflow-hidden">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="bg-muted/50">
-                      <TableHead>Type</TableHead>
-                      <TableHead>Vehicle</TableHead>
-                      <TableHead>Predicted</TableHead>
-                      <TableHead>Actual</TableHead>
-                      <TableHead>Difference</TableHead>
-                      <TableHead>Source</TableHead>
-                      <TableHead>Date</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {trainingData.map((item) => {
-                      const diff = item.actual_price && item.predicted_price
-                        ? Number(item.actual_price) - Number(item.predicted_price)
-                        : null;
-                      return (
-                        <TableRow key={item.id}>
-                          <TableCell>
-                            <Badge variant={
-                              item.data_type === 'sale_outcome' ? 'default' :
-                              item.data_type === 'comparable' ? 'secondary' : 'outline'
-                            }>
-                              {item.data_type.replace('_', ' ')}
-                            </Badge>
-                          </TableCell>
-                          <TableCell>
-                            {item.year} {item.make} {item.model}
-                          </TableCell>
-                          <TableCell className="font-mono">
-                            €{item.predicted_price ? Number(item.predicted_price).toLocaleString() : '-'}
-                          </TableCell>
-                          <TableCell className="font-mono">
-                            €{item.actual_price ? Number(item.actual_price).toLocaleString() : '-'}
-                          </TableCell>
-                          <TableCell className={`font-mono ${
-                            diff && diff > 0 ? 'text-emerald-500' : 
-                            diff && diff < 0 ? 'text-red-500' : ''
-                          }`}>
-                            {diff ? `${diff > 0 ? '+' : ''}€${diff.toLocaleString()}` : '-'}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {item.source || '-'}
-                          </TableCell>
-                          <TableCell className="text-muted-foreground">
-                            {format(new Date(item.created_at), "MMM d")}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+              <TrainingDataTable data={trainingData} />
             ) : (
               <div className="text-center py-12 text-muted-foreground">
                 <Database className="w-12 h-12 mx-auto mb-3 opacity-50" />

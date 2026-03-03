@@ -2,7 +2,8 @@ import { useEffect, useRef, useCallback } from 'react';
 
 export type DemoChannelMessage =
   | { type: 'state'; payload: DemoStatePayload }
-  | { type: 'command'; action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo' | 'dock'; index?: number };
+  | { type: 'command'; action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo' | 'dock'; index?: number }
+  | { type: 'request-state' };
 
 export interface DemoStatePayload {
   isDemoActive: boolean;
@@ -54,6 +55,10 @@ export function useDemoChannelReceiver(onMessage: (msg: DemoChannelMessage) => v
     channelRef.current = new BroadcastChannel(CHANNEL_NAME);
     const handler = (e: MessageEvent) => onMessage(e.data);
     channelRef.current.addEventListener('message', handler);
+    
+    // Request current state from sender on mount
+    channelRef.current.postMessage({ type: 'request-state' });
+    
     return () => {
       channelRef.current?.removeEventListener('message', handler);
       channelRef.current?.close();

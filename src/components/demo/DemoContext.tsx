@@ -200,8 +200,37 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   }, [state.isDemoActive, state.isPaused, state.currentStepIndex, state.countdown, state.elapsedTime, state.isSpeakerMode, state.visitedSteps, broadcast]);
 
   // Listen for commands from speaker window
+  // Use a ref to access latest state without re-registering the listener
+  const stateRef = useRef(state);
+  useEffect(() => { stateRef.current = state; }, [state]);
+
   useEffect(() => {
     return onCommand((msg: DemoChannelMessage) => {
+      if (msg.type === 'request-state') {
+        // Speaker view just opened — send current state immediately
+        const s = stateRef.current;
+        broadcast({
+          type: 'state',
+          payload: {
+            isDemoActive: s.isDemoActive,
+            isPaused: s.isPaused,
+            currentStepIndex: s.currentStepIndex,
+            totalSteps: s.steps.length,
+            mode: s.mode,
+            countdown: s.countdown,
+            elapsedTime: s.elapsedTime,
+            visitedSteps: s.visitedSteps,
+            steps: s.steps.map(st => ({
+              id: st.id,
+              title: st.title,
+              route: st.route,
+              explanation: st.explanation,
+              speakerNotes: (st as any).speakerNotes ?? '',
+            })),
+          },
+        });
+        return;
+      }
       if (msg.type !== 'command') return;
       switch (msg.action) {
         case 'next': nextStep(); break;

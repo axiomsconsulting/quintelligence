@@ -1,4 +1,6 @@
 import { useState, useMemo } from "react";
+import { usePagination } from "@/hooks/usePagination";
+import { PaginationControls } from "@/components/ui/PaginationControls";
 import { useTranslation } from "@/contexts/TranslationContext";
 import {
   AlertTriangle,
@@ -79,6 +81,13 @@ export function DataQualityFilter({
     }
     return records;
   }, [validationResult, showOnlyMLReady, showOnlyBadData]);
+
+  const pagination = usePagination({ 
+    items: filteredRecords, 
+    pageSize: 8,
+    resetDeps: [showOnlyMLReady, showOnlyBadData],
+  });
+  const paginatedRecords = pagination.paginatedItems;
 
   // Notify parent of filter changes
   useMemo(() => {
@@ -240,7 +249,7 @@ export function DataQualityFilter({
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filteredRecords.slice(0, 100).map(({ record, validation }) => (
+            {paginatedRecords.map(({ record, validation }) => (
               <>
                 <TableRow
                   key={record.id}
@@ -478,9 +487,20 @@ export function DataQualityFilter({
           </TableBody>
         </Table>
 
-        {filteredRecords.length > 100 && (
-          <div className="p-4 text-center text-sm text-muted-foreground bg-muted/30">
-            Showing first 100 of {filteredRecords.length} records
+        {filteredRecords.length > 8 && (
+          <div className="p-3">
+            <PaginationControls
+              currentPage={pagination.currentPage}
+              totalPages={pagination.totalPages}
+              totalItems={pagination.totalItems}
+              startIndex={pagination.startIndex}
+              endIndex={pagination.endIndex}
+              onFirst={pagination.goFirst}
+              onPrev={pagination.goPrev}
+              onNext={pagination.goNext}
+              onLast={pagination.goLast}
+              onGoToPage={pagination.goToPage}
+            />
           </div>
         )}
       </div>

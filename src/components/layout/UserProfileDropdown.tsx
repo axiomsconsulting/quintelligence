@@ -1,8 +1,9 @@
-import { LogOut, User, Shield, UserCircle, Settings, ShieldCheck } from "lucide-react";
+import { LogOut, User, Shield, UserCircle, Settings, ShieldCheck, Palette, SlidersHorizontal, Bell, Users, Sparkles, History, Info } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { useTranslation } from "@/contexts/TranslationContext";
+import { useRolePermissions } from "@/hooks/useRolePermissions";
 import { useToast } from "@/hooks/use-toast";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -13,6 +14,10 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger,
+  DropdownMenuSubContent,
+  DropdownMenuPortal,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 
@@ -21,7 +26,7 @@ export function UserProfileDropdown() {
   const { signOut, isAdmin, userRole, user } = useAuth();
   const { t } = useTranslation();
   const { toast } = useToast();
-  
+  const { canViewAdminFeatures } = useRolePermissions();
 
   // Fetch user profile for avatar and display name
   const { data: profile } = useQuery({
@@ -50,7 +55,6 @@ export function UserProfileDropdown() {
     navigate('/auth');
   };
 
-  // Get display name from profile or email
   const getDisplayName = () => {
     if (profile?.display_name) return profile.display_name;
     if (profile?.first_name) {
@@ -61,7 +65,6 @@ export function UserProfileDropdown() {
     return user?.email?.split('@')[0] || 'User';
   };
 
-  // Generate initials from profile or email
   const getInitials = () => {
     if (profile?.first_name && profile?.last_name) {
       return (profile.first_name[0] + profile.last_name[0]).toUpperCase();
@@ -78,15 +81,14 @@ export function UserProfileDropdown() {
     return email.substring(0, 2).toUpperCase();
   };
 
-  // Generate a consistent color based on email
   const getAvatarColor = (email: string | undefined) => {
     if (!email) return 'hsl(var(--primary))';
     const colors = [
-      'hsl(173 58% 39%)', // teal
-      'hsl(221 83% 53%)', // blue
-      'hsl(262 83% 58%)', // purple
-      'hsl(338 68% 51%)', // pink
-      'hsl(25 95% 53%)',  // orange
+      'hsl(173 58% 39%)',
+      'hsl(221 83% 53%)',
+      'hsl(262 83% 58%)',
+      'hsl(338 68% 51%)',
+      'hsl(25 95% 53%)',
     ];
     const hash = email.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
     return colors[hash % colors.length];
@@ -106,6 +108,19 @@ export function UserProfileDropdown() {
   };
 
   const RoleIcon = getRoleIcon();
+
+  const settingsSubItems = [
+    { label: t('nav.sub.general', 'General'), icon: SlidersHorizontal, tab: 'general' },
+    { label: t('nav.sub.alerts', 'Alerts'), icon: Bell, tab: 'notifications' },
+    { label: t('nav.sub.versions', 'Versions'), icon: History, tab: 'versions' },
+    { label: t('nav.sub.about', 'About'), icon: Info, tab: 'about' },
+  ];
+
+  const adminSettingsItems = [
+    { label: t('nav.sub.branding', 'Branding'), icon: Palette, tab: 'branding' },
+    { label: t('nav.sub.users', 'Users'), icon: Users, tab: 'users' },
+    { label: t('nav.sub.features', 'Features'), icon: Sparkles, tab: 'features' },
+  ];
 
   return (
     <DropdownMenu>
@@ -143,10 +158,44 @@ export function UserProfileDropdown() {
           <UserCircle className="mr-2 h-4 w-4" />
           <span>{t('nav.profile', 'My Profile')}</span>
         </DropdownMenuItem>
-        <DropdownMenuItem className="cursor-pointer" onClick={() => navigate('/settings')}>
-          <Settings className="mr-2 h-4 w-4" />
-          <span>{t('nav.settings', 'Settings')}</span>
-        </DropdownMenuItem>
+
+        {/* Settings sub-menu */}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger className="cursor-pointer">
+            <Settings className="mr-2 h-4 w-4" />
+            <span>{t('nav.settings', 'Settings')}</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuPortal>
+            <DropdownMenuSubContent className="w-48">
+              {settingsSubItems.map(item => (
+                <DropdownMenuItem
+                  key={item.tab}
+                  className="cursor-pointer"
+                  onClick={() => navigate(`/settings?tab=${item.tab}`)}
+                >
+                  <item.icon className="mr-2 h-4 w-4" />
+                  <span>{item.label}</span>
+                </DropdownMenuItem>
+              ))}
+              {canViewAdminFeatures && (
+                <>
+                  <DropdownMenuSeparator />
+                  {adminSettingsItems.map(item => (
+                    <DropdownMenuItem
+                      key={item.tab}
+                      className="cursor-pointer"
+                      onClick={() => navigate(`/settings?tab=${item.tab}`)}
+                    >
+                      <item.icon className="mr-2 h-4 w-4" />
+                      <span>{item.label}</span>
+                    </DropdownMenuItem>
+                  ))}
+                </>
+              )}
+            </DropdownMenuSubContent>
+          </DropdownMenuPortal>
+        </DropdownMenuSub>
+
         <DropdownMenuSeparator />
         <DropdownMenuItem 
           className="cursor-pointer text-destructive focus:text-destructive focus:bg-destructive/10"
