@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
-import { Sparkles, Monitor, Hand, Loader2 } from 'lucide-react';
+import { Sparkles, Monitor, Hand, Loader2, Link as LinkIcon } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { Slider } from '@/components/ui/slider';
@@ -13,6 +15,7 @@ interface DbSettings {
   mode: string;
   default_delay: number;
   default_scroll_speed: number;
+  demo_fetch_url: string | null;
 }
 
 export function DemoSettingsPanel() {
@@ -135,7 +138,7 @@ export function DemoSettingsPanel() {
 
       {/* Default Scroll Speed */}
       {settings.mode === 'automatic' && (
-        <div className="py-4 space-y-3">
+        <div className="py-4 border-b border-border/50 space-y-3">
           <div className="flex items-center justify-between">
             <div>
               <p className="font-medium">Scroll Speed</p>
@@ -152,6 +155,24 @@ export function DemoSettingsPanel() {
           />
         </div>
       )}
+
+      {/* Demo Fetch URL */}
+      <div className="py-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <LinkIcon className="w-4 h-4 text-primary" />
+          <div>
+            <p className="font-medium">Demo Fetch URL</p>
+            <p className="text-sm text-muted-foreground">URL used in the "Fetch from URL" demo step</p>
+          </div>
+        </div>
+        <Input
+          value={settings.demo_fetch_url || ''}
+          onChange={(e) => setSettings(s => s ? { ...s, demo_fetch_url: e.target.value } : s)}
+          onBlur={() => update({ demo_fetch_url: settings.demo_fetch_url } as any)}
+          placeholder="https://fleequid.com/en/..."
+          className="text-sm font-mono"
+        />
+      </div>
     </div>
   );
 }

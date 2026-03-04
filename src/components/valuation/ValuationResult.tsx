@@ -50,6 +50,7 @@ interface ValuationResultViewProps {
   imageUrl?: string | null;
   overrides?: ValuationOverrides;
   onResetOverrides?: () => void;
+  onSelectStrategy?: (strategyId: 'msrp' | 'comparable' | 'ai') => void;
   busData?: {
     make: string;
     model: string;
@@ -98,7 +99,7 @@ const ratioToSlider = (ratio: number): number => {
   return Math.round(((ratio - 0.70) / 0.40) * 100);
 };
 
-export function ValuationResultView({ result, onReset, busData, imageUrl, overrides, onResetOverrides }: ValuationResultViewProps) {
+export function ValuationResultView({ result, onReset, busData, imageUrl, overrides, onResetOverrides, onSelectStrategy }: ValuationResultViewProps) {
   const [strategyValue, setStrategyValue] = useState([50]);
   const [isExporting, setIsExporting] = useState(false);
   const [realComparables, setRealComparables] = useState<ComparableSale[]>([]);
@@ -282,7 +283,7 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
           <div className="flex items-center gap-2">
             <Sparkles className="h-4 w-4 text-amber-500" />
             <p className="text-sm font-medium text-amber-700 dark:text-amber-300">
-              Inspector overrides active — prices below reflect your adjustments
+              Valuer override active — prices below reflect your selection
             </p>
           </div>
           {onResetOverrides && (
@@ -417,28 +418,44 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
               <Scale className="w-5 h-5 text-primary" />
             </div>
             <div>
-              <h3 className="text-lg font-semibold">Pricing Strategy Comparison</h3>
+              <h3 className="text-lg font-semibold">Valuer Override</h3>
               <p className="text-xs text-muted-foreground">
-                Champion-Challenger: {(result as any).selectionReasoning}
+                Select a strategy to use as your valuation driver. Click any card to override the displayed prices.
               </p>
             </div>
           </div>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {((result as any).strategies as ValuationStrategy[]).map((strategy) => (
-              <div 
+            {((result as any).strategies as ValuationStrategy[]).map((strategy) => {
+              const isSelected = overrides?.reservePrice === strategy.reservePrice && strategy.reservePrice > 0;
+              const isModelWinner = strategy.isWinner && !overrides?.reservePrice;
+              const isHighlighted = isSelected || isModelWinner;
+              return (
+              <button
+                type="button" 
                 key={strategy.id}
-                className={`relative p-4 rounded-xl border-2 transition-all ${
-                  strategy.isWinner 
+                disabled={strategy.reservePrice <= 0}
+                onClick={() => {
+                  if (strategy.reservePrice > 0 && onSelectStrategy) {
+                    onSelectStrategy(strategy.id);
+                  }
+                }}
+                className={`relative p-4 rounded-xl border-2 transition-all text-left w-full ${
+                  isHighlighted 
                     ? 'border-primary bg-primary/5 shadow-md' 
                     : strategy.reservePrice > 0 
-                      ? 'border-border bg-muted/20' 
-                      : 'border-border/50 bg-muted/10 opacity-60'
+                      ? 'border-border bg-muted/20 hover:border-primary/40 cursor-pointer' 
+                      : 'border-border/50 bg-muted/10 opacity-60 cursor-not-allowed'
                 }`}
               >
-                {strategy.isWinner && (
+                {isSelected && (
+                  <Badge className="absolute -top-2.5 left-3 text-[10px] bg-amber-500">
+                    ★ Valuer Override
+                  </Badge>
+                )}
+                {isModelWinner && !isSelected && (
                   <Badge className="absolute -top-2.5 left-3 text-[10px]">
-                    ★ Winner
+                    ★ Model Selection
                   </Badge>
                 )}
                 <div className="flex items-center gap-2 mb-3 mt-1">
@@ -448,7 +465,7 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
                     'bg-purple-500/10'
                   }`}>
                     {strategy.id === 'msrp' ? (
-                      <Calculator className={`w-4 h-4 ${strategy.id === 'msrp' ? 'text-blue-500' : ''}`} />
+                      <Calculator className={`w-4 h-4 text-blue-500`} />
                     ) : strategy.id === 'comparable' ? (
                       <Database className={`w-4 h-4 text-emerald-500`} />
                     ) : (
@@ -465,7 +482,7 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
                 
                 {strategy.reservePrice > 0 ? (
                   <>
-                    <p className={`text-xl font-bold font-mono ${strategy.isWinner ? 'text-foreground' : 'text-muted-foreground'}`}>
+                    <p className={`text-xl font-bold font-mono ${isHighlighted ? 'text-foreground' : 'text-muted-foreground'}`}>
                       €{strategy.reservePrice.toLocaleString()}
                     </p>
                     <div className="flex items-center gap-2 mt-2">
@@ -483,8 +500,9 @@ export function ValuationResultView({ result, onReset, busData, imageUrl, overri
                     {strategy.reasoning}
                   </p>
                 )}
-              </div>
-            ))}
+              </button>
+              );
+            })}
           </div>
         </div>
       )}
