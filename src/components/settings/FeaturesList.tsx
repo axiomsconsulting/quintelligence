@@ -13,10 +13,11 @@ import {
   Clock,
   Layers,
   Info,
-  
   PanelLeft,
   Palette,
-  Globe
+  Globe,
+  Wifi,
+  ExternalLink
 } from 'lucide-react';
 import { useBranding } from '@/contexts/BrandingContext';
 
@@ -213,9 +214,23 @@ const FEATURES: Feature[] = [
       'Sortable development log',
       'Version history with credit tracking'
     ]
+  },
+  {
+    id: 'air-control',
+    name: 'Speaker Air Control',
+    description: 'Remote-control any active demo from another device using a 4-digit PIN — no login required',
+    category: 'integration',
+    status: 'new',
+    icon: <Wifi className="h-5 w-5" />,
+    subFeatures: [
+      '4-digit PIN code pairing',
+      'Cross-device realtime control',
+      'Full speaker controls (steps, timer, notes)',
+      'No authentication required',
+      'Auto-shrink popup when remotely controlled'
+    ]
   }
 ];
-
 const getCategoryBadge = (category: Feature['category']) => {
   switch (category) {
     case 'core': return <Badge variant="default">Core</Badge>;
@@ -287,7 +302,27 @@ export function FeaturesList() {
         </CardContent>
       </Card>
 
-      {/* Features Catalogue */}
+      {/* Air Control Quick Link */}
+      <Card>
+        <CardContent className="py-4">
+          <a
+            href="/air"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-3 p-3 rounded-lg border border-primary/20 bg-primary/5 hover:bg-primary/10 transition-colors"
+          >
+            <div className="p-2 rounded-lg bg-primary/10">
+              <Wifi className="h-5 w-5 text-primary" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-foreground">Speaker Air Control</p>
+              <p className="text-xs text-muted-foreground">Remote-control any active demo from another device — open /air and enter the 4-digit PIN</p>
+            </div>
+            <ExternalLink className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+          </a>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <div className="flex items-center gap-3">
