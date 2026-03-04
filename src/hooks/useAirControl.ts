@@ -13,7 +13,8 @@ export type AirCommand =
   | { action: 'resetElapsed' }
   | { action: 'restart' }
   | { action: 'connect' }
-  | { action: 'disconnect' };
+  | { action: 'disconnect' }
+  | { action: 'requestState' };
 
 export interface AirStatePayload {
   isDemoActive: boolean;
@@ -39,8 +40,11 @@ function generatePin(): string {
   return Math.floor(1000 + Math.random() * 9000).toString();
 }
 
+/** How often the host re-broadcasts state (ms) */
+const HEARTBEAT_INTERVAL = 2000;
+
 /**
- * Host side: generates PIN, listens for air commands
+ * Host side: generates PIN, listens for air commands, heartbeats state
  */
 export function useAirControlHost() {
   const [pin, setPin] = useState<string | null>(null);
@@ -48,10 +52,59 @@ export function useAirControlHost() {
   const channelRef = useRef<RealtimeChannel | null>(null);
   const commandHandlerRef = useRef<((cmd: AirCommand) => void) | null>(null);
   const stateSnapshotRef = useRef<AirStatePayload | null>(null);
+  const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const sendState = useCallback(() => {
+    if (stateSnapshotRef.current && channelRef.current) {
+      channelRef.current.send({
+        type: 'broadcast',
+        event: 'state',
+        payload: stateSnapshotRef.current,
+      });
+    }
+  }, []);
+
+  const startHeartbeat = useCallback(() => {
+    if (heartbeatRef.current) clearInterval(heartbeatRef.current);
+    heartbeatRef.current = setInterval(sendState, HEARTBEAT_INTERVAL);
+  }, [sendState]);
+
+  const stopHeartbeat = useCallback(() => {
+    if (heartbeatRef.current) {
+      clearInterval(heartbeatRef.current);
+      heartbeatRef.current = null;
+    }
+  }, []);
+
+  const setupChannel = useCallback((channelName: string) => {
+    const channel = supabase.channel(channelName, {
+      config: { broadcast: { self: false } },
+    });
+
+    channel.on('broadcast', { event: 'command' }, ({ payload }) => {
+      const cmd = payload as AirCommand;
+      if (cmd.action === 'connect') {
+        setIsRemoteControlled(true);
+        // Send state immediately + after short delay to beat race conditions
+        sendState();
+        setTimeout(sendState, 300);
+        setTimeout(sendState, 800);
+      } else if (cmd.action === 'disconnect') {
+        setIsRemoteControlled(false);
+      } else if (cmd.action === 'requestState') {
+        // Any client can request a fresh state push
+        sendState();
+      } else {
+        commandHandlerRef.current?.(cmd);
+      }
+    });
+
+    return channel;
+  }, [sendState]);
 
   const createSession = useCallback(async () => {
     const newPin = generatePin();
-    // Clean up old sessions first
+    // Clean up old sessions
     await supabase.from('demo_control_sessions' as any).delete().eq('is_active', false);
     
     const { error } = await supabase.from('demo_control_sessions' as any).insert({
@@ -66,44 +119,24 @@ export function useAirControlHost() {
 
     setPin(newPin);
 
-    // Subscribe to realtime broadcast channel
-    const channel = supabase.channel(`air-${newPin}`, {
-      config: { broadcast: { self: false } },
-    });
-
-    channel.on('broadcast', { event: 'command' }, ({ payload }) => {
-      const cmd = payload as AirCommand;
-      if (cmd.action === 'connect') {
-        setIsRemoteControlled(true);
-        // Immediately broadcast current state so the controller gets it
-        stateSnapshotRef.current && channel.send({
-          type: 'broadcast',
-          event: 'state',
-          payload: stateSnapshotRef.current,
-        });
-      } else if (cmd.action === 'disconnect') {
-        setIsRemoteControlled(false);
-      } else {
-        commandHandlerRef.current?.(cmd);
-      }
-    });
-
+    const channel = setupChannel(`air-${newPin}`);
     await channel.subscribe();
     channelRef.current = channel;
 
+    // Start heartbeat so late-joiners always get state
+    startHeartbeat();
+
     return newPin;
-  }, []);
+  }, [setupChannel, startHeartbeat]);
 
   const broadcastState = useCallback((state: AirStatePayload) => {
     stateSnapshotRef.current = state;
-    channelRef.current?.send({
-      type: 'broadcast',
-      event: 'state',
-      payload: state,
-    });
-  }, []);
+    // Immediate send (heartbeat handles periodic re-sends)
+    sendState();
+  }, [sendState]);
 
   const destroySession = useCallback(async () => {
+    stopHeartbeat();
     if (pin) {
       await supabase.from('demo_control_sessions' as any).delete().eq('pin', pin);
     }
@@ -112,19 +145,16 @@ export function useAirControlHost() {
     setPin(null);
     setIsRemoteControlled(false);
     stateSnapshotRef.current = null;
-  }, [pin]);
+  }, [pin, stopHeartbeat]);
 
-  /**
-   * Stop remote control: kick controller, regenerate PIN, keep session alive
-   */
   const stopRemoteControl = useCallback(async () => {
-    // Tell controller it's been kicked
+    // Tell all clients they're kicked
     channelRef.current?.send({
       type: 'broadcast',
       event: 'kicked',
       payload: {},
     });
-    // Tear down old channel
+    stopHeartbeat();
     channelRef.current?.unsubscribe();
     channelRef.current = null;
     setIsRemoteControlled(false);
@@ -137,28 +167,11 @@ export function useAirControlHost() {
     await supabase.from('demo_control_sessions' as any).insert({ pin: newPin, is_active: true });
     setPin(newPin);
 
-    // Re-subscribe on new channel
-    const channel = supabase.channel(`air-${newPin}`, {
-      config: { broadcast: { self: false } },
-    });
-    channel.on('broadcast', { event: 'command' }, ({ payload }) => {
-      const cmd = payload as AirCommand;
-      if (cmd.action === 'connect') {
-        setIsRemoteControlled(true);
-        stateSnapshotRef.current && channel.send({
-          type: 'broadcast',
-          event: 'state',
-          payload: stateSnapshotRef.current,
-        });
-      } else if (cmd.action === 'disconnect') {
-        setIsRemoteControlled(false);
-      } else {
-        commandHandlerRef.current?.(cmd);
-      }
-    });
+    const channel = setupChannel(`air-${newPin}`);
     await channel.subscribe();
     channelRef.current = channel;
-  }, [pin]);
+    startHeartbeat();
+  }, [pin, setupChannel, startHeartbeat, stopHeartbeat]);
 
   const onCommand = useCallback((handler: (cmd: AirCommand) => void) => {
     commandHandlerRef.current = handler;
@@ -167,6 +180,7 @@ export function useAirControlHost() {
   useEffect(() => {
     return () => {
       channelRef.current?.unsubscribe();
+      if (heartbeatRef.current) clearInterval(heartbeatRef.current);
     };
   }, []);
 
@@ -222,6 +236,15 @@ export function useAirControlClient() {
       payload: { action: 'connect' } as AirCommand,
     });
 
+    // Request state after a short delay to ensure host processes connect first
+    setTimeout(() => {
+      channel.send({
+        type: 'broadcast',
+        event: 'command',
+        payload: { action: 'requestState' } as AirCommand,
+      });
+    }, 500);
+
     setConnected(true);
     return true;
   }, []);
@@ -257,7 +280,8 @@ export function useAirControlClient() {
 
 /**
  * View-only client (/view): connects to same PIN but sends no commands.
- * Stays in lobby until state is received (i.e. controller has joined and host is broadcasting).
+ * Stays in lobby until state is received with isDemoActive=true.
+ * Uses heartbeat from host to stay in sync — no polling needed.
  */
 export function useAirViewClient() {
   const [connected, setConnected] = useState(false);
@@ -281,31 +305,42 @@ export function useAirViewClient() {
       return false;
     }
 
-    const channel = supabase.channel(`air-view-${pin}-${Date.now()}`, {
+    // Subscribe to the SAME channel name as the controller — this is critical
+    const channel = supabase.channel(`air-${pin}`, {
       config: { broadcast: { self: false } },
     });
 
-    // Listen on the same channel name as the controller
-    const controlChannel = supabase.channel(`air-${pin}`, {
-      config: { broadcast: { self: false } },
-    });
-
-    controlChannel.on('broadcast', { event: 'state' }, ({ payload }) => {
+    channel.on('broadcast', { event: 'state' }, ({ payload }) => {
       const s = payload as AirStatePayload;
       setState(s);
       if (s.isDemoActive) setInLobby(false);
     });
 
-    controlChannel.on('broadcast', { event: 'kicked' }, () => {
-      controlChannel.unsubscribe();
+    channel.on('broadcast', { event: 'kicked' }, () => {
+      channel.unsubscribe();
       channelRef.current = null;
       setConnected(false);
       setState(null);
       setInLobby(true);
     });
 
-    await controlChannel.subscribe();
-    channelRef.current = controlChannel;
+    await channel.subscribe();
+    channelRef.current = channel;
+
+    // Request state from host (viewer doesn't send 'connect', just requests state)
+    channel.send({
+      type: 'broadcast',
+      event: 'command',
+      payload: { action: 'requestState' } as AirCommand,
+    });
+    // Retry after delay in case of race
+    setTimeout(() => {
+      channel.send({
+        type: 'broadcast',
+        event: 'command',
+        payload: { action: 'requestState' } as AirCommand,
+      });
+    }, 600);
 
     setConnected(true);
     setInLobby(true);
