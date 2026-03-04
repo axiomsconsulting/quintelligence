@@ -29,6 +29,7 @@ import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import SpeakerView from "./pages/SpeakerView";
 import AirControl from "./pages/AirControl";
+import AirView from "./pages/AirView";
 
 const queryClient = new QueryClient();
 
@@ -41,6 +42,9 @@ function AppRoutes() {
   }
   if (location.pathname === '/air') {
     return <AirControl />;
+  }
+  if (location.pathname === '/view') {
+    return <AirView />;
   }
 
   return (
