@@ -371,20 +371,27 @@ export function DemoEngine() {
         setCountdown(remaining);
 
         let lastTick = Date.now();
+        // Use a shorter interval (100ms) for more resilient background-tab operation
         countdownRef.current = setInterval(() => {
           if (signal.aborted) { if (countdownRef.current) clearInterval(countdownRef.current); return; }
-          if (pausedRef.current) { lastTick = Date.now(); return; }
           const now = Date.now();
+          if (pausedRef.current) {
+            // Keep lastTick current while paused so we don't jump when unpaused
+            lastTick = now;
+            return;
+          }
           const elapsed = (now - lastTick) / 1000;
           lastTick = now;
-          remaining = Math.max(0, remaining - elapsed);
+          // Cap delta to avoid huge jumps if tab was suspended for a long time
+          const cappedElapsed = Math.min(elapsed, 2);
+          remaining = Math.max(0, remaining - cappedElapsed);
           setCountdown(Math.ceil(remaining));
           if (remaining <= 0) {
             if (countdownRef.current) clearInterval(countdownRef.current);
             processingRef.current = false;
             advanceStep();
           }
-        }, 250);
+        }, 100);
       } catch (e: any) {
         if (e?.name === 'AbortError') return;
         console.error('Demo engine error:', e);
