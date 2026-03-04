@@ -47,6 +47,7 @@ export function useAirControlHost() {
   const [isRemoteControlled, setIsRemoteControlled] = useState(false);
   const channelRef = useRef<RealtimeChannel | null>(null);
   const commandHandlerRef = useRef<((cmd: AirCommand) => void) | null>(null);
+  const stateSnapshotRef = useRef<AirStatePayload | null>(null);
 
   const createSession = useCallback(async () => {
     const newPin = generatePin();
@@ -74,6 +75,12 @@ export function useAirControlHost() {
       const cmd = payload as AirCommand;
       if (cmd.action === 'connect') {
         setIsRemoteControlled(true);
+        // Immediately broadcast current state so the controller gets it
+        stateSnapshotRef.current && channel.send({
+          type: 'broadcast',
+          event: 'state',
+          payload: stateSnapshotRef.current,
+        });
       } else if (cmd.action === 'disconnect') {
         setIsRemoteControlled(false);
       } else {
@@ -88,6 +95,7 @@ export function useAirControlHost() {
   }, []);
 
   const broadcastState = useCallback((state: AirStatePayload) => {
+    stateSnapshotRef.current = state;
     channelRef.current?.send({
       type: 'broadcast',
       event: 'state',
@@ -103,6 +111,53 @@ export function useAirControlHost() {
     channelRef.current = null;
     setPin(null);
     setIsRemoteControlled(false);
+    stateSnapshotRef.current = null;
+  }, [pin]);
+
+  /**
+   * Stop remote control: kick controller, regenerate PIN, keep session alive
+   */
+  const stopRemoteControl = useCallback(async () => {
+    // Tell controller it's been kicked
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'kicked',
+      payload: {},
+    });
+    // Tear down old channel
+    channelRef.current?.unsubscribe();
+    channelRef.current = null;
+    setIsRemoteControlled(false);
+
+    // Delete old session, create new one with new PIN
+    if (pin) {
+      await supabase.from('demo_control_sessions' as any).delete().eq('pin', pin);
+    }
+    const newPin = generatePin();
+    await supabase.from('demo_control_sessions' as any).insert({ pin: newPin, is_active: true });
+    setPin(newPin);
+
+    // Re-subscribe on new channel
+    const channel = supabase.channel(`air-${newPin}`, {
+      config: { broadcast: { self: false } },
+    });
+    channel.on('broadcast', { event: 'command' }, ({ payload }) => {
+      const cmd = payload as AirCommand;
+      if (cmd.action === 'connect') {
+        setIsRemoteControlled(true);
+        stateSnapshotRef.current && channel.send({
+          type: 'broadcast',
+          event: 'state',
+          payload: stateSnapshotRef.current,
+        });
+      } else if (cmd.action === 'disconnect') {
+        setIsRemoteControlled(false);
+      } else {
+        commandHandlerRef.current?.(cmd);
+      }
+    });
+    await channel.subscribe();
+    channelRef.current = channel;
   }, [pin]);
 
   const onCommand = useCallback((handler: (cmd: AirCommand) => void) => {
@@ -115,7 +170,7 @@ export function useAirControlHost() {
     };
   }, []);
 
-  return { pin, isRemoteControlled, createSession, destroySession, broadcastState, onCommand };
+  return { pin, isRemoteControlled, createSession, destroySession, stopRemoteControl, broadcastState, onCommand };
 }
 
 /**
@@ -150,6 +205,14 @@ export function useAirControlClient() {
 
     channel.on('broadcast', { event: 'state' }, ({ payload }) => {
       setState(payload as AirStatePayload);
+    });
+
+    channel.on('broadcast', { event: 'kicked' }, () => {
+      // Host stopped remote control — return to PIN entry
+      channel.unsubscribe();
+      channelRef.current = null;
+      setConnected(false);
+      setState(null);
     });
 
     await channel.subscribe();

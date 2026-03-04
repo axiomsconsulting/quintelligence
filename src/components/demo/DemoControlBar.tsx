@@ -1,6 +1,6 @@
 import { useState, useRef, useCallback } from 'react';
 import { useDemo } from './DemoContext';
-import { Play, Pause, Square, SkipBack, SkipForward, Settings, ChevronDown, ChevronUp, MonitorUp, Wifi, Radio } from 'lucide-react';
+import { Play, Pause, Square, SkipBack, SkipForward, Settings, ChevronDown, ChevronUp, MonitorUp, Wifi } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Slider } from '@/components/ui/slider';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -15,7 +15,7 @@ export function DemoControlBar() {
   const {
     isDemoActive, isPaused, currentStepIndex, totalSteps, currentStep,
     countdown, elapsedTime, stepDelay, scrollSpeed, showSettings, mode,
-    isSpeakerMode, airPin, isRemoteControlled,
+    isSpeakerMode, airPin, isRemoteControlled, stopRemoteControl,
     pauseDemo, resumeDemo, stopDemo, nextStep, prevStep,
     setStepDelay, setScrollSpeed, setShowSettings, openSpeakerWindow,
   } = useDemo();
@@ -56,20 +56,25 @@ export function DemoControlBar() {
         data-demo-controls
         className="fixed z-[150] bottom-20 right-4 sm:right-6"
       >
-        <div className="relative">
+        <div className="relative group">
           {/* Radiating rings */}
           <div className="absolute inset-0 rounded-full bg-red-500/20 animate-ping" />
           <div className="absolute -inset-1 rounded-full bg-red-500/10 animate-pulse" />
-          <div className={cn(
-            "relative w-12 h-12 sm:w-14 sm:h-14 rounded-full flex items-center justify-center",
-            "bg-card/90 backdrop-blur-xl border border-red-500/40 shadow-2xl shadow-red-500/20",
-            "transition-all duration-500"
-          )}>
-            <Radio className="h-5 w-5 sm:h-6 sm:w-6 text-red-400 animate-pulse" />
-          </div>
+          <button
+            onClick={stopRemoteControl}
+            title="Stop remote control"
+            className={cn(
+              "relative w-10 h-10 sm:w-12 sm:h-12 rounded-full flex items-center justify-center",
+              "bg-card/90 backdrop-blur-xl border border-red-500/40 shadow-2xl shadow-red-500/20",
+              "hover:bg-red-500/20 hover:border-red-500/60 transition-all duration-300",
+              "cursor-pointer"
+            )}
+          >
+            <Square className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-red-400 group-hover:text-red-300" />
+          </button>
           {/* Air label */}
-          <div className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-red-500 flex items-center justify-center">
-            <Wifi className="h-2.5 w-2.5 text-white" />
+          <div className="absolute -top-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-red-500 flex items-center justify-center">
+            <Wifi className="h-2 w-2 text-white" />
           </div>
         </div>
       </div>
