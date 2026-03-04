@@ -934,7 +934,7 @@ export default function ListMyBus() {
                 {/* Fetch from URL */}
                 <Dialog open={fetchDialogOpen} onOpenChange={setFetchDialogOpen}>
                   <DialogTrigger asChild>
-                    <Button variant="outline" className="gap-2">
+                    <Button variant="outline" className="gap-2" data-testid="open-fetch-dialog">
                       <LinkIcon className="w-4 h-4" />
                       {t('valuation.fetchUrl', 'Fetch from URL')}
                     </Button>
@@ -989,6 +989,7 @@ export default function ListMyBus() {
                       <Button 
                         onClick={handleFetchFromUrl} 
                         disabled={isFetching || !fetchUrl.trim() || fetchStage === 'complete'}
+                        data-testid="fetch-data-btn"
                       >
                         {isFetching ? (<><Loader2 className="w-4 h-4 mr-2 animate-spin" />Fetching...</>) : fetchStage === 'error' ? "Retry" : "Fetch Data"}
                       </Button>
