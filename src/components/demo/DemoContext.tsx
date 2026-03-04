@@ -152,6 +152,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
 
   const elapsedRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const elapsedLastTickRef = useRef<number>(Date.now());
+  const elapsedAccumMs = useRef<number>(0);
 
   useEffect(() => {
     loadFromDatabase().then(({ settings, steps }) => {
@@ -173,17 +174,21 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (state.isDemoActive) {
       elapsedLastTickRef.current = Date.now();
+      elapsedAccumMs.current = 0;
       elapsedRef.current = setInterval(() => {
         if (isPausedRef.current) {
-          // Keep lastTick current so we don't accumulate paused time
           elapsedLastTickRef.current = Date.now();
           return;
         }
         const now = Date.now();
-        const delta = Math.round((now - elapsedLastTickRef.current) / 1000);
+        const deltaMs = now - elapsedLastTickRef.current;
         elapsedLastTickRef.current = now;
-        if (delta > 0) {
-          setState(s => ({ ...s, elapsedTime: s.elapsedTime + delta }));
+        // Accumulate sub-second ms so 250ms ticks add up correctly
+        elapsedAccumMs.current += deltaMs;
+        if (elapsedAccumMs.current >= 1000) {
+          const wholeSeconds = Math.floor(elapsedAccumMs.current / 1000);
+          elapsedAccumMs.current -= wholeSeconds * 1000;
+          setState(s => ({ ...s, elapsedTime: s.elapsedTime + wholeSeconds }));
         }
       }, 250);
     } else {
