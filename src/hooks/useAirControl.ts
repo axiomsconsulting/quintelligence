@@ -185,7 +185,6 @@ export function useAirControlClient() {
   const connect = useCallback(async (pin: string) => {
     setError(null);
     
-    // Verify PIN exists
     const { data, error: dbError } = await supabase
       .from('demo_control_sessions' as any)
       .select('id')
@@ -198,7 +197,6 @@ export function useAirControlClient() {
       return false;
     }
 
-    // Subscribe to broadcast channel
     const channel = supabase.channel(`air-${pin}`, {
       config: { broadcast: { self: false } },
     });
@@ -208,7 +206,6 @@ export function useAirControlClient() {
     });
 
     channel.on('broadcast', { event: 'kicked' }, () => {
-      // Host stopped remote control — return to PIN entry
       channel.unsubscribe();
       channelRef.current = null;
       setConnected(false);
@@ -256,4 +253,78 @@ export function useAirControlClient() {
   }, []);
 
   return { connected, state, error, connect, sendCommand, disconnect };
+}
+
+/**
+ * View-only client (/view): connects to same PIN but sends no commands.
+ * Stays in lobby until state is received (i.e. controller has joined and host is broadcasting).
+ */
+export function useAirViewClient() {
+  const [connected, setConnected] = useState(false);
+  const [state, setState] = useState<AirStatePayload | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [inLobby, setInLobby] = useState(true);
+  const channelRef = useRef<RealtimeChannel | null>(null);
+
+  const connect = useCallback(async (pin: string) => {
+    setError(null);
+    
+    const { data, error: dbError } = await supabase
+      .from('demo_control_sessions' as any)
+      .select('id')
+      .eq('pin', pin)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    if (dbError || !data) {
+      setError('Invalid or expired PIN');
+      return false;
+    }
+
+    const channel = supabase.channel(`air-view-${pin}-${Date.now()}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    // Listen on the same channel name as the controller
+    const controlChannel = supabase.channel(`air-${pin}`, {
+      config: { broadcast: { self: false } },
+    });
+
+    controlChannel.on('broadcast', { event: 'state' }, ({ payload }) => {
+      const s = payload as AirStatePayload;
+      setState(s);
+      if (s.isDemoActive) setInLobby(false);
+    });
+
+    controlChannel.on('broadcast', { event: 'kicked' }, () => {
+      controlChannel.unsubscribe();
+      channelRef.current = null;
+      setConnected(false);
+      setState(null);
+      setInLobby(true);
+    });
+
+    await controlChannel.subscribe();
+    channelRef.current = controlChannel;
+
+    setConnected(true);
+    setInLobby(true);
+    return true;
+  }, []);
+
+  const disconnect = useCallback(() => {
+    channelRef.current?.unsubscribe();
+    channelRef.current = null;
+    setConnected(false);
+    setState(null);
+    setInLobby(true);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      channelRef.current?.unsubscribe();
+    };
+  }, []);
+
+  return { connected, state, error, inLobby, connect, disconnect };
 }
