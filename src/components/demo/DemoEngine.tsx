@@ -119,6 +119,7 @@ export function DemoEngine() {
   const [cursorVisible, setCursorVisible] = useState(false);
   const [rippleTrigger, setRippleTrigger] = useState(0);
   const [ripplePos, setRipplePos] = useState({ x: -50, y: -50 });
+  const engineClickingRef = useRef(false);
   const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const processingRef = useRef(false);
   const pausedRef = useRef(isPaused);
@@ -143,7 +144,8 @@ export function DemoEngine() {
     const ignoreTimer = setTimeout(() => { ignoreScroll = false; }, 2000);
 
     const handleUserClick = (e: MouseEvent) => {
-      // Ignore clicks on the demo control bar itself
+      // Ignore clicks dispatched by the demo engine
+      if (engineClickingRef.current) return;
       const target = e.target as HTMLElement;
       if (target.closest('[data-demo-controls]') || target.closest('[data-demo-play]')) return;
       if (processingRef.current && isDemoActiveRef.current && !pausedRef.current) {
@@ -235,11 +237,13 @@ export function DemoEngine() {
     switch (action.type) {
       case 'fill':
         if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+          engineClickingRef.current = true;
           el.focus();
           setIsClicking(true);
           await abortableSleep(150, signal);
           setIsClicking(false);
           setNativeValue(el as HTMLInputElement, actionValue || '');
+          engineClickingRef.current = false;
         }
         break;
       case 'click':
@@ -247,19 +251,25 @@ export function DemoEngine() {
         setIsClicking(true);
         await abortableSleep(150, signal);
         setIsClicking(false);
+        engineClickingRef.current = true;
         (el as HTMLElement).click();
+        engineClickingRef.current = false;
         break;
       case 'wait':
         await abortableSleep(action.delay || 1000, signal);
         break;
       case 'navigate-tab':
+        engineClickingRef.current = true;
         (el as HTMLElement).click();
+        engineClickingRef.current = false;
         break;
       case 'open-dropdown':
         setIsClicking(true);
         await abortableSleep(150, signal);
         setIsClicking(false);
+        engineClickingRef.current = true;
         (el as HTMLElement).click();
+        engineClickingRef.current = false;
         // Brief pause to show dropdown content
         await abortableSleep(action.delay || 1500, signal);
         // Close it
