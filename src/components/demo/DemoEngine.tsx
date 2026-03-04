@@ -331,8 +331,11 @@ export function DemoEngine() {
 
     const processStep = async () => {
       try {
-        // Always dismiss any leftover modals from previous step
-        dismissAllModals();
+        // Dismiss leftover modals unless the step route auto-opens one (e.g. ?tab=fetch)
+        const autoOpensModal = currentStep.route.includes('tab=fetch');
+        if (!autoOpensModal) {
+          dismissAllModals();
+        }
         await abortableSleep(400, signal);
 
         // Check if this step and previous step share the same base route
