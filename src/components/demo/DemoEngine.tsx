@@ -8,13 +8,16 @@ import type { DemoAction } from './demo-steps';
 const HEADER_OFFSET = 80;
 
 function setNativeValue(el: HTMLInputElement, value: string) {
-  const proto = Object.getPrototypeOf(el);
-  const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
-  if (setter) {
-    setter.call(el, value);
+  // Use the HTMLInputElement prototype setter to trigger React's onChange
+  const nativeSetter = Object.getOwnPropertyDescriptor(
+    HTMLInputElement.prototype, 'value'
+  )?.set;
+  if (nativeSetter) {
+    nativeSetter.call(el, value);
   } else {
     el.value = value;
   }
+  // React 18 listens on the root for these — must bubble
   el.dispatchEvent(new Event('input', { bubbles: true }));
   el.dispatchEvent(new Event('change', { bubbles: true }));
 }
