@@ -257,6 +257,30 @@ export type Database = {
         }
         Relationships: []
       }
+      demo_control_sessions: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          last_heartbeat: string
+          pin: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_heartbeat?: string
+          pin: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          last_heartbeat?: string
+          pin?: string
+        }
+        Relationships: []
+      }
       demo_settings: {
         Row: {
           default_delay: number

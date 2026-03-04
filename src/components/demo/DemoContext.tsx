@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { DEMO_STEPS, type DemoStep } from './demo-steps';
 import { supabase } from '@/integrations/supabase/client';
 import { useDemoChannelSender, type DemoChannelMessage } from '@/hooks/useDemoChannel';
+import { useAirControlHost, type AirCommand } from '@/hooks/useAirControl';
 
 export type DemoMode = 'automatic' | 'manual';
 
@@ -43,6 +44,8 @@ interface DemoState {
 interface DemoContextValue extends DemoState {
   currentStep: DemoStep | null;
   totalSteps: number;
+  airPin: string | null;
+  isRemoteControlled: boolean;
   startDemo: (modeOverride?: DemoMode, startIndex?: number, startPaused?: boolean) => void;
   pauseDemo: () => void;
   resumeDemo: () => void;
@@ -71,6 +74,7 @@ const FALLBACK_VALUE: DemoContextValue = {
   mode: DEFAULT_DEMO_SETTINGS.mode, adminSettings: DEFAULT_DEMO_SETTINGS, settingsLoaded: false,
   isSpeakerMode: false, visitedSteps: [],
   currentStep: null, totalSteps: 0,
+  airPin: null, isRemoteControlled: false,
   startDemo: () => {}, pauseDemo: () => {}, resumeDemo: () => {}, stopDemo: () => {},
   nextStep: () => {}, prevStep: () => {}, jumpToStep: () => {},
   setStepDelay: () => {}, setScrollSpeed: () => {},
@@ -131,6 +135,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const { broadcast, onCommand } = useDemoChannelSender();
   const speakerWindowRef = useRef<Window | null>(null);
+  const airControl = useAirControlHost();
 
   const [state, setState] = useState<DemoState>({
     isDemoActive: false,
@@ -183,7 +188,6 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         const now = Date.now();
         const deltaMs = now - elapsedLastTickRef.current;
         elapsedLastTickRef.current = now;
-        // Accumulate sub-second ms so 250ms ticks add up correctly
         elapsedAccumMs.current += deltaMs;
         if (elapsedAccumMs.current >= 1000) {
           const wholeSeconds = Math.floor(elapsedAccumMs.current / 1000);
@@ -197,42 +201,131 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     return () => { if (elapsedRef.current) clearInterval(elapsedRef.current); };
   }, [state.isDemoActive]);
 
-  // Broadcast state to speaker window on every relevant change
+  // Build the state payload for broadcasting
+  const buildStatePayload = useCallback(() => {
+    return {
+      isDemoActive: state.isDemoActive,
+      isPaused: state.isPaused,
+      currentStepIndex: state.currentStepIndex,
+      totalSteps: state.steps.length,
+      mode: state.mode,
+      countdown: state.countdown,
+      elapsedTime: state.elapsedTime,
+      visitedSteps: state.visitedSteps,
+      defaultDelay: state.stepDelay,
+      steps: state.steps.map(s => ({
+        id: s.id,
+        title: s.title,
+        route: s.route,
+        explanation: s.explanation,
+        speakerNotes: (s as any).speakerNotes ?? '',
+        stepDelay: (s as any).stepDelay ?? null,
+      })),
+    };
+  }, [state]);
+
+  // Broadcast state to speaker window AND air controllers
   useEffect(() => {
-    if (!state.isSpeakerMode) return;
-    broadcast({
-      type: 'state',
-      payload: {
-        isDemoActive: state.isDemoActive,
-        isPaused: state.isPaused,
-        currentStepIndex: state.currentStepIndex,
-        totalSteps: state.steps.length,
-        mode: state.mode,
-        countdown: state.countdown,
-        elapsedTime: state.elapsedTime,
-        visitedSteps: state.visitedSteps,
-        defaultDelay: state.stepDelay,
-        steps: state.steps.map(s => ({
-          id: s.id,
-          title: s.title,
-          route: s.route,
-          explanation: s.explanation,
-          speakerNotes: (s as any).speakerNotes ?? '',
-          stepDelay: (s as any).stepDelay ?? null,
-        })),
-      },
-    });
-  }, [state.isDemoActive, state.isPaused, state.currentStepIndex, state.countdown, state.elapsedTime, state.isSpeakerMode, state.visitedSteps, broadcast]);
+    const payload = buildStatePayload();
+    if (state.isSpeakerMode) {
+      broadcast({ type: 'state', payload });
+    }
+    if (airControl.pin) {
+      airControl.broadcastState(payload);
+    }
+  }, [state.isDemoActive, state.isPaused, state.currentStepIndex, state.countdown, state.elapsedTime, state.isSpeakerMode, state.visitedSteps, broadcast, airControl.pin, airControl.broadcastState, buildStatePayload]);
 
   // Listen for commands from speaker window
-  // Use a ref to access latest state without re-registering the listener
   const stateRef = useRef(state);
   useEffect(() => { stateRef.current = state; }, [state]);
 
+  // Forward function refs for commands used in listeners
+  const nextStep = useCallback(() => {
+    setState(s => {
+      const next = s.currentStepIndex + 1;
+      if (next >= s.steps.length) return { ...s, isDemoActive: false, isPaused: false, pausedByUser: false, countdown: 0 };
+      navigate(s.steps[next].route);
+      return {
+        ...s,
+        currentStepIndex: next,
+        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
+        isPaused: s.mode === 'manual',
+        pausedByUser: false,
+        visitedSteps: [...s.visitedSteps, next],
+      };
+    });
+  }, [navigate]);
+
+  const prevStep = useCallback(() => {
+    setState(s => {
+      const prev = Math.max(0, s.currentStepIndex - 1);
+      navigate(s.steps[prev].route);
+      return { ...s, currentStepIndex: prev, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual', pausedByUser: false };
+    });
+  }, [navigate]);
+
+  const pauseDemo = useCallback(() => { setState(s => ({ ...s, isPaused: true, pausedByUser: false })); }, []);
+  const resumeDemo = useCallback(() => { setState(s => ({ ...s, isPaused: false, pausedByUser: false })); }, []);
+
+  const stopDemo = useCallback(() => {
+    setState(s => ({ ...s, isDemoActive: false, isPaused: false, pausedByUser: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0, visitedSteps: [] }));
+    airControl.destroySession();
+  }, [airControl]);
+
+  const jumpToStep = useCallback((index: number) => {
+    setState(s => {
+      const clamped = Math.max(0, Math.min(index, s.steps.length - 1));
+      navigate(s.steps[clamped].route);
+      return {
+        ...s,
+        currentStepIndex: clamped,
+        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
+        isPaused: s.mode === 'manual',
+        pausedByUser: false,
+        visitedSteps: [...s.visitedSteps, clamped],
+      };
+    });
+  }, [navigate]);
+
+  // Handle command from any source (speaker or air)
+  const handleCommand = useCallback((action: string, index?: number, seconds?: number) => {
+    switch (action) {
+      case 'next': nextStep(); break;
+      case 'prev': prevStep(); break;
+      case 'pause': pauseDemo(); break;
+      case 'resume': resumeDemo(); break;
+      case 'stop': stopDemo(); break;
+      case 'dock': setSpeakerMode(false); break;
+      case 'jumpTo': if (index !== undefined) jumpToStep(index); break;
+      case 'restart':
+        setState(s => {
+          if (s.steps.length > 0) navigate(s.steps[0].route);
+          return {
+            ...s,
+            currentStepIndex: 0,
+            elapsedTime: 0,
+            countdown: s.mode === 'manual' ? 0 : s.stepDelay,
+            isPaused: true,
+            pausedByUser: false,
+            visitedSteps: [0],
+          };
+        });
+        break;
+      case 'addTime':
+        if (seconds !== undefined) {
+          setState(s => ({ ...s, countdown: s.countdown + seconds }));
+        }
+        break;
+      case 'resetElapsed':
+        setState(s => ({ ...s, elapsedTime: 0 }));
+        break;
+    }
+  }, [nextStep, prevStep, pauseDemo, resumeDemo, stopDemo, jumpToStep, navigate]);
+
+  // Speaker channel commands
   useEffect(() => {
     return onCommand((msg: DemoChannelMessage) => {
       if (msg.type === 'request-state') {
-        // Speaker view just opened — send current state immediately
         const s = stateRef.current;
         broadcast({
           type: 'state',
@@ -259,40 +352,16 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         return;
       }
       if (msg.type !== 'command') return;
-      switch (msg.action) {
-        case 'next': nextStep(); break;
-        case 'prev': prevStep(); break;
-        case 'pause': pauseDemo(); break;
-        case 'resume': resumeDemo(); break;
-        case 'stop': stopDemo(); break;
-        case 'dock': setSpeakerMode(false); break;
-        case 'jumpTo': if (msg.index !== undefined) jumpToStep(msg.index); break;
-        case 'restart':
-          // Restart demo from step 0, reset elapsed, paused
-          setState(s => {
-            if (s.steps.length > 0) navigate(s.steps[0].route);
-            return {
-              ...s,
-              currentStepIndex: 0,
-              elapsedTime: 0,
-              countdown: s.mode === 'manual' ? 0 : s.stepDelay,
-              isPaused: true,
-              pausedByUser: false,
-              visitedSteps: [0],
-            };
-          });
-          break;
-        case 'addTime':
-          if (msg.seconds !== undefined) {
-            setState(s => ({ ...s, countdown: s.countdown + msg.seconds! }));
-          }
-          break;
-        case 'resetElapsed':
-          setState(s => ({ ...s, elapsedTime: 0 }));
-          break;
-      }
+      handleCommand(msg.action, msg.index, msg.seconds);
     });
-  }, []);
+  }, [onCommand, broadcast, handleCommand]);
+
+  // Air control commands
+  useEffect(() => {
+    airControl.onCommand((cmd: AirCommand) => {
+      handleCommand(cmd.action, (cmd as any).index, (cmd as any).seconds);
+    });
+  }, [airControl, handleCommand]);
 
   const refreshSettings = useCallback(async () => {
     const { settings, steps } = await loadFromDatabase();
@@ -320,14 +389,9 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
       visitedSteps: [Math.max(0, idx)],
     }));
     if (steps.length > 0) navigate(steps[Math.max(0, idx)].route);
-  }, [navigate]);
-
-  const stopDemo = useCallback(() => {
-    setState(s => ({ ...s, isDemoActive: false, isPaused: false, pausedByUser: false, currentStepIndex: 0, countdown: 0, elapsedTime: 0, visitedSteps: [] }));
-  }, []);
-
-  const pauseDemo = useCallback(() => { setState(s => ({ ...s, isPaused: true, pausedByUser: false })); }, []);
-  const resumeDemo = useCallback(() => { setState(s => ({ ...s, isPaused: false, pausedByUser: false })); }, []);
+    // Create air control session
+    airControl.createSession();
+  }, [navigate, airControl]);
 
   const pauseByUserInteraction = useCallback(() => {
     setState(s => {
@@ -336,46 +400,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const advanceStep = useCallback(() => {
-    setState(s => {
-      const next = s.currentStepIndex + 1;
-      if (next >= s.steps.length) return { ...s, isDemoActive: false, isPaused: false, pausedByUser: false, countdown: 0 };
-      navigate(s.steps[next].route);
-      return {
-        ...s,
-        currentStepIndex: next,
-        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
-        isPaused: s.mode === 'manual',
-        pausedByUser: false,
-        visitedSteps: [...s.visitedSteps, next],
-      };
-    });
-  }, [navigate]);
-
-  const nextStep = useCallback(() => advanceStep(), [advanceStep]);
-
-  const prevStep = useCallback(() => {
-    setState(s => {
-      const prev = Math.max(0, s.currentStepIndex - 1);
-      navigate(s.steps[prev].route);
-      return { ...s, currentStepIndex: prev, countdown: s.mode === 'manual' ? 0 : s.stepDelay, isPaused: s.mode === 'manual', pausedByUser: false };
-    });
-  }, [navigate]);
-
-  const jumpToStep = useCallback((index: number) => {
-    setState(s => {
-      const clamped = Math.max(0, Math.min(index, s.steps.length - 1));
-      navigate(s.steps[clamped].route);
-      return {
-        ...s,
-        currentStepIndex: clamped,
-        countdown: s.mode === 'manual' ? 0 : s.stepDelay,
-        isPaused: s.mode === 'manual',
-        pausedByUser: false,
-        visitedSteps: [...s.visitedSteps, clamped],
-      };
-    });
-  }, [navigate]);
+  const advanceStep = useCallback(() => nextStep(), [nextStep]);
 
   const setStepDelay = useCallback((delay: number) => { setState(s => ({ ...s, stepDelay: delay })); }, []);
   const setScrollSpeed = useCallback((speed: number) => { setState(s => ({ ...s, scrollSpeed: speed })); }, []);
@@ -395,7 +420,6 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     if (w) {
       speakerWindowRef.current = w;
       setSpeakerMode(true);
-      // Poll to detect if speaker window is closed manually
       const poll = setInterval(() => {
         if (w.closed) {
           clearInterval(poll);
@@ -422,6 +446,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
   return (
     <DemoContext.Provider value={{
       ...state, currentStep, totalSteps: state.steps.length,
+      airPin: airControl.pin, isRemoteControlled: airControl.isRemoteControlled,
       startDemo, pauseDemo, resumeDemo, stopDemo, nextStep, prevStep, jumpToStep,
       setStepDelay, setScrollSpeed, setShowSettings, setCountdown,
       advanceStep, updateAdminSettings, refreshSettings, pauseByUserInteraction,

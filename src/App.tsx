@@ -28,15 +28,19 @@ import Reports from "./pages/Reports";
 import Auth from "./pages/Auth";
 import NotFound from "./pages/NotFound";
 import SpeakerView from "./pages/SpeakerView";
+import AirControl from "./pages/AirControl";
 
 const queryClient = new QueryClient();
 
 function AppRoutes() {
   const location = useLocation();
 
-  // Speaker view runs standalone — no DemoProvider to avoid BroadcastChannel conflicts
+  // Standalone routes — no DemoProvider to avoid BroadcastChannel conflicts
   if (location.pathname === '/speaker-view') {
     return <SpeakerView />;
+  }
+  if (location.pathname === '/air') {
+    return <AirControl />;
   }
 
   return (
