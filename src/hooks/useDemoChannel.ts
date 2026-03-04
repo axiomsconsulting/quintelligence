@@ -2,7 +2,7 @@ import { useEffect, useRef, useCallback } from 'react';
 
 export type DemoChannelMessage =
   | { type: 'state'; payload: DemoStatePayload }
-  | { type: 'command'; action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo' | 'dock' | 'addTime' | 'resetElapsed'; index?: number; seconds?: number }
+  | { type: 'command'; action: 'next' | 'prev' | 'pause' | 'resume' | 'stop' | 'jumpTo' | 'dock' | 'addTime' | 'resetElapsed' | 'restart'; index?: number; seconds?: number }
   | { type: 'request-state' };
 
 export interface DemoStatePayload {
@@ -14,12 +14,14 @@ export interface DemoStatePayload {
   countdown: number;
   elapsedTime: number;
   visitedSteps: number[];
+  defaultDelay: number;
   steps: Array<{
     id: string;
     title: string;
     route: string;
     explanation: string;
     speakerNotes?: string;
+    stepDelay?: number | null;
   }>;
 }
 

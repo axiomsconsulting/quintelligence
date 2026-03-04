@@ -164,10 +164,18 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const isPausedRef = useRef(state.isPaused);
+  useEffect(() => { isPausedRef.current = state.isPaused; }, [state.isPaused]);
+
   useEffect(() => {
     if (state.isDemoActive) {
       elapsedLastTickRef.current = Date.now();
       elapsedRef.current = setInterval(() => {
+        if (isPausedRef.current) {
+          // Keep lastTick current so we don't accumulate paused time
+          elapsedLastTickRef.current = Date.now();
+          return;
+        }
         const now = Date.now();
         const delta = Math.round((now - elapsedLastTickRef.current) / 1000);
         elapsedLastTickRef.current = now;
@@ -195,12 +203,14 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         countdown: state.countdown,
         elapsedTime: state.elapsedTime,
         visitedSteps: state.visitedSteps,
+        defaultDelay: state.stepDelay,
         steps: state.steps.map(s => ({
           id: s.id,
           title: s.title,
           route: s.route,
           explanation: s.explanation,
           speakerNotes: (s as any).speakerNotes ?? '',
+          stepDelay: (s as any).stepDelay ?? null,
         })),
       },
     });
@@ -227,12 +237,14 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
             countdown: s.countdown,
             elapsedTime: s.elapsedTime,
             visitedSteps: s.visitedSteps,
+            defaultDelay: s.stepDelay,
             steps: s.steps.map(st => ({
               id: st.id,
               title: st.title,
               route: st.route,
               explanation: st.explanation,
               speakerNotes: (st as any).speakerNotes ?? '',
+              stepDelay: (st as any).stepDelay ?? null,
             })),
           },
         });
@@ -247,6 +259,21 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
         case 'stop': stopDemo(); break;
         case 'dock': setSpeakerMode(false); break;
         case 'jumpTo': if (msg.index !== undefined) jumpToStep(msg.index); break;
+        case 'restart':
+          // Restart demo from step 0, reset elapsed, paused
+          setState(s => {
+            if (s.steps.length > 0) navigate(s.steps[0].route);
+            return {
+              ...s,
+              currentStepIndex: 0,
+              elapsedTime: 0,
+              countdown: s.mode === 'manual' ? 0 : s.stepDelay,
+              isPaused: true,
+              pausedByUser: false,
+              visitedSteps: [0],
+            };
+          });
+          break;
         case 'addTime':
           if (msg.seconds !== undefined) {
             setState(s => ({ ...s, countdown: s.countdown + msg.seconds! }));

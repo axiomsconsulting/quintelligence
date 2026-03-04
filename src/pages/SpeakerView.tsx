@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useDemoChannelReceiver, type DemoChannelMessage, type DemoStatePayload } from '@/hooks/useDemoChannel';
-import { SkipBack, SkipForward, Play, Pause, Square, Monitor, ChevronDown, ChevronUp, Timer, RotateCcw, FastForward } from 'lucide-react';
+import { SkipBack, SkipForward, Play, Pause, Square, Monitor, ChevronDown, ChevronUp, Timer, RotateCcw, FastForward, RefreshCw } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Progress } from '@/components/ui/progress';
@@ -74,6 +74,7 @@ export default function SpeakerView() {
   const remaining = targetSeconds - state.elapsedTime;
   const timingColor = getTimingColor(state.elapsedTime, targetSeconds);
   const progressPct = Math.min(100, (state.elapsedTime / targetSeconds) * 100);
+  const effectiveStepDelay = currentStep?.stepDelay ?? state.defaultDelay ?? 3;
 
   return (
     <div className="h-screen bg-zinc-950 text-zinc-100 flex flex-col select-none overflow-hidden">
@@ -101,6 +102,11 @@ export default function SpeakerView() {
             <button onClick={() => cmd('stop')}
               className="p-2.5 rounded-lg bg-zinc-800 hover:bg-red-900/60 text-red-400 transition-colors">
               <Square className="h-5 w-5" />
+            </button>
+
+            <button onClick={() => cmd('restart')} title="Restart from beginning"
+              className="p-2.5 rounded-lg bg-zinc-800 hover:bg-amber-900/60 text-amber-400 transition-colors">
+              <RefreshCw className="h-5 w-5" />
             </button>
           </div>
 
@@ -213,6 +219,9 @@ export default function SpeakerView() {
               state.countdown <= 3 && state.countdown > 0 ? "bg-amber-950/30" : "",
               state.countdown === 0 && !state.isPaused ? "bg-red-950/30" : ""
             )}>
+              {/* Label first, then timer, then +buttons */}
+              <span className="text-xs text-zinc-500 uppercase font-semibold">Step timer</span>
+
               <div className={cn(
                 "flex items-center gap-2 px-3 py-1.5 rounded-lg border font-mono text-lg font-bold min-w-[80px] justify-center",
                 state.countdown <= 0 ? "border-red-600/50 bg-red-900/30 text-red-300 animate-pulse"
@@ -222,7 +231,11 @@ export default function SpeakerView() {
                 {state.countdown}s
               </div>
 
-              <span className="text-xs text-zinc-500 uppercase font-semibold">Step timer</span>
+              {currentStep?.stepDelay != null && (
+                <span className="text-xs text-zinc-500 font-mono" title="Per-step override">
+                  ({effectiveStepDelay}s override)
+                </span>
+              )}
 
               <div className="flex items-center gap-1.5 ml-auto">
                 {[3, 5, 7, 10].map(s => (
