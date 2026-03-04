@@ -292,8 +292,23 @@ export function DemoEngine() {
     const speed = speedOverride ?? scrollSpeedRef.current;
 
     if (behavior === 'slow') {
-      // Slow showcase scroll — entire page over ~10 seconds
-      await easedScrollTo(scrollable, 10000, signal);
+      // Slow showcase scroll — multi-pass to handle dynamically loaded content.
+      // Recalculates document height between segments so newly-rendered
+      // content (e.g. valuation results) is fully scrolled through.
+      const totalDuration = 10000;
+      const passes = 5;
+      const segmentDuration = totalDuration / passes;
+      for (let i = 1; i <= passes; i++) {
+        await waitWhilePaused(signal);
+        const freshDocHeight = document.documentElement.scrollHeight;
+        const freshViewHeight = window.innerHeight;
+        const freshScrollable = freshDocHeight - freshViewHeight;
+        if (freshScrollable <= 10) break;
+        const target = Math.round(freshScrollable * (i / passes));
+        await easedScrollTo(target, segmentDuration, signal);
+        // Brief pause between segments
+        if (i < passes) await abortableSleep(100, signal);
+      }
       return;
     }
 
