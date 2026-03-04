@@ -63,6 +63,7 @@ interface DemoContextValue extends DemoState {
   pauseByUserInteraction: () => void;
   setSpeakerMode: (v: boolean) => void;
   openSpeakerWindow: () => void;
+  stopRemoteControl: () => void;
 }
 
 const DemoContext = createContext<DemoContextValue | null>(null);
@@ -80,7 +81,7 @@ const FALLBACK_VALUE: DemoContextValue = {
   setStepDelay: () => {}, setScrollSpeed: () => {},
   setShowSettings: () => {}, setCountdown: () => {}, advanceStep: () => {},
   updateAdminSettings: () => {}, refreshSettings: async () => {}, pauseByUserInteraction: () => {},
-  setSpeakerMode: () => {}, openSpeakerWindow: () => {},
+  setSpeakerMode: () => {}, openSpeakerWindow: () => {}, stopRemoteControl: () => {},
 };
 
 export function useDemo() {
@@ -447,6 +448,7 @@ export function DemoProvider({ children }: { children: React.ReactNode }) {
     <DemoContext.Provider value={{
       ...state, currentStep, totalSteps: state.steps.length,
       airPin: airControl.pin, isRemoteControlled: airControl.isRemoteControlled,
+      stopRemoteControl: airControl.stopRemoteControl,
       startDemo, pauseDemo, resumeDemo, stopDemo, nextStep, prevStep, jumpToStep,
       setStepDelay, setScrollSpeed, setShowSettings, setCountdown,
       advanceStep, updateAdminSettings, refreshSettings, pauseByUserInteraction,
