@@ -261,6 +261,7 @@ export type Database = {
         Row: {
           default_delay: number
           default_scroll_speed: number
+          demo_fetch_url: string | null
           enabled: boolean
           id: string
           mode: string
@@ -270,6 +271,7 @@ export type Database = {
         Insert: {
           default_delay?: number
           default_scroll_speed?: number
+          demo_fetch_url?: string | null
           enabled?: boolean
           id?: string
           mode?: string
@@ -279,6 +281,7 @@ export type Database = {
         Update: {
           default_delay?: number
           default_scroll_speed?: number
+          demo_fetch_url?: string | null
           enabled?: boolean
           id?: string
           mode?: string

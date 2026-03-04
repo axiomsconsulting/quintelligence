@@ -679,7 +679,7 @@ export default function ListMyBus() {
             disabled={!valuation}
           >
             <Sparkles className="mr-2 h-4 w-4" />
-            Inspector Override
+            Valuer Override
             {hasOverrides && <Badge variant="destructive" className="ml-2 text-[10px] px-1.5 py-0">Active</Badge>}
           </Button>
         </PopoverTrigger>
@@ -689,7 +689,7 @@ export default function ListMyBus() {
               <div className="flex items-center justify-between">
                 <h4 className="text-sm font-semibold flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  Inspector Override
+                  Valuer Override
                 </h4>
                 {hasOverrides && (
                   <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setValuationOverrides({})}>
@@ -1603,6 +1603,19 @@ export default function ListMyBus() {
                 }}
                 overrides={hasOverrides ? valuationOverrides : undefined}
                 onResetOverrides={() => setValuationOverrides({})}
+                onSelectStrategy={(strategyId) => {
+                  const strategies = (valuation as any)?.strategies as Array<{ id: string; reservePrice: number; startingPrice: number; buyNowPrice: number; confidence: number; reasoning: string }> | undefined;
+                  if (!strategies) return;
+                  const selected = strategies.find(s => s.id === strategyId);
+                  if (!selected || selected.reservePrice <= 0) return;
+                  setValuationOverrides({
+                    reservePrice: selected.reservePrice,
+                    startingPrice: selected.startingPrice,
+                    buyNowPrice: selected.buyNowPrice,
+                    confidence: Math.round(selected.confidence * 100),
+                    reasoning: `Valuer Override: ${selected.reasoning}`,
+                  });
+                }}
               />
 
               {/* Action buttons below (without override popover to avoid duplicate) */}

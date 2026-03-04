@@ -11,6 +11,7 @@ export interface DemoSettings {
   mode: DemoMode;
   defaultDelay: number;
   defaultScrollSpeed: number;
+  demoFetchUrl: string;
 }
 
 export const DEFAULT_DEMO_SETTINGS: DemoSettings = {
@@ -18,6 +19,7 @@ export const DEFAULT_DEMO_SETTINGS: DemoSettings = {
   mode: 'automatic',
   defaultDelay: 3,
   defaultScrollSpeed: 400,
+  demoFetchUrl: 'https://fleequid.com/en/auctions/dp/mercedes-benz-citaro-628-02-euro-6-220-kw-12140-mt-58022ce0-21d2-4633-b613-9dbac9d7ffbe',
 };
 
 interface DemoState {
@@ -98,6 +100,7 @@ async function loadFromDatabase(): Promise<{ settings: DemoSettings; steps: Demo
           mode: (dbSettings.mode as DemoMode) ?? 'automatic',
           defaultDelay: dbSettings.default_delay ?? 3,
           defaultScrollSpeed: dbSettings.default_scroll_speed ?? 400,
+          demoFetchUrl: dbSettings.demo_fetch_url ?? DEFAULT_DEMO_SETTINGS.demoFetchUrl,
         }
       : DEFAULT_DEMO_SETTINGS;
 

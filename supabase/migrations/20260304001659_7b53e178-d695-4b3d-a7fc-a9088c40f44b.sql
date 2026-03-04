@@ -1,0 +1,1 @@
+ALTER TABLE public.demo_settings ADD COLUMN demo_fetch_url text DEFAULT 'https://fleequid.com/en/auctions/dp/mercedes-benz-citaro-628-02-euro-6-220-kw-12140-mt-58022ce0-21d2-4633-b613-9dbac9d7ffbe';

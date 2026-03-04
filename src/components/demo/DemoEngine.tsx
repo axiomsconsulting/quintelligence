@@ -108,7 +108,7 @@ export function DemoEngine() {
     isDemoActive, isPaused, currentStepIndex, currentStep,
     stepDelay, scrollSpeed, mode,
     setCountdown, advanceStep, stopDemo, totalSteps,
-    pauseByUserInteraction,
+    pauseByUserInteraction, adminSettings,
   } = useDemo();
 
   const [cursorPos, setCursorPos] = useState({ x: -50, y: -50 });
@@ -200,6 +200,12 @@ export function DemoEngine() {
       return;
     }
 
+    // Replace placeholder values with actual settings
+    let actionValue = action.value;
+    if (actionValue === '__DEMO_FETCH_URL__') {
+      actionValue = adminSettings.demoFetchUrl || 'https://fleequid.com/en/auctions/dp/mercedes-benz-citaro-628-02-euro-6-220-kw-12140-mt-58022ce0-21d2-4633-b613-9dbac9d7ffbe';
+    }
+
     const selectors = action.target.split(',').map(s => s.trim());
     let el: Element | null = null;
     for (const sel of selectors) {
@@ -230,7 +236,7 @@ export function DemoEngine() {
           setIsClicking(true);
           await abortableSleep(150, signal);
           setIsClicking(false);
-          setNativeValue(el as HTMLInputElement, action.value || '');
+          setNativeValue(el as HTMLInputElement, actionValue || '');
         }
         break;
       case 'click':
@@ -259,7 +265,7 @@ export function DemoEngine() {
         break;
     }
     await abortableSleep(action.delay || 200, signal);
-  }, [waitWhilePaused, showRipple]);
+  }, [waitWhilePaused, showRipple, adminSettings.demoFetchUrl]);
 
   const executeScroll = useCallback(async (behavior: 'short' | 'long' | 'none' | 'slow', signal: AbortSignal, speedOverride?: number | null) => {
     if (modeRef.current === 'manual') return;
@@ -299,9 +305,13 @@ export function DemoEngine() {
     const start = Date.now();
     while (Date.now() - start < timeout) {
       await waitWhilePaused(signal);
+      // Check if fetch dialog has closed (fetch complete) and valuation result is visible
+      const fetchDialog = document.querySelector('[role="dialog"]');
       const result = document.querySelector('[data-testid="valuation-result"], .valuation-result, [class*="result"]');
-      if (result) return;
-      await abortableSleep(500, signal);
+      const summaryCard = document.querySelector('[data-testid="bus-summary-card"], .bus-details-summary');
+      // Fetch complete when dialog is gone and either result or summary is visible
+      if (!fetchDialog && (result || summaryCard)) return;
+      await abortableSleep(1000, signal);
     }
   }, [waitWhilePaused]);
 
