@@ -30,6 +30,7 @@ import NotFound from "./pages/NotFound";
 import SpeakerView from "./pages/SpeakerView";
 import AirControl from "./pages/AirControl";
 import AirView from "./pages/AirView";
+import DataVisuals from "./pages/DataVisuals";
 
 const queryClient = new QueryClient();
 
