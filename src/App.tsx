@@ -47,6 +47,9 @@ function AppRoutes() {
   if (location.pathname === '/view') {
     return <AirView />;
   }
+  if (location.pathname === '/data') {
+    return <DataVisuals />;
+  }
 
   return (
     <DemoProvider>
