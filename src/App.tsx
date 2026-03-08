@@ -31,6 +31,7 @@ import SpeakerView from "./pages/SpeakerView";
 import AirControl from "./pages/AirControl";
 import AirView from "./pages/AirView";
 import DataVisuals from "./pages/DataVisuals";
+import DeveloperDashboard from "./pages/DeveloperDashboard";
 
 const queryClient = new QueryClient();
 
