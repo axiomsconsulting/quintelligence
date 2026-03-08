@@ -51,6 +51,9 @@ function AppRoutes() {
   if (location.pathname === '/data') {
     return <DataVisuals />;
   }
+  if (location.pathname === '/developer') {
+    return <DeveloperDashboard />;
+  }
 
   return (
     <DemoProvider>
