@@ -1,11 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   CheckCircle2, XCircle, AlertTriangle, FileText, Brain,
   ArrowRight, ArrowDown, Database, Globe, Shield, Monitor,
   Server, Mail, Flame, Cpu, RefreshCw, UserCheck, ClipboardCheck,
-  Layers, BarChart3
+  Layers, BarChart3, Download
 } from 'lucide-react';
+import { generateArchitecturePDF } from '@/lib/architecture-pdf';
 
 /* ------------------------------------------------------------------ */
 /*  1. Dataset Quality Assessment                                      */
@@ -373,9 +375,15 @@ function DualPathwayDiagram() {
 export default function DataVisuals() {
   return (
     <div className="min-h-screen bg-background p-4 md:p-8 space-y-8 max-w-6xl mx-auto">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Capstone Data Visuals</h1>
-        <p className="text-muted-foreground text-sm">Presentation-ready figures for the Master's capstone defence</p>
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-bold tracking-tight">Capstone Data Visuals</h1>
+          <p className="text-muted-foreground text-sm">Presentation-ready figures for the Master's capstone defence</p>
+        </div>
+        <Button onClick={generateArchitecturePDF} className="gap-2 shrink-0">
+          <Download className="h-4 w-4" />
+          Download Architecture PDF
+        </Button>
       </header>
 
       <DatasetQualityAssessment />
