@@ -375,9 +375,15 @@ function DualPathwayDiagram() {
 export default function DataVisuals() {
   return (
     <div className="min-h-screen bg-background p-4 md:p-8 space-y-8 max-w-6xl mx-auto">
-      <header className="space-y-1">
-        <h1 className="text-3xl font-bold tracking-tight">Capstone Data Visuals</h1>
-        <p className="text-muted-foreground text-sm">Presentation-ready figures for the Master's capstone defence</p>
+      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-1">
+          <h1 className="text-3xl font-bold tracking-tight">Capstone Data Visuals</h1>
+          <p className="text-muted-foreground text-sm">Presentation-ready figures for the Master's capstone defence</p>
+        </div>
+        <Button onClick={generateArchitecturePDF} className="gap-2 shrink-0">
+          <Download className="h-4 w-4" />
+          Download Architecture PDF
+        </Button>
       </header>
 
       <DatasetQualityAssessment />
