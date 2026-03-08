@@ -1,11 +1,13 @@
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   CheckCircle2, XCircle, AlertTriangle, FileText, Brain,
   ArrowRight, ArrowDown, Database, Globe, Shield, Monitor,
   Server, Mail, Flame, Cpu, RefreshCw, UserCheck, ClipboardCheck,
-  Layers, BarChart3
+  Layers, BarChart3, Download
 } from 'lucide-react';
+import { generateArchitecturePDF } from '@/lib/architecture-pdf';
 
 /* ------------------------------------------------------------------ */
 /*  1. Dataset Quality Assessment                                      */
