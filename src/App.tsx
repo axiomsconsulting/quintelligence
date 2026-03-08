@@ -31,6 +31,7 @@ import SpeakerView from "./pages/SpeakerView";
 import AirControl from "./pages/AirControl";
 import AirView from "./pages/AirView";
 import DataVisuals from "./pages/DataVisuals";
+import DeveloperDashboard from "./pages/DeveloperDashboard";
 
 const queryClient = new QueryClient();
 
@@ -49,6 +50,9 @@ function AppRoutes() {
   }
   if (location.pathname === '/data') {
     return <DataVisuals />;
+  }
+  if (location.pathname === '/developer') {
+    return <DeveloperDashboard />;
   }
 
   return (
