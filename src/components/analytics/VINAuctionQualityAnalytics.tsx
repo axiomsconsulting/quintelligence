@@ -872,6 +872,36 @@ export function VINAuctionQualityAnalytics() {
                           </div>
                         )}
 
+                        {/* Final Sale Price (if sold) */}
+                        {summary.finalPrice && (
+                          <Tooltip>
+                            <TooltipTrigger>
+                              <div className="text-center min-w-[70px]">
+                                <p className="font-bold font-mono text-emerald-600">
+                                  €{summary.finalPrice.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-muted-foreground">sold at</p>
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Final sale price</TooltipContent>
+                          </Tooltip>
+                        )}
+
+                        {/* Last Listing Price (if unsold) */}
+                        {!summary.finalPrice && summary.lastPrice && (
+                          <Tooltip>
+                            <TooltipTrigger>
+                              <div className="text-center min-w-[70px]">
+                                <p className="font-bold font-mono text-muted-foreground">
+                                  €{summary.lastPrice.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-muted-foreground">last listed</p>
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Last listing price</TooltipContent>
+                          </Tooltip>
+                        )}
+
                         {/* Outcome Badge */}
                         <Badge className={outcomeConfig.className}>
                           <OutcomeIcon className="w-3 h-3 mr-1" />
