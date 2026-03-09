@@ -399,7 +399,7 @@ function calculateQualityMetrics(
 }
 
 export function VINAuctionQualityAnalytics() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<VINQualityFilterState>(defaultFilters);
   const [expandedVINs, setExpandedVINs] = useState<Set<string>>(new Set());
 
   // Fetch all auction history
