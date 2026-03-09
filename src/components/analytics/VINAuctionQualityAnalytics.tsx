@@ -29,7 +29,6 @@ import {
   TrendingUp,
   TrendingDown,
   History,
-  Search,
   ChevronDown,
   ChevronUp,
   Package,
