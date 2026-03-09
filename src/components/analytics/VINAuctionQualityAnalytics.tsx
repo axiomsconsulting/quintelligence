@@ -546,18 +546,94 @@ export function VINAuctionQualityAnalytics() {
     return summaries.sort((a, b) => a.qualityScore - b.qualityScore);
   }, [auctionData, busesData, priceAverages]);
 
-  // Filter by search
+  // Filter and sort
   const filteredSummaries = useMemo(() => {
-    if (!searchQuery.trim()) return vinSummaries;
-    const query = searchQuery.toLowerCase();
-    return vinSummaries.filter(
-      (s) =>
-        s.vin.toLowerCase().includes(query) ||
-        s.bus?.make.toLowerCase().includes(query) ||
-        s.bus?.model.toLowerCase().includes(query) ||
-        s.qualityGrade.toLowerCase() === query
-    );
-  }, [vinSummaries, searchQuery]);
+    let result = [...vinSummaries];
+
+    // Text search
+    if (filters.search.trim()) {
+      const query = filters.search.toLowerCase();
+      result = result.filter(
+        (s) =>
+          s.vin.toLowerCase().includes(query) ||
+          s.bus?.make.toLowerCase().includes(query) ||
+          s.bus?.model.toLowerCase().includes(query) ||
+          s.qualityGrade.toLowerCase() === query
+      );
+    }
+
+    // Outcome filter
+    if (filters.outcome !== "all") {
+      result = result.filter((s) => s.finalOutcome === filters.outcome);
+    }
+
+    // Grade filter
+    if (filters.grade !== "all") {
+      result = result.filter((s) => s.qualityGrade === filters.grade);
+    }
+
+    // Attempts range
+    if (filters.minAttempts) {
+      result = result.filter((s) => s.totalAttempts >= Number(filters.minAttempts));
+    }
+    if (filters.maxAttempts) {
+      result = result.filter((s) => s.totalAttempts <= Number(filters.maxAttempts));
+    }
+
+    // Bundle filter
+    if (filters.bundle === "bundle") {
+      result = result.filter((s) => s.auctions.some((a) => (a.assets_in_sale_event || 1) > 1));
+    } else if (filters.bundle === "no_bundle") {
+      result = result.filter((s) => s.auctions.every((a) => (a.assets_in_sale_event || 1) === 1));
+    }
+
+    // Listing price range
+    if (filters.minListingPrice) {
+      const min = Number(filters.minListingPrice);
+      result = result.filter((s) => s.auctions.some((a) => (a.listing_price || 0) >= min));
+    }
+    if (filters.maxListingPrice) {
+      const max = Number(filters.maxListingPrice);
+      result = result.filter((s) => s.auctions.some((a) => a.listing_price != null && a.listing_price <= max));
+    }
+
+    // Final price range
+    if (filters.minFinalPrice) {
+      const min = Number(filters.minFinalPrice);
+      result = result.filter((s) => s.auctions.some((a) => (a.final_price || 0) >= min));
+    }
+    if (filters.maxFinalPrice) {
+      const max = Number(filters.maxFinalPrice);
+      result = result.filter((s) => s.auctions.some((a) => a.final_price != null && a.final_price <= max));
+    }
+
+    // Sort
+    switch (filters.sortBy) {
+      case "quality_asc":
+        result.sort((a, b) => a.qualityScore - b.qualityScore);
+        break;
+      case "quality_desc":
+        result.sort((a, b) => b.qualityScore - a.qualityScore);
+        break;
+      case "attempts_desc":
+        result.sort((a, b) => b.totalAttempts - a.totalAttempts);
+        break;
+      case "attempts_asc":
+        result.sort((a, b) => a.totalAttempts - b.totalAttempts);
+        break;
+      case "price_desc":
+        result.sort((a, b) => (b.lastPrice || 0) - (a.lastPrice || 0));
+        break;
+      case "price_asc":
+        result.sort((a, b) => (a.lastPrice || 0) - (b.lastPrice || 0));
+        break;
+      case "vin_asc":
+        result.sort((a, b) => a.vin.localeCompare(b.vin));
+        break;
+    }
+
+    return result;
+  }, [vinSummaries, filters]);
 
   const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [searchQuery] });
 
