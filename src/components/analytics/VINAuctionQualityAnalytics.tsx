@@ -475,14 +475,78 @@ export function VINAuctionQualityAnalytics() {
     return averages;
   }, [comparablesData]);
 
-  // Group by VIN and calculate quality summaries
+  // Detect duplicate auction records (same VIN + sale_event_id)
+  const { deduplicatedAuctions, duplicateIds, duplicateCount } = useMemo(() => {
+    if (!auctionData) return { deduplicatedAuctions: [] as AuctionRecord[], duplicateIds: [] as string[], duplicateCount: 0 };
+
+    const seen = new Map<string, AuctionRecord>();
+    const dupeIds: string[] = [];
+
+    // Sort so we keep the most complete record (prefer ones with final_price, then listing_price)
+    const sorted = [...auctionData].sort((a, b) => {
+      const scoreA = (a.final_price ? 2 : 0) + (a.listing_price ? 1 : 0);
+      const scoreB = (b.final_price ? 2 : 0) + (b.listing_price ? 1 : 0);
+      return scoreB - scoreA;
+    });
+
+    sorted.forEach((auction) => {
+      const key = `${auction.vin}__${auction.sale_event_id || 'no_event'}`;
+      if (seen.has(key)) {
+        dupeIds.push(auction.id);
+      } else {
+        seen.set(key, auction);
+      }
+    });
+
+    return {
+      deduplicatedAuctions: Array.from(seen.values()),
+      duplicateIds: dupeIds,
+      duplicateCount: dupeIds.length,
+    };
+  }, [auctionData]);
+
+  // Deduplication mutation - removes duplicate auction_history entries from DB
+  const deduplicateMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      // Delete in batches of 100
+      let deleted = 0;
+      for (let i = 0; i < ids.length; i += 100) {
+        const batch = ids.slice(i, i + 100);
+        const { error } = await supabase
+          .from("auction_history")
+          .delete()
+          .in("id", batch);
+        if (error) throw error;
+        deleted += batch.length;
+      }
+      return { deleted };
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Duplicates removed",
+        description: `Removed ${data.deleted} duplicate auction records from the database.`,
+      });
+      setShowDedupeDialog(false);
+      queryClient.invalidateQueries({ queryKey: ["vin-auction-quality-history"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Deduplication failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Group by VIN and calculate quality summaries (using deduplicated data)
   const vinSummaries = useMemo(() => {
-    if (!auctionData) return [];
+    if (!deduplicatedAuctions.length) return [];
 
     const vinGroups: Record<string, AuctionRecord[]> = {};
-    auctionData.forEach((auction) => {
+    deduplicatedAuctions.forEach((auction) => {
       if (!vinGroups[auction.vin]) {
         vinGroups[auction.vin] = [];
+      }
       }
       vinGroups[auction.vin].push(auction);
     });
