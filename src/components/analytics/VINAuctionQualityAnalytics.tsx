@@ -873,13 +873,32 @@ export function VINAuctionQualityAnalytics() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Award className="w-5 h-5" />
-            VIN Quality Analysis
-          </CardTitle>
-          <CardDescription>
-            Quality scores learned from auction patterns: attempts, time to sell, price trends, and final outcomes
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Award className="w-5 h-5" />
+                VIN Quality Analysis
+              </CardTitle>
+              <CardDescription>
+                Quality scores learned from auction patterns: attempts, time to sell, price trends, and final outcomes
+                {duplicateCount > 0 && (
+                  <span className="ml-2 text-destructive font-medium">
+                    ({duplicateCount} duplicate records detected)
+                  </span>
+                )}
+              </CardDescription>
+            </div>
+            {isAdmin && duplicateCount > 0 && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowDedupeDialog(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Remove {duplicateCount} Duplicates
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <VINQualityFilters
