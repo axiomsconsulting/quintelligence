@@ -622,7 +622,7 @@ export function VINAuctionQualityAnalytics() {
 
     // Sort by quality score (lowest first to highlight issues)
     return summaries.sort((a, b) => a.qualityScore - b.qualityScore);
-  }, [auctionData, busesData, priceAverages]);
+  }, [deduplicatedAuctions, busesData, priceAverages]);
 
   // Filter and sort
   const filteredSummaries = useMemo(() => {
