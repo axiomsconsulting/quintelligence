@@ -635,7 +635,7 @@ export function VINAuctionQualityAnalytics() {
     return result;
   }, [vinSummaries, filters]);
 
-  const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [searchQuery] });
+  const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [filters] });
 
   const toggleVIN = (vin: string) => {
     const newExpanded = new Set(expandedVINs);
