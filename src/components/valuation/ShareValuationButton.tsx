@@ -73,7 +73,7 @@ export function ShareValuationButton({ valuationId }: ShareValuationButtonProps)
   };
 
   const shareUrl = existingLink
-    ? `${window.location.origin}/shared/${existingLink.share_token}`
+    ? `${getShareOrigin()}/shared/${existingLink.share_token}`
     : null;
 
   return (
