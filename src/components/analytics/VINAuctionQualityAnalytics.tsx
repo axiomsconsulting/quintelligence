@@ -412,6 +412,10 @@ function calculateQualityMetrics(
 export function VINAuctionQualityAnalytics() {
   const [filters, setFilters] = useState<VINQualityFilterState>(defaultFilters);
   const [expandedVINs, setExpandedVINs] = useState<Set<string>>(new Set());
+  const [showDedupeDialog, setShowDedupeDialog] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { isAdmin } = useRolePermissions();
 
   // Fetch all auction history
   const { data: auctionData, isLoading: auctionsLoading } = useQuery({
