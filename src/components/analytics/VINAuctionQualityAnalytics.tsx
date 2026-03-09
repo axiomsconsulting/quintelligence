@@ -1179,5 +1179,49 @@ export function VINAuctionQualityAnalytics() {
         </CardContent>
       </Card>
     </div>
+
+    {/* Deduplication Confirmation Dialog */}
+    <Dialog open={showDedupeDialog} onOpenChange={setShowDedupeDialog}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-destructive" />
+            Remove Duplicate Auction Records
+          </DialogTitle>
+          <DialogDescription>
+            Found <strong>{duplicateCount}</strong> duplicate auction records (same VIN + sale event listed multiple times, likely from repeated imports).
+            The most complete record for each VIN + sale event will be kept. This action is permanent.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="rounded-lg border bg-muted/30 p-4 text-sm space-y-1">
+          <p><strong>Records to remove:</strong> {duplicateCount}</p>
+          <p><strong>Records to keep:</strong> {deduplicatedAuctions.length}</p>
+          <p><strong>Total before:</strong> {auctionData?.length || 0}</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setShowDedupeDialog(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => deduplicateMutation.mutate(duplicateIds)}
+            disabled={deduplicateMutation.isPending}
+          >
+            {deduplicateMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Removing...
+              </>
+            ) : (
+              <>
+                <Trash2 className="w-4 h-4 mr-2" />
+                Confirm Removal
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
