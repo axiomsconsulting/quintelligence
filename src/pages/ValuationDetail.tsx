@@ -7,6 +7,7 @@ import { type ValuationResult, type BusData, calculateReservePrice } from "@/lib
 import { fetchRealComparables } from "@/lib/valuation-engine/comparables";
 import { enhanceFactorsWithCurrency } from "@/lib/valuation-engine/batch-recalculate";
 import { ArrowLeft, Loader2, RefreshCw, Calculator } from "lucide-react";
+import { ShareValuationButton } from "@/components/valuation/ShareValuationButton";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { useAuth } from "@/contexts/AuthContext";
