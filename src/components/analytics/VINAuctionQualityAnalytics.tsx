@@ -5,8 +5,8 @@ import { usePagination } from "@/hooks/usePagination";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { VINQualityFilters, VINQualityFilterState, defaultFilters } from "./VINQualityFilters";
 import {
   Table,
   TableBody,
