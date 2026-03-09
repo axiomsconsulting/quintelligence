@@ -55,8 +55,17 @@ export function ShareValuationButton({ valuationId }: ShareValuationButtonProps)
     onError: (e) => toast.error("Failed to create share link: " + e.message),
   });
 
+  const getShareOrigin = () => {
+    const origin = window.location.origin;
+    // Preview URLs require Lovable project access — use published domain instead
+    if (origin.includes('.lovableproject.com') || origin.includes('-preview--')) {
+      return 'https://quintelligence.lovable.app';
+    }
+    return origin;
+  };
+
   const copyToClipboard = async (token: string) => {
-    const url = `${window.location.origin}/shared/${token}`;
+    const url = `${getShareOrigin()}/shared/${token}`;
     await navigator.clipboard.writeText(url);
     setCopied(true);
     toast.success("Share link copied to clipboard");
@@ -64,7 +73,7 @@ export function ShareValuationButton({ valuationId }: ShareValuationButtonProps)
   };
 
   const shareUrl = existingLink
-    ? `${window.location.origin}/shared/${existingLink.share_token}`
+    ? `${getShareOrigin()}/shared/${existingLink.share_token}`
     : null;
 
   return (
