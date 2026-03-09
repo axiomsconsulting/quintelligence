@@ -5,8 +5,8 @@ import { usePagination } from "@/hooks/usePagination";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Input } from "@/components/ui/input";
 import { Progress } from "@/components/ui/progress";
+import { VINQualityFilters, VINQualityFilterState, defaultFilters } from "./VINQualityFilters";
 import {
   Table,
   TableBody,
@@ -29,7 +29,6 @@ import {
   TrendingUp,
   TrendingDown,
   History,
-  Search,
   ChevronDown,
   ChevronUp,
   Package,
@@ -399,7 +398,7 @@ function calculateQualityMetrics(
 }
 
 export function VINAuctionQualityAnalytics() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [filters, setFilters] = useState<VINQualityFilterState>(defaultFilters);
   const [expandedVINs, setExpandedVINs] = useState<Set<string>>(new Set());
 
   // Fetch all auction history
@@ -546,20 +545,96 @@ export function VINAuctionQualityAnalytics() {
     return summaries.sort((a, b) => a.qualityScore - b.qualityScore);
   }, [auctionData, busesData, priceAverages]);
 
-  // Filter by search
+  // Filter and sort
   const filteredSummaries = useMemo(() => {
-    if (!searchQuery.trim()) return vinSummaries;
-    const query = searchQuery.toLowerCase();
-    return vinSummaries.filter(
-      (s) =>
-        s.vin.toLowerCase().includes(query) ||
-        s.bus?.make.toLowerCase().includes(query) ||
-        s.bus?.model.toLowerCase().includes(query) ||
-        s.qualityGrade.toLowerCase() === query
-    );
-  }, [vinSummaries, searchQuery]);
+    let result = [...vinSummaries];
 
-  const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [searchQuery] });
+    // Text search
+    if (filters.search.trim()) {
+      const query = filters.search.toLowerCase();
+      result = result.filter(
+        (s) =>
+          s.vin.toLowerCase().includes(query) ||
+          s.bus?.make.toLowerCase().includes(query) ||
+          s.bus?.model.toLowerCase().includes(query) ||
+          s.qualityGrade.toLowerCase() === query
+      );
+    }
+
+    // Outcome filter
+    if (filters.outcome !== "all") {
+      result = result.filter((s) => s.finalOutcome === filters.outcome);
+    }
+
+    // Grade filter
+    if (filters.grade !== "all") {
+      result = result.filter((s) => s.qualityGrade === filters.grade);
+    }
+
+    // Attempts range
+    if (filters.minAttempts) {
+      result = result.filter((s) => s.totalAttempts >= Number(filters.minAttempts));
+    }
+    if (filters.maxAttempts) {
+      result = result.filter((s) => s.totalAttempts <= Number(filters.maxAttempts));
+    }
+
+    // Bundle filter
+    if (filters.bundle === "bundle") {
+      result = result.filter((s) => s.auctions.some((a) => (a.assets_in_sale_event || 1) > 1));
+    } else if (filters.bundle === "no_bundle") {
+      result = result.filter((s) => s.auctions.every((a) => (a.assets_in_sale_event || 1) === 1));
+    }
+
+    // Listing price range
+    if (filters.minListingPrice) {
+      const min = Number(filters.minListingPrice);
+      result = result.filter((s) => s.auctions.some((a) => (a.listing_price || 0) >= min));
+    }
+    if (filters.maxListingPrice) {
+      const max = Number(filters.maxListingPrice);
+      result = result.filter((s) => s.auctions.some((a) => a.listing_price != null && a.listing_price <= max));
+    }
+
+    // Final price range
+    if (filters.minFinalPrice) {
+      const min = Number(filters.minFinalPrice);
+      result = result.filter((s) => s.auctions.some((a) => (a.final_price || 0) >= min));
+    }
+    if (filters.maxFinalPrice) {
+      const max = Number(filters.maxFinalPrice);
+      result = result.filter((s) => s.auctions.some((a) => a.final_price != null && a.final_price <= max));
+    }
+
+    // Sort
+    switch (filters.sortBy) {
+      case "quality_asc":
+        result.sort((a, b) => a.qualityScore - b.qualityScore);
+        break;
+      case "quality_desc":
+        result.sort((a, b) => b.qualityScore - a.qualityScore);
+        break;
+      case "attempts_desc":
+        result.sort((a, b) => b.totalAttempts - a.totalAttempts);
+        break;
+      case "attempts_asc":
+        result.sort((a, b) => a.totalAttempts - b.totalAttempts);
+        break;
+      case "price_desc":
+        result.sort((a, b) => (b.lastPrice || 0) - (a.lastPrice || 0));
+        break;
+      case "price_asc":
+        result.sort((a, b) => (a.lastPrice || 0) - (b.lastPrice || 0));
+        break;
+      case "vin_asc":
+        result.sort((a, b) => a.vin.localeCompare(b.vin));
+        break;
+    }
+
+    return result;
+  }, [vinSummaries, filters]);
+
+  const vinPagination = usePagination({ items: filteredSummaries, pageSize: 8, resetDeps: [filters] });
 
   const toggleVIN = (vin: string) => {
     const newExpanded = new Set(expandedVINs);
@@ -649,7 +724,7 @@ export function VINAuctionQualityAnalytics() {
   return (
     <div className="space-y-6">
       {/* Quality Overview Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
         <Card className="p-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
             <Target className="w-4 h-4" />
@@ -685,6 +760,38 @@ export function VINAuctionQualityAnalytics() {
         ))}
       </div>
 
+      {/* Outcome Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Total VINs</p>
+          <p className="text-xl font-bold font-mono">{vinSummaries.length}</p>
+        </Card>
+        <Card className="p-3 border-emerald-500/20">
+          <p className="text-xs text-emerald-600">Sold Individually</p>
+          <p className="text-xl font-bold font-mono text-emerald-600">
+            {vinSummaries.filter((s) => s.finalOutcome === "sold_alone").length}
+          </p>
+        </Card>
+        <Card className="p-3 border-blue-500/20">
+          <p className="text-xs text-blue-600">Sold in Bundle</p>
+          <p className="text-xl font-bold font-mono text-blue-600">
+            {vinSummaries.filter((s) => s.finalOutcome === "sold_bundle").length}
+          </p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Unsold</p>
+          <p className="text-xl font-bold font-mono">
+            {vinSummaries.filter((s) => s.finalOutcome === "unsold").length}
+          </p>
+        </Card>
+        <Card className="p-3 border-amber-500/20">
+          <p className="text-xs text-amber-600">Scrapped</p>
+          <p className="text-xl font-bold font-mono text-amber-600">
+            {vinSummaries.filter((s) => s.finalOutcome === "scrapped").length}
+          </p>
+        </Card>
+      </div>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -696,18 +803,12 @@ export function VINAuctionQualityAnalytics() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by VIN, make, model, or grade (A/B/C/D/F)..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-
-          {/* VIN List */}
+          <VINQualityFilters
+            filters={filters}
+            onChange={setFilters}
+            totalCount={vinSummaries.length}
+            filteredCount={filteredSummaries.length}
+          />
           <div className="space-y-2">
             {vinPagination.paginatedItems.map((summary) => {
               const outcomeConfig = getOutcomeConfig(summary.finalOutcome);
@@ -801,6 +902,36 @@ export function VINAuctionQualityAnalytics() {
                               <span className="text-muted-foreground">—</span>
                             )}
                           </div>
+                        )}
+
+                        {/* Final Sale Price (if sold) */}
+                        {summary.finalPrice && (
+                          <Tooltip>
+                            <TooltipTrigger>
+                              <div className="text-center min-w-[70px]">
+                                <p className="font-bold font-mono text-emerald-600">
+                                  €{summary.finalPrice.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-muted-foreground">sold at</p>
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Final sale price</TooltipContent>
+                          </Tooltip>
+                        )}
+
+                        {/* Last Listing Price (if unsold) */}
+                        {!summary.finalPrice && summary.lastPrice && (
+                          <Tooltip>
+                            <TooltipTrigger>
+                              <div className="text-center min-w-[70px]">
+                                <p className="font-bold font-mono text-muted-foreground">
+                                  €{summary.lastPrice.toLocaleString()}
+                                </p>
+                                <p className="text-xs text-muted-foreground">last listed</p>
+                              </div>
+                            </TooltipTrigger>
+                            <TooltipContent>Last listing price</TooltipContent>
+                          </Tooltip>
                         )}
 
                         {/* Outcome Badge */}
