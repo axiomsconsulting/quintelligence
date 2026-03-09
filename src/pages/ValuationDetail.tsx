@@ -412,6 +412,7 @@ export default function ValuationDetail() {
             {t('valuation.backToDashboard', 'Back to Dashboard')}
           </Button>
           <div className="flex items-center gap-2">
+            <ShareValuationButton valuationId={id!} />
             <Button 
               variant="outline" 
               size="sm"

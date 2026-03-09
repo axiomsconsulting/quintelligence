@@ -55,6 +55,13 @@ function AppRoutes() {
   if (location.pathname === '/developer') {
     return <DeveloperDashboard />;
   }
+  if (location.pathname.startsWith('/shared/')) {
+    return (
+      <Routes>
+        <Route path="/shared/:token" element={<SharedValuation />} />
+      </Routes>
+    );
+  }
 
   return (
     <DemoProvider>
