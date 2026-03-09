@@ -724,7 +724,7 @@ export function VINAuctionQualityAnalytics() {
   return (
     <div className="space-y-6">
       {/* Quality Overview Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+      <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
         <Card className="p-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
             <Target className="w-4 h-4" />
@@ -758,6 +758,38 @@ export function VINAuctionQualityAnalytics() {
             </p>
           </Card>
         ))}
+      </div>
+
+      {/* Outcome Summary */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Total VINs</p>
+          <p className="text-xl font-bold font-mono">{vinSummaries.length}</p>
+        </Card>
+        <Card className="p-3 border-emerald-500/20">
+          <p className="text-xs text-emerald-600">Sold Individually</p>
+          <p className="text-xl font-bold font-mono text-emerald-600">
+            {vinSummaries.filter((s) => s.finalOutcome === "sold_alone").length}
+          </p>
+        </Card>
+        <Card className="p-3 border-blue-500/20">
+          <p className="text-xs text-blue-600">Sold in Bundle</p>
+          <p className="text-xl font-bold font-mono text-blue-600">
+            {vinSummaries.filter((s) => s.finalOutcome === "sold_bundle").length}
+          </p>
+        </Card>
+        <Card className="p-3">
+          <p className="text-xs text-muted-foreground">Unsold</p>
+          <p className="text-xl font-bold font-mono">
+            {vinSummaries.filter((s) => s.finalOutcome === "unsold").length}
+          </p>
+        </Card>
+        <Card className="p-3 border-amber-500/20">
+          <p className="text-xs text-amber-600">Scrapped</p>
+          <p className="text-xl font-bold font-mono text-amber-600">
+            {vinSummaries.filter((s) => s.finalOutcome === "scrapped").length}
+          </p>
+        </Card>
       </div>
 
       <Card>
