@@ -772,18 +772,12 @@ export function VINAuctionQualityAnalytics() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <Input
-              placeholder="Search by VIN, make, model, or grade (A/B/C/D/F)..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-10"
-            />
-          </div>
-
-          {/* VIN List */}
+          <VINQualityFilters
+            filters={filters}
+            onChange={setFilters}
+            totalCount={vinSummaries.length}
+            filteredCount={filteredSummaries.length}
+          />
           <div className="space-y-2">
             {vinPagination.paginatedItems.map((summary) => {
               const outcomeConfig = getOutcomeConfig(summary.finalOutcome);
