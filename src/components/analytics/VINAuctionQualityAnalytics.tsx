@@ -1,12 +1,23 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { usePagination } from "@/hooks/usePagination";
 import { PaginationControls } from "@/components/ui/PaginationControls";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { VINQualityFilters, VINQualityFilterState, defaultFilters } from "./VINQualityFilters";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { useToast } from "@/hooks/use-toast";
+import { useRolePermissions } from "@/hooks/useRolePermissions";
 import {
   Table,
   TableBody,
@@ -35,6 +46,7 @@ import {
   Recycle,
   CheckCircle2,
   XCircle,
+  Trash2,
   Loader2,
   Clock,
   AlertTriangle,
@@ -400,6 +412,10 @@ function calculateQualityMetrics(
 export function VINAuctionQualityAnalytics() {
   const [filters, setFilters] = useState<VINQualityFilterState>(defaultFilters);
   const [expandedVINs, setExpandedVINs] = useState<Set<string>>(new Set());
+  const [showDedupeDialog, setShowDedupeDialog] = useState(false);
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const { isAdmin } = useRolePermissions();
 
   // Fetch all auction history
   const { data: auctionData, isLoading: auctionsLoading } = useQuery({
@@ -459,12 +475,75 @@ export function VINAuctionQualityAnalytics() {
     return averages;
   }, [comparablesData]);
 
-  // Group by VIN and calculate quality summaries
+  // Detect duplicate auction records (same VIN + sale_event_id)
+  const { deduplicatedAuctions, duplicateIds, duplicateCount } = useMemo(() => {
+    if (!auctionData) return { deduplicatedAuctions: [] as AuctionRecord[], duplicateIds: [] as string[], duplicateCount: 0 };
+
+    const seen = new Map<string, AuctionRecord>();
+    const dupeIds: string[] = [];
+
+    // Sort so we keep the most complete record (prefer ones with final_price, then listing_price)
+    const sorted = [...auctionData].sort((a, b) => {
+      const scoreA = (a.final_price ? 2 : 0) + (a.listing_price ? 1 : 0);
+      const scoreB = (b.final_price ? 2 : 0) + (b.listing_price ? 1 : 0);
+      return scoreB - scoreA;
+    });
+
+    sorted.forEach((auction) => {
+      const key = `${auction.vin}__${auction.sale_event_id || 'no_event'}`;
+      if (seen.has(key)) {
+        dupeIds.push(auction.id);
+      } else {
+        seen.set(key, auction);
+      }
+    });
+
+    return {
+      deduplicatedAuctions: Array.from(seen.values()),
+      duplicateIds: dupeIds,
+      duplicateCount: dupeIds.length,
+    };
+  }, [auctionData]);
+
+  // Deduplication mutation - removes duplicate auction_history entries from DB
+  const deduplicateMutation = useMutation({
+    mutationFn: async (ids: string[]) => {
+      // Delete in batches of 100
+      let deleted = 0;
+      for (let i = 0; i < ids.length; i += 100) {
+        const batch = ids.slice(i, i + 100);
+        const { error } = await supabase
+          .from("auction_history")
+          .delete()
+          .in("id", batch);
+        if (error) throw error;
+        deleted += batch.length;
+      }
+      return { deleted };
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Duplicates removed",
+        description: `Removed ${data.deleted} duplicate auction records from the database.`,
+      });
+      setShowDedupeDialog(false);
+      queryClient.invalidateQueries({ queryKey: ["vin-auction-quality-history"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Deduplication failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Group by VIN and calculate quality summaries (using deduplicated data)
   const vinSummaries = useMemo(() => {
-    if (!auctionData) return [];
+    if (!deduplicatedAuctions.length) return [];
 
     const vinGroups: Record<string, AuctionRecord[]> = {};
-    auctionData.forEach((auction) => {
+    deduplicatedAuctions.forEach((auction) => {
       if (!vinGroups[auction.vin]) {
         vinGroups[auction.vin] = [];
       }
@@ -543,7 +622,7 @@ export function VINAuctionQualityAnalytics() {
 
     // Sort by quality score (lowest first to highlight issues)
     return summaries.sort((a, b) => a.qualityScore - b.qualityScore);
-  }, [auctionData, busesData, priceAverages]);
+  }, [deduplicatedAuctions, busesData, priceAverages]);
 
   // Filter and sort
   const filteredSummaries = useMemo(() => {
@@ -722,6 +801,7 @@ export function VINAuctionQualityAnalytics() {
   }
 
   return (
+    <>
     <div className="space-y-6">
       {/* Quality Overview Cards */}
       <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
@@ -794,13 +874,32 @@ export function VINAuctionQualityAnalytics() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Award className="w-5 h-5" />
-            VIN Quality Analysis
-          </CardTitle>
-          <CardDescription>
-            Quality scores learned from auction patterns: attempts, time to sell, price trends, and final outcomes
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2">
+                <Award className="w-5 h-5" />
+                VIN Quality Analysis
+              </CardTitle>
+              <CardDescription>
+                Quality scores learned from auction patterns: attempts, time to sell, price trends, and final outcomes
+                {duplicateCount > 0 && (
+                  <span className="ml-2 text-destructive font-medium">
+                    ({duplicateCount} duplicate records detected)
+                  </span>
+                )}
+              </CardDescription>
+            </div>
+            {isAdmin && duplicateCount > 0 && (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setShowDedupeDialog(true)}
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Remove {duplicateCount} Duplicates
+              </Button>
+            )}
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <VINQualityFilters
@@ -1081,5 +1180,49 @@ export function VINAuctionQualityAnalytics() {
         </CardContent>
       </Card>
     </div>
+
+    {/* Deduplication Confirmation Dialog */}
+    <Dialog open={showDedupeDialog} onOpenChange={setShowDedupeDialog}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <AlertTriangle className="w-5 h-5 text-destructive" />
+            Remove Duplicate Auction Records
+          </DialogTitle>
+          <DialogDescription>
+            Found <strong>{duplicateCount}</strong> duplicate auction records (same VIN + sale event listed multiple times, likely from repeated imports).
+            The most complete record for each VIN + sale event will be kept. This action is permanent.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="rounded-lg border bg-muted/30 p-4 text-sm space-y-1">
+          <p><strong>Records to remove:</strong> {duplicateCount}</p>
+          <p><strong>Records to keep:</strong> {deduplicatedAuctions.length}</p>
+          <p><strong>Total before:</strong> {auctionData?.length || 0}</p>
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => setShowDedupeDialog(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="destructive"
+            onClick={() => deduplicateMutation.mutate(duplicateIds)}
+            disabled={deduplicateMutation.isPending}
+          >
+            {deduplicateMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                Removing...
+              </>
+            ) : (
+              <>
+                <Trash2 className="w-4 h-4 mr-2" />
+                Confirm Removal
+              </>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+    </>
   );
 }
