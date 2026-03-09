@@ -32,6 +32,7 @@ import AirControl from "./pages/AirControl";
 import AirView from "./pages/AirView";
 import DataVisuals from "./pages/DataVisuals";
 import DeveloperDashboard from "./pages/DeveloperDashboard";
+import SharedValuation from "./pages/SharedValuation";
 
 const queryClient = new QueryClient();
 
@@ -53,6 +54,13 @@ function AppRoutes() {
   }
   if (location.pathname === '/developer') {
     return <DeveloperDashboard />;
+  }
+  if (location.pathname.startsWith('/shared/')) {
+    return (
+      <Routes>
+        <Route path="/shared/:token" element={<SharedValuation />} />
+      </Routes>
+    );
   }
 
   return (
