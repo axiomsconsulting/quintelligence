@@ -136,7 +136,9 @@ function calculateQualityMetrics(
 
   // 1. Number of auction attempts (fewer = better quality)
   const attempts = auctions.length;
-  if (attempts === 1) {
+  const wasSold = !!soldAuction;
+  
+  if (attempts === 1 && wasSold) {
     totalScore += 20;
     factors.push({
       name: "First-Time Sale",
@@ -144,7 +146,14 @@ function calculateQualityMetrics(
       score: 20,
       description: "Sold on first attempt - high demand",
     });
-  } else if (attempts === 2) {
+  } else if (attempts === 1 && !wasSold) {
+    factors.push({
+      name: "Single Listing",
+      impact: "neutral",
+      score: 0,
+      description: "Listed once - not yet sold",
+    });
+  } else if (attempts === 2 && wasSold) {
     totalScore += 10;
     factors.push({
       name: "Quick Sale",
@@ -152,28 +161,52 @@ function calculateQualityMetrics(
       score: 10,
       description: "Sold within 2 attempts - good market fit",
     });
-  } else if (attempts <= 3) {
+  } else if (attempts <= 3 && wasSold) {
     factors.push({
       name: "Moderate Interest",
       impact: "neutral",
       score: 0,
-      description: `Took ${attempts} attempts to sell`,
+      description: `Sold after ${attempts} attempts`,
     });
-  } else if (attempts <= 5) {
+  } else if (attempts <= 3 && !wasSold) {
+    totalScore -= 5;
+    factors.push({
+      name: "Multiple Listings",
+      impact: "negative",
+      score: -5,
+      description: `Listed ${attempts} times without selling`,
+    });
+  } else if (attempts <= 5 && wasSold) {
     totalScore -= 10;
     factors.push({
       name: "Slow Mover",
       impact: "negative",
       score: -10,
-      description: `${attempts} auction attempts - lower demand`,
+      description: `Took ${attempts} attempts to sell - lower demand`,
     });
-  } else {
+  } else if (attempts <= 5 && !wasSold) {
+    totalScore -= 15;
+    factors.push({
+      name: "Slow Mover",
+      impact: "negative",
+      score: -15,
+      description: `${attempts} listings without a sale - low demand`,
+    });
+  } else if (wasSold) {
     totalScore -= 20;
     factors.push({
       name: "Hard to Sell",
       impact: "negative",
       score: -20,
-      description: `${attempts}+ attempts indicate significant issues`,
+      description: `Required ${attempts} attempts to sell - significant issues`,
+    });
+  } else {
+    totalScore -= 25;
+    factors.push({
+      name: "Unsellable",
+      impact: "negative",
+      score: -25,
+      description: `${attempts} listings without a sale - major issues`,
     });
   }
 
