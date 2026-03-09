@@ -547,7 +547,6 @@ export function VINAuctionQualityAnalytics() {
       if (!vinGroups[auction.vin]) {
         vinGroups[auction.vin] = [];
       }
-      }
       vinGroups[auction.vin].push(auction);
     });
 
