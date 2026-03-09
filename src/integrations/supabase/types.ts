@@ -412,6 +412,36 @@ export type Database = {
           },
         ]
       }
+      guest_access_logs: {
+        Row: {
+          accessed_at: string
+          id: string
+          ip_address: string | null
+          pages_accessed: string[]
+          session_id: string | null
+          share_token: string
+          user_agent: string | null
+        }
+        Insert: {
+          accessed_at?: string
+          id?: string
+          ip_address?: string | null
+          pages_accessed?: string[]
+          session_id?: string | null
+          share_token: string
+          user_agent?: string | null
+        }
+        Update: {
+          accessed_at?: string
+          id?: string
+          ip_address?: string | null
+          pages_accessed?: string[]
+          session_id?: string | null
+          share_token?: string
+          user_agent?: string | null
+        }
+        Relationships: []
+      }
       import_history: {
         Row: {
           created_at: string
@@ -1380,6 +1410,41 @@ export type Database = {
             columns: ["seller_profile_id"]
             isOneToOne: false
             referencedRelation: "seller_profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      valuation_share_links: {
+        Row: {
+          created_at: string
+          created_by: string
+          id: string
+          is_active: boolean
+          share_token: string
+          valuation_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          id?: string
+          is_active?: boolean
+          share_token?: string
+          valuation_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          id?: string
+          is_active?: boolean
+          share_token?: string
+          valuation_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "valuation_share_links_valuation_id_fkey"
+            columns: ["valuation_id"]
+            isOneToOne: false
+            referencedRelation: "valuation_logs"
             referencedColumns: ["id"]
           },
         ]
