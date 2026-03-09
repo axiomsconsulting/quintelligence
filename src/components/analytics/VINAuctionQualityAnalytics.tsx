@@ -801,6 +801,7 @@ export function VINAuctionQualityAnalytics() {
   }
 
   return (
+    <>
     <div className="space-y-6">
       {/* Quality Overview Cards */}
       <div className="grid grid-cols-3 md:grid-cols-6 gap-4">
